@@ -22,7 +22,7 @@ export interface ParsedInitData {
   startParam?: string;
   chatType?: string;
   chatInstance?: string;
-  /** Ed25519 signature for third-party validation (not used by HMAC check). */
+  /** Ed25519 signature for third-party validation; here it is just one more signed field. */
   signature?: string;
   hash: string;
   /** The original, unmodified initData string. */
@@ -59,18 +59,17 @@ function deriveSecretKey(botToken: string): Buffer {
 }
 
 /**
- * Builds the data-check-string: every field except `hash` and `signature`,
+ * Builds the data-check-string: every field except `hash`,
  * sorted alphabetically by key, formatted as `key=value`, joined by newlines.
  * Values are the URL-decoded ones (as produced by `URLSearchParams`).
  *
- * `signature` is excluded because it belongs to Telegram's separate Ed25519
- * third-party validation flow and is not part of the HMAC check string used by
- * current Telegram clients.
+ * `signature` stays in: only Telegram's separate Ed25519 flow for third parties
+ * leaves it out. Real clients always send it, so dropping it rejects everyone.
  */
 function buildDataCheckString(params: URLSearchParams): string {
   const pairs: string[] = [];
   for (const [key, value] of params.entries()) {
-    if (key === 'hash' || key === 'signature') continue;
+    if (key === 'hash') continue;
     pairs.push(`${key}=${value}`);
   }
   pairs.sort();
