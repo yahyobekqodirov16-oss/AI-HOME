@@ -1,6 +1,7 @@
 import fargona from '../../data/fargona.json' with { type: 'json' };
 import type { Database } from '../db/client.js';
 import { labourRates, materials, prices, shops } from '../db/schema.js';
+import { RAW_MATERIALS } from '../../shared/raw-materials.js';
 import { DEMO_LABOUR, DEMO_MATERIALS, DEMO_SHOPS } from '../../shared/demo-data.js';
 
 /** Adds what is missing and never overwrites prices an admin already changed. */
@@ -9,6 +10,11 @@ export async function seed(db: Database): Promise<void> {
     await tx
       .insert(materials)
       .values(DEMO_MATERIALS.map(({ price: _price, ...m }, sort) => ({ ...m, sort })))
+      .onConflictDoNothing();
+    // Raw materials come after the bathroom's own, without a price until a shop gives one.
+    await tx
+      .insert(materials)
+      .values(RAW_MATERIALS.map((m, i) => ({ ...m, sort: 1000 + i })))
       .onConflictDoNothing();
     await tx
       .insert(labourRates)

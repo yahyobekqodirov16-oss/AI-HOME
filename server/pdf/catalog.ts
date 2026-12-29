@@ -1,11 +1,11 @@
-import { Document, Font, Line, Page, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { Document, Font, Image, Line, Page, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { fileURLToPath } from 'node:url';
 import { createElement as h } from 'react';
-import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Offer, type Project } from '../../shared/domain.js';
+import { LEVELS, LEVEL_NAMES, PICKS, lookOf, type EstimateLine, type Offer, type Project } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
 import { roomPlan } from '../../shared/room-plan.js';
 import { seasonAdvice } from '../../shared/advice.js';
-import { masterChecks, workOrder } from '../../shared/work-plan.js';
+import { TOOLS_NEEDED, TOOLS_NOTE, buyingOrder, masterChecks, totalDays, workDays, workOrder } from '../../shared/work-plan.js';
 
 // Plain createElement: the Vercel builder does not follow imports into .tsx files.
 Font.register({
@@ -54,7 +54,7 @@ const s = StyleSheet.create({
 
 function RoomDrawing({ project }: { project: Project }) {
   const plan = roomPlan(project.input);
-  const style = styleById(project.input.style);
+  const style = lookOf(project.input);
   const box = { w: 300, h: 210 };
   const pad = 26;
   const k = Math.min((box.w - pad * 2) / plan.width, (box.h - pad * 2) / plan.height);
@@ -173,9 +173,12 @@ const offerText = (o: Offer): string =>
 const LABOUR_DEMO = 'Ish haqi NAMUNA raqam, hali haqiqiy ustalardan olinmagan. Ustadan so‘rang.';
 const cheapest = (line: EstimateLine): Offer | undefined => line.offers[0];
 
-function Catalog({ project }: { project: Project }) {
-  const { input, result, aiNotes } = project;
-  const style = styleById(input.style);
+function Catalog({ project, picture }: { project: Project; picture?: string | undefined }) {
+  const { input, result, aiNotes, aiDesign } = project;
+  const style = lookOf(input);
+  const picks = PICKS.filter(([role]) => input.picks?.[role] && input.picks[role] !== input.level);
+  const stages = workDays(result.measures);
+  const days = totalDays(stages);
   const level = result.levels[input.level];
   const plan = roomPlan(input);
   const shops = new Map<string, Offer>();
@@ -251,6 +254,23 @@ function Catalog({ project }: { project: Project }) {
           ? 'Jihozlar joyi taxminiy, quvurlarga qarab o‘zgarishi mumkin.'
           : 'Barcha jihozlar bu o‘lchamga erkin sig‘madi, joylashuvni usta belgilaydi.',
       ),
+      picture && h(Image, { src: picture, style: { marginTop: 10, width: '100%', height: 195, objectFit: 'contain' } }),
+      picture && h(Text, { style: [s.muted, { fontSize: 8 }] }, '3D ko‘rinish. Jihozlar shakli va plitka naqshi namuna.'),
+      aiDesign &&
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, 'Nega shunday tanlandi'),
+          h(Text, { style: [s.muted, { marginBottom: 4 }] }, `Istagingiz: “${aiDesign.wish}”`),
+          h(List, { items: aiDesign.reasons }),
+          h(
+            Text,
+            { style: [s.muted, { fontSize: 8 }] },
+            aiDesign.by === 'gemini'
+              ? 'Tanlovni sun’iy intellekt qildi, narx va miqdorni dastur hisobladi.'
+              : 'Tanlovni dasturning oddiy qoidalari qildi, narx va miqdorni ham dastur hisobladi.',
+          ),
+        ),
       result.warnings.map((w) => h(Text, { key: w, style: { color: warn, marginTop: 4 } }, w)),
       h(Text, { style: s.h2 }, 'Taxminiy smeta, uch darajada'),
       h(
@@ -287,6 +307,17 @@ function Catalog({ project }: { project: Project }) {
           { style: { color: warn, fontSize: 8, marginTop: 4 } },
           `Jami to‘liq emas. ${missing.length} ta material narxi topilmagan va jamiga kirmagan: ${missing.join('; ')}.`,
         ),
+      picks.length > 0 &&
+        h(
+          Text,
+          { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
+          `Alohida tanlangan: ${picks.map(([role, name]) => `${name.toLowerCase()} (${LEVEL_NAMES[input.picks?.[role] ?? input.level].toLowerCase()})`).join(', ')}. Bu uch darajaning hammasiga kirgan.`,
+        ),
+      h(
+        Text,
+        { style: { marginTop: 6 } },
+        `Ish muddati: taxminan ${days.min}–${days.max} kun. Kutilmagan ishlarga summaning 10–15 foizini zaxira qiling.`,
+      ),
       h(
         View,
         { break: true },
@@ -373,7 +404,46 @@ function Catalog({ project }: { project: Project }) {
             ),
           ),
         ),
+      h(
+        View,
+        null,
+        h(Text, { style: s.h2, minPresenceAhead: 60 }, 'Nimani qachon sotib olish kerak'),
+        buyingOrder(level.lines).map((step) =>
+          h(
+            View,
+            { key: step.title, style: { marginBottom: 6 }, wrap: false },
+            h(Text, { style: { fontWeight: 700 } }, step.title),
+            h(Text, { style: s.muted }, step.why),
+            h(Text, null, step.lines.map((l) => `${l.name}: ${l.packs} × ${l.packName}`).join('; ')),
+          ),
+        ),
+      ),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
+      h(
+        View,
+        { wrap: false },
+        h(Text, { style: s.h2 }, 'Ish kunlari, taxminan'),
+        stages.map((x) =>
+          h(
+            View,
+            { key: x.name, style: s.cellRow },
+            h(Text, { style: { flex: 1 } }, x.name),
+            h(Text, null, x.days.min === x.days.max ? `${x.days.min} kun` : `${x.days.min}–${x.days.max} kun`),
+          ),
+        ),
+        h(
+          Text,
+          { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
+          'Bitta usta va yordamchi uchun taxmin. Qurish vaqti qadoqda yozilgan, aniq muddatni usta aytadi.',
+        ),
+      ),
+      h(
+        View,
+        { wrap: false },
+        h(Text, { style: s.h2 }, 'Kerakli asboblar'),
+        h(Text, { style: [s.muted, { marginBottom: 4 }] }, TOOLS_NOTE),
+        h(List, { items: TOOLS_NEEDED }),
+      ),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
       h(
         View,
@@ -394,6 +464,11 @@ function Catalog({ project }: { project: Project }) {
   );
 }
 
-export function renderCatalogPdf(project: Project): Promise<Buffer> {
-  return renderToBuffer(Catalog({ project }));
+export async function renderCatalogPdf(project: Project, picture?: string): Promise<Buffer> {
+  if (!picture) return renderToBuffer(Catalog({ project }));
+  // The picture comes from the phone. One that cannot be read must not cost the customer the catalog.
+  return renderToBuffer(Catalog({ project, picture })).catch((error: unknown) => {
+    console.error('PDF picture failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown');
+    return renderToBuffer(Catalog({ project }));
+  });
 }

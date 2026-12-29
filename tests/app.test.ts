@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminData, AdminStats, AiNotes, Lead, Project } from '../shared/domain.js';
+import type { AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
 import { DEMO_CITY } from '../shared/demo-data.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/bot/bot.js';
@@ -12,6 +12,7 @@ import * as schema from '../server/db/schema.js';
 import { loadEnv } from '../server/env.js';
 import { renderCatalogPdf } from '../server/pdf/catalog.js';
 import fargona from '../data/fargona.json' with { type: 'json' };
+import type { ChooseDesign } from '../server/services/design.js';
 import { loadCollection, seed } from '../server/services/seed.js';
 import { takeQuota, tashkentDayStart } from '../server/services/usage.js';
 import { NotBathroomError, parseAnswer } from '../server/services/vision.js';
@@ -73,6 +74,8 @@ describe.skipIf(!url)('app with Postgres', () => {
   const calls: { method: string; payload: Record<string, unknown> }[] = [];
   let work: Promise<unknown>[] = [];
   let telegramError: { error_code: number; description: string } | null = null;
+  let opened: string | undefined;
+  let design: ChooseDesign;
   let analyse: () => Promise<AiNotes>;
   const notes: AiNotes = {
     summary: 'Izoh',
@@ -87,13 +90,17 @@ describe.skipIf(!url)('app with Postgres', () => {
     analyse: () => analyse(),
     renderPdf: renderCatalogPdf,
     downloadPhoto: async () => ({ mimeType: 'image/jpeg', base64: 'AA==' }),
+    openFile: async (_id, range) => {
+      opened = range;
+      return new Response('video', { status: range ? 206 : 200, headers: { 'Content-Range': 'bytes 0-4/5' } });
+    },
     configure: (b) =>
       b.api.config.use(async (_prev, method, payload) => {
         calls.push({ method, payload: payload as Record<string, unknown> });
         return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1 } }) as never;
       }),
   });
-  const app = createApp({ env, db, bot, defer: (p) => void work.push(p) });
+  const app = createApp({ env, db, bot, design: (x) => design(x), defer: (p) => void work.push(p) });
 
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(`/api${path}`, {
@@ -148,14 +155,17 @@ describe.skipIf(!url)('app with Postgres', () => {
     calls.length = 0;
     telegramError = null;
     analyse = async () => notes;
+    design = async () => {
+      throw new Error('off');
+    };
   });
   afterAll(() => pool.end());
 
-  it('seeds once: 40 materials, 3 shops, 120 prices, all marked as sample', async () => {
+  it('seeds once: 40 bathroom and 20 raw materials, 3 shops, 120 prices, all marked as sample', async () => {
     const { rows } = await pool.query(
       'select (select count(*)::int from materials) m, (select count(*)::int from shops where is_demo) s, (select count(*)::int from prices where is_demo) p',
     );
-    expect(rows[0]).toEqual({ m: 40, s: 3, p: 120 });
+    expect(rows[0]).toEqual({ m: 60, s: 3, p: 120 });
   });
 
   it('rejects forged sign-in, missing tokens and a wrong webhook secret', async () => {
@@ -189,13 +199,45 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect((await call('PUT', `/projects/${project.id}/level`, token, { level: 'oltin' })).status).toBe(400);
     expect((await call('PUT', `/projects/${project.id}/level`, await signIn(2), { level: 'premium' })).status).toBe(404);
   });
+  it('says when prices changed after the catalog was made, until it is calculated again', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    const outdated = async () => ((await (await call('GET', `/projects/${project.id}`, token)).json()) as Project).outdated;
+    expect(await outdated()).toBe(false);
+    const change = (by: number) =>
+      pool.query(
+        "update prices set price = price + $1 where material_id = 'yelim' and price = (select max(price) from prices where material_id = 'yelim')",
+        [by],
+      );
+    await change(5000);
+    expect(await outdated()).toBe(true);
+    await call('PUT', `/projects/${project.id}`, token, room);
+    expect(await outdated()).toBe(false);
+    await change(-5000);
+  });
+  it('refuses a bathtub in a room too small for it', async () => {
+    const res = await call('POST', '/projects', await signIn(5), { ...room, wet: 'vanna', length: 1.6, width: 1.5 });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('sig‘maydi');
+  });
+  it('puts photos into the catalog chosen for them, not the newest one', async () => {
+    const token = await signIn(5);
+    const older = await create(token);
+    const newer = await create(token);
+    expect((await call('POST', `/projects/${older.id}/photo-target`, await signIn(6))).status).toBe(404);
+    expect((await call('POST', `/projects/${older.id}/photo-target`, token)).status).toBe(200);
+    await photo(5, 'f1');
+    const count = async (id: string) => ((await (await call('GET', `/projects/${id}`, token)).json()) as Project).photoCount;
+    expect([await count(older.id), await count(newer.id)]).toEqual([1, 0]);
+    expect(texts().at(-1)).toContain('Marmar');
+  });
   it('keeps catalogs of different users apart', async () => {
     const project = await create(await signIn(5));
     const other = await signIn(6);
     expect((await call('GET', `/projects/${project.id}`, other)).status).toBe(404);
     expect((await call('PUT', `/projects/${project.id}`, other, room)).status).toBe(404);
     expect((await call('DELETE', `/projects/${project.id}`, other)).status).toBe(404);
-    expect((await call('POST', `/projects/${project.id}/pdf`, other)).status).toBe(404);
+    expect((await call('POST', `/projects/${project.id}/pdf`, other, {})).status).toBe(404);
   });
 
   it('gives readable errors for bad input and unknown cities, without spending the daily limit', async () => {
@@ -218,12 +260,12 @@ describe.skipIf(!url)('app with Postgres', () => {
   it('sends the PDF to the chat and explains when the bot is blocked', async () => {
     const token = await signIn(5);
     const project = await create(token);
-    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(200);
+    expect((await call('POST', `/projects/${project.id}/pdf`, token, {})).status).toBe(200);
     const sent = calls.find((c) => c.method === 'sendDocument');
     expect(sent?.payload.chat_id).toBe(5);
     expect(sent?.payload.caption).toContain('NAMUNA');
     telegramError = { error_code: 403, description: 'blocked' };
-    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(409);
+    expect((await call('POST', `/projects/${project.id}/pdf`, token, {})).status).toBe(409);
   });
 
   it('lets only the admin edit prices, and recalculation uses the new price', async () => {
@@ -301,7 +343,7 @@ describe.skipIf(!url)('app with Postgres', () => {
     await press(5, `ai:run:${project.id}`);
     await press(5, `ai:run:${project.id}`);
     expect(texts().at(-1)).toContain('Bir kunda 3 marta');
-    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(200);
+    expect((await call('POST', `/projects/${project.id}/pdf`, token, {})).status).toBe(200);
   });
 
   it('stores at most three photos', async () => {
@@ -342,6 +384,11 @@ describe.skipIf(!url)('app with Postgres', () => {
     const leads = async () => (await (await call('GET', '/admin/leads', admin)).json()) as Lead[];
     const [first] = await leads();
     expect(first).toMatchObject({ phone: '+998901234567', note: 'Kechqurun', status: 'yangi', project: { input: room } });
+    expect((await call('GET', `/admin/leads/${first!.id}/project`, token)).status).toBe(403);
+    expect(await (await call('GET', `/admin/leads/${first!.id}/project`, admin)).json()).toMatchObject({
+      id: project.id,
+      input: room,
+    });
     expect((await call('PUT', `/admin/leads/${first!.id}`, admin, { status: 'yopildi' })).status).toBe(200);
     // The request stays when the customer only deletes the catalog.
     await call('DELETE', `/projects/${project.id}`, token);
@@ -438,7 +485,7 @@ describe.skipIf(!url)('app with Postgres', () => {
     });
     expect(line('silicone')?.offers[0]).toMatchObject({ price: 34_000, updatedAt: '2026-12-16T00:00:00.000Z' });
     expect((await renderCatalogPdf(project)).length).toBeGreaterThan(20_000);
-    await call('POST', `/projects/${project.id}/pdf`, user);
+    await call('POST', `/projects/${project.id}/pdf`, user, {});
     const caption = String(calls.find((c) => c.method === 'sendDocument')?.payload.caption);
     expect(caption).toContain('Narxi topilgan qismi');
     expect(caption).toContain('Ish haqi namuna');
@@ -466,6 +513,97 @@ describe.skipIf(!url)('app with Postgres', () => {
     // A shop without a phone can still be edited.
     const { name, city, national, active } = shop;
     expect((await call('PUT', `/admin/shops/${shop.id}`, admin, { name, city, national, active, phone: '' })).status).toBe(200);
+  });
+
+  describe('customer stories', () => {
+    const story = { name: 'Aziza', city: 'Farg‘ona', text: 'Hammomimiz juda chiroyli chiqdi.', rating: 5, consent: true };
+    const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64')}`;
+    const home = async (token: string) => (await (await call('GET', '/home', token)).json()) as HomeData;
+    const mine = async (token: string) => ((await (await call('GET', '/stories/mine', token)).json()) as Story[])[0]!;
+    const add = async (token: string) => ((await (await call('POST', '/stories', token, story)).json()) as { id: string }).id;
+
+    it('appear only with consent and after an admin approved them', async () => {
+      const [user, other, admin] = [await signIn(5), await signIn(6), await signIn(99)];
+      expect((await call('POST', '/stories', user, { ...story, consent: false })).status).toBe(400);
+      const id = await add(user);
+      expect((await call('POST', `/stories/${id}/photos`, user, { stage: 'keyin', photo: jpeg })).status).toBe(201);
+      expect((await home(other)).stories).toEqual([]);
+      expect((await call('PUT', `/admin/stories/${id}`, user, { status: 'chiqdi' })).status).toBe(403);
+      expect((await call('PUT', `/admin/stories/${id}`, admin, { status: 'chiqdi' })).status).toBe(200);
+      expect((await home(other)).stories).toMatchObject([{ id, name: 'Aziza', media: [{ kind: 'rasm', stage: 'keyin' }] }]);
+      // A photo added later has not been looked at yet.
+      await call('POST', `/stories/${id}/photos`, user, { stage: 'oldin', photo: jpeg });
+      expect((await home(other)).stories).toEqual([]);
+    });
+    it('belong to their author', async () => {
+      const [user, other] = [await signIn(5), await signIn(6)];
+      const id = await add(user);
+      expect((await call('POST', `/stories/${id}/photos`, other, { stage: 'keyin', photo: jpeg })).status).toBe(404);
+      expect((await call('DELETE', `/stories/${id}`, other)).status).toBe(404);
+      expect((await call('DELETE', `/stories/${id}`, user)).status).toBe(204);
+    });
+    it('open files only with the key, and refuse what is not a photo', async () => {
+      const user = await signIn(5);
+      const id = await add(user);
+      const fake = `data:image/jpeg;base64,${Buffer.from('<svg/>').toString('base64')}`;
+      expect((await call('POST', `/stories/${id}/photos`, user, { stage: 'keyin', photo: fake })).status).toBe(400);
+      await call('POST', `/stories/${id}/photos`, user, { stage: 'keyin', photo: jpeg });
+      const { url: address } = (await mine(user)).media[0]!;
+      const res = await app.request(address);
+      expect([res.status, res.headers.get('Content-Type'), res.headers.get('Cache-Control')]).toEqual([
+        200,
+        'image/jpeg',
+        'private, no-store',
+      ]);
+      expect((await app.request(address.replace(/k=.*/, 'k=x'))).status).toBe(404);
+    });
+    it('take a video sent to the bot and play it in parts', async () => {
+      const user = await signIn(5);
+      const video = { file_id: 'v1', file_unique_id: 'v1', width: 9, height: 9, duration: 3, file_size: 5 };
+      await message(5, { video });
+      expect(texts().at(-1)).toContain('Avval ilovada');
+      await add(user);
+      await message(5, { video });
+      const { url: address } = (await mine(user)).media[0]!;
+      const res = await app.request(address, { headers: { Range: 'bytes=0-' } });
+      expect([res.status, res.headers.get('Content-Type'), opened]).toEqual([206, 'video/mp4', 'bytes=0-3145727']);
+    });
+    it('are counted next to real use: admins do not make the numbers bigger', async () => {
+      const [user, admin] = [await signIn(5), await signIn(99)];
+      await create(user);
+      await create(user);
+      await create(admin);
+      expect(await home(user)).toMatchObject({ people: 1, catalogs: 2 });
+    });
+  });
+
+  it('makes a catalog from words, with AI only after consent', async () => {
+    const token = await signIn(5);
+    const { level: _l, style: _s, wet: _w, ...size } = room;
+    const wish = { ...size, wish: 'dush, yashil', budget: null, photo: null };
+    const make = async (consent: boolean) =>
+      (await (await call('POST', '/design', token, { ...wish, consent })).json()) as Project;
+    let asked = 0;
+    design = async () => {
+      asked++;
+      return { wet: 'vanna', style: 'marmar', level: 'premium', focus: [], reasons: ['Sabab'] };
+    };
+    expect(await make(false)).toMatchObject({ input: { style: 'yashil-sokin' }, aiDesign: { by: 'qoida' } });
+    expect(asked).toBe(0);
+    expect(await make(true)).toMatchObject({ input: { style: 'marmar', wet: 'vanna' }, aiDesign: { by: 'gemini' } });
+    design = async () => {
+      throw new Error('down');
+    };
+    expect(await make(true)).toMatchObject({ input: { style: 'yashil-sokin' }, aiDesign: { by: 'qoida' } });
+  });
+
+  it('lists raw materials and takes a request without a catalog', async () => {
+    const token = await signIn(5);
+    const data = (await (await call('GET', `/materials?city=${encodeURIComponent(DEMO_CITY)}`, token)).json()) as MaterialsData;
+    expect(data.materials.map((m) => m.id)).toContain('sement');
+    expect((await call('POST', '/lead', token, { phone: '901234567' })).status).toBe(201);
+    const leads = (await (await call('GET', '/admin/leads', await signIn(99))).json()) as Lead[];
+    expect(leads[0]).toMatchObject({ phone: '+998901234567', project: null });
   });
 
   it('renders a PDF with an AI note', async () => {

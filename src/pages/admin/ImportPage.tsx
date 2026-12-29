@@ -1,4 +1,4 @@
-import { Button } from '@telegram-apps/telegram-ui';
+import { Button } from '../../components/Button.js';
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import type { AdminData, Shop } from '../../../shared/domain.js';
@@ -42,14 +42,14 @@ function ImportPrices({ shop, data, reload }: { shop: Shop; data: AdminData; rel
       title="Jadvaldan yuklash"
       about={shop.name}
       action={
-        <Button size="l" stretched loading={busy} disabled={!parsed?.rows.length} onClick={save}>
+        <Button loading={busy} disabled={!parsed?.rows.length} onClick={save}>
           {parsed?.rows.length ? `${parsed.rows.length} ta narxni saqlash` : 'Narxlarni saqlash'}
         </Button>
       }
     >
       <div className="card stack">
         <p>1. Jadvalni nusxalab, Excel yoki Google Sheets’ga qo‘ying.</p>
-        <Button mode="bezeled" stretched onClick={copy}>
+        <Button mode="soft" onClick={copy}>
           Jadvalni nusxalash
         </Button>
         <p>2. “Narx” ustunini to‘ldirib, jadvalni shu yerga qaytaring. Narxi bo‘sh qatorlar o‘zgarmaydi.</p>

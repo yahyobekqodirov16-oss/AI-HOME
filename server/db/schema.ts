@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -17,7 +18,10 @@ import {
   LABOUR_ROLES,
   LEAD_STATUSES,
   LEVELS,
+  PHOTO_STAGES,
   ROLES,
+  STORY_STATUSES,
+  type AiDesign,
   type AiNotes,
   type EstimateResult,
   type Material,
@@ -29,6 +33,11 @@ export const roleEnum = pgEnum('material_role', ROLES);
 export const labourEnum = pgEnum('labour_role', LABOUR_ROLES);
 export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai', 'lead']);
 export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
+
+export const storyStatusEnum = pgEnum('story_status', STORY_STATUSES);
+export const mediaKindEnum = pgEnum('media_kind', ['rasm', 'video']);
+export const photoStageEnum = pgEnum('photo_stage', PHOTO_STAGES);
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
@@ -60,6 +69,8 @@ export const projects = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     aiNotes: jsonb('ai_notes').$type<AiNotes>(),
+    /** Set when the app chose everything from the customer's own words. */
+    aiDesign: jsonb('ai_design').$type<AiDesign>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -81,6 +92,45 @@ export const leads = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('leads_created_idx').on(t.createdAt), index('leads_user_idx').on(t.userId)],
+);
+
+/** What customers say about their finished home. Nothing is public until an admin approves it. */
+export const stories = pgTable(
+  'stories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Whoever wrote it: the customer, or an admin on behalf of a customer who agreed. */
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.telegramId, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    city: text('city').notNull(),
+    text: text('text').notNull(),
+    rating: integer('rating'),
+    videoUrl: text('video_url').notNull().default(''),
+    status: storyStatusEnum('status').notNull().default('yangi'),
+    /** When permission to show it was given; a story cannot exist without it. */
+    consentAt: timestamp('consent_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('stories_status_idx').on(t.status, t.createdAt), index('stories_user_idx').on(t.userId)],
+);
+/** Photos are kept here, made small on the phone. Videos stay in Telegram. */
+export const storyMedia = pgTable(
+  'story_media',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    kind: mediaKindEnum('kind').notNull(),
+    stage: photoStageEnum('stage'),
+    data: bytea('data'),
+    fileId: text('file_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('story_media_story_idx').on(t.storyId)],
 );
 
 export const shops = pgTable('shops', {

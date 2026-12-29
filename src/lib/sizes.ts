@@ -1,4 +1,4 @@
-import type { ProjectInput } from '../../shared/domain.js';
+import { STYLES, type ProjectInput } from '../../shared/domain.js';
 
 export const ROOM_SIZES = ['length', 'width'] as const;
 export const OTHER_SIZES = ['height', 'doorWidth', 'doorHeight'] as const;
@@ -15,6 +15,45 @@ export function toMetres(text: string): number {
 export const sizeText = (value: number): string => String(value).replace('.', ',');
 
 export type Draft = Omit<ProjectInput, SizeKey> & Record<SizeKey, string>;
+export const emptyDraft = (cities: { name: string }[]): Draft => ({
+  city: cities.length === 1 ? (cities[0]?.name ?? '') : '',
+  level: 'ortacha',
+  style: 'oq-minimal',
+  wet: 'dush',
+  length: '',
+  width: '',
+  height: '2,7',
+  doorWidth: '0,7',
+  doorHeight: '2',
+});
+const KEY = 'ai-home:draft';
+/** Answers of a catalog that is not finished yet, kept on this phone. Storage may be off, then nothing is kept. */
+export function savedDraft(empty: Draft, cities: string[]): Draft {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return empty;
+    const { wet, style, city, ...sizes } = saved as Record<string, unknown>;
+    const draft = { ...empty };
+    for (const key of SIZES) {
+      const text = sizes[key];
+      if (typeof text === 'string') draft[key] = text;
+    }
+    if (wet === 'dush' || wet === 'vanna') draft.wet = wet;
+    draft.style = STYLES.find((s) => s.id === style)?.id ?? empty.style;
+    draft.city = cities.find((name) => name === city) ?? empty.city;
+    return draft;
+  } catch {
+    return empty;
+  }
+}
+export function saveDraft(draft: Draft | null): void {
+  try {
+    if (draft) localStorage.setItem(KEY, JSON.stringify(draft));
+    else localStorage.removeItem(KEY);
+  } catch {
+    // The questions work without it.
+  }
+}
 export const readDraft = (draft: Draft) => ({
   ...draft,
   ...(Object.fromEntries(SIZES.map((k) => [k, toMetres(draft[k])])) as Record<SizeKey, number>),

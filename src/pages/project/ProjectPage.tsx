@@ -1,40 +1,27 @@
-import { Button, Spinner } from '@telegram-apps/telegram-ui';
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Boxes, CalendarDays, HardHat, Images, LifeBuoy, Package, Ruler, ShoppingCart, Store, TriangleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LEVELS, LEVEL_NAMES, styleById } from '../../../shared/domain.js';
-import { totalName } from '../../../shared/estimate.js';
+import { missingNames, totalName } from '../../../shared/estimate.js';
 import { formatNumber, formatShort } from '../../../shared/format.js';
 import { api, errorText } from '../../api/client.js';
+import { Button } from '../../components/Button.js';
 import { RoomDrawing } from '../../components/RoomDrawing.js';
-import { Group, NavRow, Page, Problem, Segments } from '../../components/ui.js';
+import { Lazy3D } from '../../components/Lazy3D.js';
+import { Chevron, Group, NavRow, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useProject } from './data.js';
-
-const Room3D = lazy(() => import('../../components/Room3D.js'));
-
-/** The 3D part is a separate download, so a lost connection must not break the page. */
-class LoadGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  override render() {
-    return this.state.failed ? (
-      <p className="error">3D ko‘rinish yuklanmadi. Internetni tekshirib, ilovani qayta oching.</p>
-    ) : (
-      this.props.children
-    );
-  }
-}
 
 export function ProjectPage() {
   const navigate = useNavigate();
-  const { project, level, pickLevel, saveLevel } = useProject();
+  const { project, level, pickLevel, saveLevel, saveInput, readOnly } = useProject();
   const [pdf, setPdf] = useState<'idle' | 'busy' | 'sent'>('idle');
   const [view, setView] = useState<'plan' | '3d'>('plan');
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { id, input, result } = project;
+  const [updating, setUpdating] = useState(false);
+  const { id, input, result, aiDesign } = project;
   const estimate = result.levels[level];
+  const missing = missingNames(estimate);
   const national = estimate.lines.some((l) => l.offers.some((o) => o.national));
 
   async function sendPdf() {
@@ -43,17 +30,33 @@ export function ProjectPage() {
     setProblem(null);
     try {
       await saveLevel();
-      await api.sendPdf(id);
+      // The catalog is complete without the picture, for phones that cannot draw in 3D.
+      const picture = await import('../../three/picture.js')
+        .then((m) => m.roomPicture(input, level, estimate.lines))
+        .catch(() => undefined);
+      await api.sendPdf(id, picture);
       setPdf('sent');
     } catch (e) {
       setProblem(errorText(e));
       setPdf('idle');
     }
   }
+  async function update() {
+    setUpdating(true);
+    setProblem(null);
+    try {
+      await saveInput({ ...input, level });
+      setPdf('idle');
+    } catch (e) {
+      setProblem(errorText(e));
+    } finally {
+      setUpdating(false);
+    }
+  }
   async function remove() {
     try {
       await api.deleteProject(id);
-      navigate('/', { replace: true });
+      navigate('/catalogs', { replace: true });
     } catch (e) {
       setProblem(errorText(e));
     }
@@ -62,21 +65,28 @@ export function ProjectPage() {
   return (
     <Page
       action={
-        <>
-          <Problem text={problem} />
-          <Button size="l" stretched loading={pdf === 'busy'} disabled={pdf === 'sent'} onClick={sendPdf}>
-            {pdf === 'sent' ? 'PDF chatga yuborildi' : 'PDF ni chatga yuborish'}
-          </Button>
-        </>
+        !readOnly && (
+          <>
+            <Problem text={problem} />
+            <Button loading={pdf === 'busy'} disabled={pdf === 'sent'} onClick={sendPdf}>
+              {pdf === 'sent' ? 'PDF chatga yuborildi' : 'PDF ni chatga yuborish'}
+            </Button>
+          </>
+        )
       }
     >
+      {project.outdated && !readOnly && (
+        <div className="card stack">
+          <Notice title="Narxlar o‘zgargan">Bu katalog eski narx bilan hisoblangan.</Notice>
+          <Button mode="soft" loading={updating} onClick={update}>
+            Yangi narx bilan hisoblash
+          </Button>
+        </div>
+      )}
       <div className="card stack">
         <div>
           <p className="muted">{totalName(estimate)}</p>
           <h1 className="total">{formatShort(estimate.total)}</h1>
-          {estimate.missingPrices > 0 && (
-            <p className="muted">{estimate.missingPrices} ta material narxi topilmagan, jamiga kirmagan.</p>
-          )}
         </div>
         <Segments
           label="Smeta darajasi"
@@ -87,16 +97,23 @@ export function ProjectPage() {
             setPdf((s) => (s === 'sent' ? 'idle' : s));
           }}
         />
+        {estimate.missingPrices > 0 && (
+          <button type="button" className="notice warn" onClick={() => navigate('materials?narxsiz')}>
+            <TriangleAlert size={20} aria-hidden="true" />
+            <div>
+              <b>Haqiqiy jami bundan baland bo‘ladi</b>
+              <p>
+                Narxi topilmagan: {missing.slice(0, 3).join(', ')}
+                {missing.length > 3 && ` va yana ${missing.length - 3} ta`}
+              </p>
+            </div>
+            <Chevron />
+          </button>
+        )}
         {result.isDemo ? (
-          <p className="notice">
-            <b>Namuna.</b> Narx va do‘konlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.
-          </p>
+          <Notice title="Narxlar namuna">Narx va do‘konlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.</Notice>
         ) : (
-          result.labourIsDemo && (
-            <p className="notice">
-              <b>Ish haqi namuna.</b> Haqiqiy narxini ustadan so‘rang.
-            </p>
-          )
+          result.labourIsDemo && <Notice title="Ish haqi namuna">Haqiqiy narxini ustadan so‘rang.</Notice>
         )}
       </div>
       <div className="card stack">
@@ -114,71 +131,112 @@ export function ProjectPage() {
             onChange={setView}
           />
         </div>
-        {view === '3d' ? (
-          <LoadGuard>
-            <Suspense
-              fallback={
-                <div className="room3d loading">
-                  <Spinner size="m" />
-                </div>
-              }
-            >
-              <Room3D input={input} level={level} lines={estimate.lines} />
-            </Suspense>
-          </LoadGuard>
-        ) : (
-          <RoomDrawing input={input} />
-        )}
+        {view === '3d' ? <Lazy3D input={input} level={level} lines={estimate.lines} /> : <RoomDrawing input={input} />}
         {result.warnings.map((w) => (
           <p key={w} className="error">
             {w}
           </p>
         ))}
+        {!readOnly && (
+          <Button mode="soft" onClick={() => navigate('studio')}>
+            <Boxes size={20} aria-hidden="true" />
+            3D ustaxonada o‘zgartirish
+          </Button>
+        )}
       </div>
+      {aiDesign && (
+        <section className="group">
+          <h2>{aiDesign.by === 'gemini' ? 'AI nega shuni tanladi' : 'Nega shular tanlandi'}</h2>
+          <div className="card stack">
+            {aiDesign.wish && <p className="muted words">Siz yozdingiz: “{aiDesign.wish}”</p>}
+            <ul className="steps">
+              {aiDesign.reasons.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+            <p className="muted">
+              {aiDesign.by === 'gemini'
+                ? 'Tanlovni AI qilgan. Miqdor va narxni dastur hisoblagan.'
+                : 'Tanlov dasturning oddiy qoidalari bilan qilingan.'}
+            </p>
+          </div>
+        </section>
+      )}
       <Group>
         <NavRow
           to="materials"
+          icon={<Package size={22} aria-hidden="true" />}
           title="Materiallar"
           about={`${estimate.lines.length} ta${national ? ', ko‘pi Toshkent narxi' : ''}`}
           value={formatShort(estimate.materials)}
         />
         <NavRow
           to="labour"
+          icon={<HardHat size={22} aria-hidden="true" />}
           title="Ish haqi"
           about={`${result.labourLines.length} xil ish`}
           value={formatShort(estimate.labour)}
         />
         {result.localShops && result.localShops.length > 0 && (
-          <NavRow to="shops" title="Yaqin do‘konlar" about={input.city} value={`${result.localShops.length} ta`} />
+          <NavRow
+            to="shops"
+            icon={<Store size={22} aria-hidden="true" />}
+            title="Yaqin do‘konlar"
+            about={input.city}
+            value={`${result.localShops.length} ta`}
+          />
         )}
-        <NavRow to="plan" title="Ish tartibi" about="Qadamlar va foydali maslahatlar" />
         <NavRow
-          to="photos"
-          title="Hammom rasmi"
-          about={project.photoCount > 0 ? `${project.photoCount} ta rasm bor` : 'Ixtiyoriy'}
+          to="buying"
+          icon={<ShoppingCart size={22} aria-hidden="true" />}
+          title="Xarid tartibi"
+          about="Nimani qachon olish kerak"
         />
-      </Group>
-      <Group>
-        <NavRow to="help" title="Yordam so‘rash" about="Telefon qoldiring, o‘zimiz qo‘ng‘iroq qilamiz" />
-      </Group>
-      <Group>
-        <NavRow to="edit" title="O‘lcham yoki uslubni o‘zgartirish" />
-        {asking ? (
-          <div className="row ask">
-            <span>Katalog o‘chirilsinmi?</span>
-            <button type="button" className="plain-button" onClick={() => setAsking(false)}>
-              Yo‘q
-            </button>
-            <button type="button" className="plain-button bad" onClick={remove}>
-              Ha
-            </button>
-          </div>
-        ) : (
-          <button type="button" className="row bad" onClick={() => setAsking(true)}>
-            Katalogni o‘chirish
-          </button>
+        <NavRow
+          to="plan"
+          icon={<CalendarDays size={22} aria-hidden="true" />}
+          title="Ish tartibi"
+          about="Qadamlar, kunlar va asboblar"
+        />
+        {!readOnly && (
+          <NavRow
+            to="photos"
+            icon={<Images size={22} aria-hidden="true" />}
+            title="Hammom rasmi"
+            about={project.photoCount > 0 ? `${project.photoCount} ta rasm bor` : 'Ixtiyoriy'}
+          />
         )}
       </Group>
+      {!readOnly && (
+        <>
+          <Group>
+            <NavRow
+              to="help"
+              icon={<LifeBuoy size={22} aria-hidden="true" />}
+              title="Yordam so‘rash"
+              about="Telefon qoldiring, o‘zimiz qo‘ng‘iroq qilamiz"
+            />
+          </Group>
+          <Group>
+            <NavRow to="edit" icon={<Ruler size={22} aria-hidden="true" />} title="O‘lcham yoki uslubni o‘zgartirish" />
+            {asking ? (
+              <div className="row ask">
+                <span>Katalog o‘chirilsinmi?</span>
+                <button type="button" className="plain-button" onClick={() => setAsking(false)}>
+                  Yo‘q
+                </button>
+                <button type="button" className="plain-button bad" onClick={remove}>
+                  Ha
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="row bad" onClick={() => setAsking(true)}>
+                Katalogni o‘chirish
+              </button>
+            )}
+          </Group>
+        </>
+      )}
     </Page>
   );
 }

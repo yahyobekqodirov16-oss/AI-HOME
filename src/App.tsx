@@ -1,5 +1,4 @@
-import { AppRoot } from '@telegram-apps/telegram-ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api/client.js';
 import { Failed, Loading } from './components/ui.js';
@@ -12,14 +11,25 @@ import { AdminData } from './pages/admin/data.js';
 import { ImportPage } from './pages/admin/ImportPage.js';
 import { LabourPage } from './pages/admin/LabourPage.js';
 import { LeadsPage } from './pages/admin/LeadsPage.js';
+import { AdminStoriesPage } from './pages/admin/StoriesPage.js';
+import { UnpricedPage } from './pages/admin/UnpricedPage.js';
 import { ShopFormPage, ShopPage, ShopsPage } from './pages/admin/ShopPages.js';
 import { StatsPage } from './pages/admin/StatsPage.js';
 import { HomePage } from './pages/HomePage.js';
-import { HelpPage } from './pages/project/HelpPage.js';
-import { LabourLinesPage, MaterialsPage, PhotosPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
-import { ProjectData } from './pages/project/data.js';
+import { AiPage } from './pages/AiPage.js';
+import { CatalogsPage } from './pages/CatalogsPage.js';
+import { MaterialPage, RawMaterialsPage } from './pages/MaterialPages.js';
+import { GeneralHelpPage, HelpPage } from './pages/project/HelpPage.js';
+import { BuyingPage, LabourLinesPage, MaterialsPage, PhotosPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
+import { LeadProjectData, ProjectData } from './pages/project/data.js';
 import { ProjectPage } from './pages/project/ProjectPage.js';
+import { StudioPage } from './pages/project/StudioPage.js';
+import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/StoryPages.js';
+import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
+import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
 import { WizardPage } from './pages/WizardPage.js';
+
+const MAIN_SCREENS = ['/', '/catalogs', '/materials', '/tools'];
 
 function BackButton() {
   const navigate = useNavigate();
@@ -28,7 +38,7 @@ function BackButton() {
     window.scrollTo(0, 0);
     const button = webApp()?.BackButton;
     if (!button) return;
-    if (pathname === '/') return button.hide();
+    if (MAIN_SCREENS.includes(pathname)) return button.hide();
     const back = () => navigate(parentOf(pathname, search), { replace: true });
     button.onClick(back);
     button.show();
@@ -49,7 +59,7 @@ function Screens() {
       <div className="center">
         <div className="narrow">
           <h1>Ilovani Telegramda oching</h1>
-          <p className="muted">Botga kirib, “Katalog tayyorlash” tugmasini bosing.</p>
+          <p className="muted">Botga kirib, “Ilovani ochish” tugmasini bosing.</p>
         </div>
       </div>
     );
@@ -61,10 +71,27 @@ function Screens() {
       <BackButton />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/catalogs" element={<CatalogsPage />} />
+        <Route path="/materials" element={<RawMaterialsPage />} />
+        <Route path="/materials/:id" element={<MaterialPage />} />
+        <Route path="/tools" element={<ToolsPage />} />
+        <Route path="/tools/calc" element={<CalculatorsPage />} />
+        <Route path="/tools/calc/:id" element={<CalculatorPage />} />
+        <Route path="/tools/styles" element={<StylesPage />} />
+        <Route path="/tools/guides" element={<GuidesPage />} />
+        <Route path="/tools/guides/:id" element={<GuidePage />} />
+        <Route path="/tools/help" element={<GeneralHelpPage />} />
+        <Route path="/stories" element={<StoriesPage />} />
+        <Route path="/stories/new" element={<StoryFormPage />} />
+        <Route path="/stories/:id" element={<StoryPage />} />
+        <Route path="/stories/:id/files" element={<StoryFilesPage />} />
+        <Route path="/ai" element={<AiPage />} />
         <Route path="/new" element={<WizardPage />} />
         <Route path="/projects/:id/edit" element={<WizardPage />} />
         <Route path="/projects/:id" element={<ProjectData />}>
           <Route index element={<ProjectPage />} />
+          <Route path="studio" element={<StudioPage />} />
+          <Route path="buying" element={<BuyingPage />} />
           <Route path="materials" element={<MaterialsPage />} />
           <Route path="labour" element={<LabourLinesPage />} />
           <Route path="shops" element={<ShopContactsPage />} />
@@ -76,9 +103,19 @@ function Screens() {
           <Route path="/admin">
             <Route index element={<AdminHome />} />
             <Route path="leads" element={<LeadsPage />} />
+            <Route path="stories" element={<AdminStoriesPage />} />
+            <Route path="leads/:id/project" element={<LeadProjectData />}>
+              <Route index element={<ProjectPage />} />
+              <Route path="buying" element={<BuyingPage />} />
+              <Route path="materials" element={<MaterialsPage />} />
+              <Route path="labour" element={<LabourLinesPage />} />
+              <Route path="shops" element={<ShopContactsPage />} />
+              <Route path="plan" element={<PlanPage />} />
+            </Route>
             <Route path="stats" element={<StatsPage />} />
             <Route element={<AdminData />}>
               <Route path="labour" element={<LabourPage />} />
+              <Route path="unpriced" element={<UnpricedPage />} />
               <Route path="shops" element={<ShopsPage />} />
               <Route path="shops/new" element={<ShopFormPage />} />
               <Route path="shops/:shopId" element={<ShopPage />} />
@@ -93,16 +130,24 @@ function Screens() {
   );
 }
 
+/** Telegram's own parts of the window take the page colour. */
+function applyTheme() {
+  const dark = webApp()?.colorScheme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const color = dark ? '#0C1719' : '#EEF3F3';
+  webApp()?.setHeaderColor?.(color);
+  webApp()?.setBackgroundColor?.(color);
+}
+
 export function App() {
-  const [appearance, setAppearance] = useState(webApp()?.colorScheme ?? 'light');
-  useEffect(() => {
-    const update = () => setAppearance(webApp()?.colorScheme ?? 'light');
-    webApp()?.onEvent('themeChanged', update);
-    return () => webApp()?.offEvent('themeChanged', update);
+  useLayoutEffect(() => {
+    applyTheme();
+    webApp()?.onEvent('themeChanged', applyTheme);
+    return () => webApp()?.offEvent('themeChanged', applyTheme);
   }, []);
   return (
-    <AppRoot className="app" appearance={appearance} platform={webApp()?.platform === 'ios' ? 'ios' : 'base'}>
+    <div className="app">
       <Screens />
-    </AppRoot>
+    </div>
   );
 }

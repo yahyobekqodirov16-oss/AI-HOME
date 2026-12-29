@@ -1,4 +1,4 @@
-import { Button } from '@telegram-apps/telegram-ui';
+import { Button } from '../../components/Button.js';
 import { useState } from 'react';
 import type { LabourRate } from '../../../shared/domain.js';
 import { api, errorText } from '../../api/client.js';
@@ -39,7 +39,7 @@ function LabourCard({ rate, onSaved }: { rate: LabourRate; onSaved: () => void }
         </label>
       </div>
       {changed && (
-        <Button mode="bezeled" stretched onClick={save}>
+        <Button mode="soft" onClick={save}>
           Saqlash
         </Button>
       )}

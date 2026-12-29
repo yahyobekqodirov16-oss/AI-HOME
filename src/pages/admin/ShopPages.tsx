@@ -1,4 +1,4 @@
-import { Button } from '@telegram-apps/telegram-ui';
+import { Button } from '../../components/Button.js';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { LEVEL_NAMES, shopInput, type Material, type Offer } from '../../../shared/domain.js';
@@ -73,11 +73,7 @@ export function ShopsPage() {
     <Page
       title="Do‘konlar"
       about="Narxini o‘zgartirish uchun do‘konni tanlang."
-      action={
-        <Button size="l" stretched onClick={() => navigate('/admin/shops/new')}>
-          Do‘kon qo‘shish
-        </Button>
-      }
+      action={<Button onClick={() => navigate('/admin/shops/new')}>Do‘kon qo‘shish</Button>}
     >
       <Group>
         {data.shops.map((s) => (
@@ -158,7 +154,7 @@ export function ShopFormPage() {
         action={
           <>
             <Problem text={error} />
-            <Button type="submit" size="l" stretched loading={busy}>
+            <Button type="submit" loading={busy}>
               Saqlash
             </Button>
           </>

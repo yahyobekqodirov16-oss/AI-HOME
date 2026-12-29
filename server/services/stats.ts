@@ -3,7 +3,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { AdminStats } from '../../shared/domain.js';
 import { RULES } from '../../shared/estimate.js';
 import type { Database } from '../db/client.js';
-import { leads, prices, projects, shops, usageEvents, users } from '../db/schema.js';
+import { leads, prices, projects, shops, stories, usageEvents, users } from '../db/schema.js';
 
 const DAY = 86_400_000;
 
@@ -14,7 +14,7 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
     week: sql<number>`count(*) filter (where ${gte(createdAt, weekAgo)})`.mapWith(Number),
   });
   const none = { total: 0, week: 0 };
-  const [[userRow], [projectRow], [pdfRow], [leadRow], [staleRow], sources] = await Promise.all([
+  const [[userRow], [projectRow], [pdfRow], [leadRow], [staleRow], [storyRow], sources] = await Promise.all([
     db.select(totals(users.createdAt)).from(users),
     db.select(totals(projects.createdAt)).from(projects),
     db.select(totals(usageEvents.createdAt)).from(usageEvents).where(eq(usageEvents.kind, 'pdf')),
@@ -34,6 +34,7 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
           or(eq(prices.undated, true), lt(prices.updatedAt, new Date(now.getTime() - RULES.staleDays * DAY))),
         ),
       ),
+    db.select({ waiting: count() }).from(stories).where(eq(stories.status, 'yangi')),
     db
       .select({
         source: users.source,
@@ -53,6 +54,7 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
     projects: projectRow ?? none,
     pdfs: pdfRow ?? none,
     leads: leadRow ?? { ...none, waiting: 0 },
+    waitingStories: storyRow?.waiting ?? 0,
     stalePrices: staleRow?.stale ?? 0,
     sources,
   };

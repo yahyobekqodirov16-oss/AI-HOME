@@ -5,7 +5,10 @@
  * chernikov27/renovation-estimator (MIT), backend/app/calculation.py.
  */
 import {
+  BATH_LENGTH,
   LEVELS,
+  levelOf,
+  type AdminData,
   type EstimateLine,
   type EstimateResult,
   type LabourLine,
@@ -31,7 +34,7 @@ export const RULES = {
   waterproofWallStrip: 0.2,
   wetZoneHeight: 2.1,
   shower: { along: 0.9, across: 0.9 },
-  bath: { along: 1.7, across: 0.7 },
+  bath: { along: BATH_LENGTH, across: 0.7 },
   primerLitrePerM2: 0.15,
   staleDays: 30,
 } as const;
@@ -116,6 +119,8 @@ export function quantityFor(
       return input.wet === 'dush' ? 1 : null;
     case 'bathtub':
       return input.wet === 'vanna' ? 1 : null;
+    case 'raw':
+      return null;
     case 'fan':
     case 'door':
     case 'sewer_set':
@@ -156,6 +161,35 @@ export function isOfferStale(offer: Pick<Offer, 'updatedAt' | 'undated'>, now: D
   return offer.undated === true || isStale(offer.updatedAt, now);
 }
 
+/** Parts that weigh most in a bathroom's price; they are named first when their price is missing. */
+const MAIN_ROLES: Role[] = ['wall_tile', 'floor_tile', 'shower_enclosure', 'bathtub', 'toilet', 'basin', 'door'];
+/** Short names of materials the total leaves out, the expensive ones first. */
+export function missingNames(level: Pick<LevelEstimate, 'lines'>): string[] {
+  const weight = (role: Role) => (MAIN_ROLES.includes(role) ? MAIN_ROLES.indexOf(role) : MAIN_ROLES.length);
+  return level.lines
+    .filter((line) => !line.cost)
+    .sort((a, b) => weight(a.role) - weight(b.role))
+    .map((line) => (line.name.split(',')[0] ?? line.name).toLowerCase());
+}
+/** True when both would show the customer the same sums. */
+export function sameSums(a: Pick<EstimateResult, 'levels'>, b: Pick<EstimateResult, 'levels'>): boolean {
+  const sums = (r: Pick<EstimateResult, 'levels'>) =>
+    JSON.stringify(
+      LEVELS.map((l) =>
+        [r.levels[l].materials, r.levels[l].labour, r.levels[l].missingPrices].map((x) =>
+          typeof x === 'number' ? x : [x.min, x.max],
+        ),
+      ),
+    );
+  return sums(a) === sums(b);
+}
+/** Materials a customer of this city sees without a price. Sample shops and hidden shops do not count. */
+export function unpricedMaterials(data: AdminData, city: string): Material[] {
+  const seen = new Set(data.shops.filter((s) => s.active && !s.isDemo && (s.national || s.city === city)).map((s) => s.id));
+  const priced = new Set(data.offers.filter((o) => seen.has(o.shopId)).map((o) => o.materialId));
+  return data.materials.filter((m) => !priced.has(m.id));
+}
+
 /** A sum with unpriced materials is not the total, and must not be called one. */
 export function totalName(level: Pick<LevelEstimate, 'missingPrices'>): string {
   return level.missingPrices > 0 ? 'Narxi topilgan qismi' : 'Taxminiy jami';
@@ -190,7 +224,7 @@ export function estimate(
   const labour = labourLines.reduce((sum, line) => add(sum, line.cost), ZERO);
 
   const forLevel = (level: Level): LevelEstimate => {
-    const chosen = catalog.materials.filter((x) => x.level === null || x.level === level);
+    const chosen = catalog.materials.filter((x) => x.level === null || x.level === levelOf(input, x.role, level));
     const tiles = {
       wall: chosen.find((x) => x.role === 'wall_tile')?.tile,
       floor: chosen.find((x) => x.role === 'floor_tile')?.tile,

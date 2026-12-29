@@ -5,7 +5,7 @@
  */
 import { BoxGeometry, CylinderGeometry, Group, Mesh, type BufferGeometry, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Level } from '../../shared/domain.js';
+import { levelOf, type Level, type ProjectInput } from '../../shared/domain.js';
 import type { FixtureKind } from '../../shared/room-plan.js';
 
 export interface Paints {
@@ -37,22 +37,39 @@ export const ON_WALL = 'on-wall';
 export type Models = Map<string, Object3D>;
 
 /** The bath looks the same at every level and always comes with a shower column. */
-export function modelNames(kinds: FixtureKind[], level: Level): string[] {
-  return kinds.flatMap((kind) => (kind === 'vanna' ? ['vanna', `dush-${level}`] : [`${kind}-${level}`]));
+export function modelNames(kinds: FixtureKind[], level: Level, input: Pick<ProjectInput, 'picks'> = {}): string[] {
+  const shower = `dush-${levelOf(input, 'shower_mixer', level)}`;
+  return kinds.flatMap((kind) => {
+    if (kind === 'vanna') return ['vanna', shower];
+    if (kind === 'dush') return [shower];
+    return [`${kind}-${levelOf(input, kind === 'unitaz' ? 'toilet' : 'basin', level)}`];
+  });
 }
 
+/** Every file is read once, also when several views show it. */
+const loaded = new Map<string, Promise<Object3D>>();
+function loadModel(name: string): Promise<Object3D> {
+  let model = loaded.get(name);
+  if (!model) {
+    model = new GLTFLoader().loadAsync(files[`./models/${name}.glb`] ?? name).then(({ scene }) => {
+      scene.traverse((node) => {
+        if (node instanceof Mesh) (node.geometry as BufferGeometry).userData.shared = true;
+      });
+      return scene;
+    });
+    // A lost connection must not be remembered.
+    model.catch(() => loaded.delete(name));
+    loaded.set(name, model);
+  }
+  return model;
+}
 export async function loadModels(names: string[]): Promise<Models> {
-  const loader = new GLTFLoader();
-  return new Map(
-    await Promise.all(
-      names.map(async (name) => [name, (await loader.loadAsync(files[`./models/${name}.glb`] ?? name)).scene] as const),
-    ),
-  );
+  return new Map(await Promise.all(names.map(async (name) => [name, await loadModel(name)] as const)));
 }
 
 /** Gives the parts of a model the colours of the chosen style; the files name only the kind of material. */
 function painted(models: Models, name: string, paints: Paints): Object3D {
-  const model = models.get(name);
+  const model = models.get(name)?.clone(true);
   if (!model) throw new Error(`3D model is missing: ${name}`);
   model.traverse((node) => {
     if (!(node instanceof Mesh)) return;
@@ -83,21 +100,25 @@ export function basin(level: Level, models: Models, p: Paints): Group {
 export const bathtub = (models: Models, p: Paints) => painted(models, 'vanna', p);
 export const showerSet = (level: Level, models: Models, p: Paints) => painted(models, `dush-${level}`, p);
 
-/** Two glass sides of a corner shower, measured from its corner at x = 0, z = 0. */
-export function showerGlass(level: Level, side: number, p: Paints): Group {
+/** Glass on every side of the shower tray that has no wall; the tray's back is at z = 0 and it is centred on x. */
+export function showerGlass(level: Level, side: number, open: { left: boolean; right: boolean }, p: Paints): Group {
   const g = new Group();
-  part(g, box(side, 0.03, side), p.ceramic, [side / 2, 0.015, side / 2]);
-  part(g, rod(0.045, 0.004), p.metal, [side / 2, 0.032, side / 2]);
+  const half = side / 2;
+  part(g, box(side, 0.03, side), p.ceramic, [0, 0.015, half]);
+  part(g, rod(0.045, 0.004), p.metal, [0, 0.032, half]);
+  const ends = [...(open.left ? [-half] : []), ...(open.right ? [half] : [])];
   if (level === 'tejamkor') {
     // A rail for a curtain instead of glass.
-    part(g, rod(0.012, side), p.metal, [side / 2, 1.95, side], [0, 0, Math.PI / 2]);
-    part(g, rod(0.012, side), p.metal, [side, 1.95, side / 2], [Math.PI / 2, 0, 0]);
+    part(g, rod(0.012, side), p.metal, [0, 1.95, side], [0, 0, Math.PI / 2]);
+    for (const x of ends) part(g, rod(0.012, side), p.metal, [x, 1.95, half], [Math.PI / 2, 0, 0]);
     return g;
   }
-  part(g, box(side, 1.95, 0.008), p.glass, [side / 2, 1, side]).castShadow = false;
-  part(g, box(0.008, 1.95, side), p.glass, [side, 1, side / 2]).castShadow = false;
+  part(g, box(side, 1.95, 0.008), p.glass, [0, 1, side]).castShadow = false;
   const post = level === 'premium' ? 0.008 : 0.016;
-  part(g, rod(post, 1.95), p.metal, [side, 1, side]);
-  part(g, rod(0.01, 0.35), p.metal, [side * 0.72, 1.05, side + 0.035]);
+  for (const x of ends) {
+    part(g, box(0.008, 1.95, side), p.glass, [x, 1, half]).castShadow = false;
+    part(g, rod(post, 1.95), p.metal, [x, 1, side]);
+  }
+  part(g, rod(0.01, 0.35), p.metal, [side * (open.right ? 0.22 : -0.22), 1.05, side + 0.035]);
   return g;
 }

@@ -77,6 +77,46 @@ const metres = (label: string, min: number, max: number) =>
     .min(min, `${label} kamida ${min} m bo‘lishi kerak`)
     .max(max, `${label} ko‘pi bilan ${max} m bo‘lishi mumkin`);
 
+/** Length of the bathtub in the catalog, in metres. */
+export const BATH_LENGTH = 1.7;
+export const bathFits = (room: { length: number; width: number }): boolean => Math.max(room.length, room.width) >= BATH_LENGTH;
+
+export const FIXTURES = ['dush', 'vanna', 'unitaz', 'rakovina'] as const;
+export type FixtureKind = (typeof FIXTURES)[number];
+/** Named as on the drawing: the door is always in the bottom wall. */
+export const WALL_SIDES = ['top', 'left', 'right', 'bottom'] as const;
+export type WallSide = (typeof WALL_SIDES)[number];
+/** Where the customer put a fixture: the wall behind it and the distance of its near edge from the left or the top, in metres. */
+export interface Placed {
+  kind: FixtureKind;
+  wall: WallSide;
+  at: number;
+}
+/** Things whose level can be chosen one by one, whatever the level of the rest. */
+export const PICKS = [
+  ['wall_tile', 'Devor plitkasi'],
+  ['floor_tile', 'Pol plitkasi'],
+  ['toilet', 'Unitaz'],
+  ['basin', 'Rakovina'],
+  ['basin_mixer', 'Rakovina krani'],
+  ['shower_mixer', 'Dush krani'],
+  ['shower_enclosure', 'Dush oynasi'],
+  ['bathtub', 'Vanna'],
+] as const;
+export type PickRole = (typeof PICKS)[number][0];
+const pickRoles = PICKS.map(([role]) => role) as [PickRole, ...PickRole[]];
+const isPick = (role: Role): role is PickRole => PICKS.some(([x]) => x === role);
+
+/** Surfaces the customer can colour, with the colours on offer. */
+export const SURFACES = [
+  ['wall', 'Devor', ['#f4f4f1', '#f1e9dc', '#dbe5d8', '#d3e2ea', '#ecd9d0', '#c4c6c7', '#8f9396']],
+  ['accent', 'Bezak devor', ['#dcdcd6', '#c9a77c', '#7f9c82', '#2f6f9f', '#0b6e7f', '#c45e30', '#4b5054']],
+  ['floor', 'Pol', ['#b9bab7', '#e6e2db', '#c9c2b2', '#a8a496', '#a57c52', '#75797c', '#3f4548']],
+  ['metal', 'Kran va tutqich', ['#8d9499', '#b8954f', '#6b5a48', '#24272a']],
+] as const;
+export type Surface = (typeof SURFACES)[number][0];
+const color = z.string().regex(/^#[0-9a-f]{6}$/, 'Rang noto‘g‘ri');
+
 export const projectInput = z
   .object({
     city: z.string().trim().min(1, 'Shaharni tanlang').max(80),
@@ -88,6 +128,14 @@ export const projectInput = z
     height: metres('Balandlik', 2, 4),
     doorWidth: metres('Eshik eni', 0.5, 1.5),
     doorHeight: metres('Eshik bo‘yi', 1.7, 2.6),
+    // Everything below is chosen in the 3D workshop. Missing means: the app decides.
+    layout: z
+      .array(z.object({ kind: z.enum(FIXTURES), wall: z.enum(WALL_SIDES), at: z.number().min(0).max(10) }))
+      .max(3)
+      .optional(),
+    doorAt: z.number().min(0).max(10).optional(),
+    colors: z.object({ wall: color, accent: color, floor: color, metal: color }).partial().optional(),
+    picks: z.partialRecord(z.enum(pickRoles), z.enum(LEVELS)).optional(),
   })
   .refine((v) => v.doorHeight <= v.height, {
     path: ['doorHeight'],
@@ -96,8 +144,22 @@ export const projectInput = z
   .refine((v) => v.doorWidth < Math.max(v.length, v.width), {
     path: ['doorWidth'],
     message: 'Eshik devordan keng bo‘lolmaydi',
+  })
+  .refine((v) => v.wet === 'dush' || bathFits(v), {
+    path: ['wet'],
+    message: 'Vanna bu xonaga sig‘maydi, dush tanlang',
   });
 export type ProjectInput = z.infer<typeof projectInput>;
+
+/** The style with the customer's own colours on top. */
+export function lookOf(input: Pick<ProjectInput, 'style' | 'colors'>): Record<Surface, string> & { name: string; about: string } {
+  const { name, about, wall, accent, floor, metal } = styleById(input.style);
+  return { name, about, wall, accent, floor, metal, ...input.colors };
+}
+/** Level of one thing when the rest is of `level`. */
+export function levelOf(input: Pick<ProjectInput, 'picks'>, role: Role, level: Level): Level {
+  return (isPick(role) ? input.picks?.[role] : undefined) ?? level;
+}
 
 /** Which quantity rule a material follows. */
 export const ROLES = [
@@ -125,6 +187,8 @@ export const ROLES = [
   'shower_mixer',
   'shower_enclosure',
   'bathtub',
+  // Not part of a bathroom: listed among raw materials and used by the calculators.
+  'raw',
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -247,12 +311,24 @@ export interface AiNotes {
   createdAt: string;
 }
 
+/** Why the app chose what it chose, for catalogs made from the customer's own words. */
+export interface AiDesign {
+  /** What the customer wrote. */
+  wish: string;
+  budget: number | null;
+  reasons: string[];
+  /** 'qoida': simple rules in this app, nothing was sent to an AI service. */
+  by: 'gemini' | 'qoida';
+}
 export interface Project {
   id: string;
   input: ProjectInput;
   result: EstimateResult;
   photoCount: number;
   aiNotes: AiNotes | null;
+  aiDesign: AiDesign | null;
+  /** Prices changed after this catalog was calculated. Set only when one catalog is opened. */
+  outdated?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -341,6 +417,8 @@ export interface AdminStats {
   projects: { total: number; week: number };
   pdfs: { total: number; week: number };
   leads: { total: number; week: number; waiting: number };
+  /** Customer stories nobody has looked at yet. */
+  waitingStories: number;
   /** Prices of visible shops that are older than 30 days. */
   stalePrices: number;
   sources: { source: string | null; users: number; projects: number; leads: number }[];
@@ -350,4 +428,89 @@ export interface AdminData {
   shops: Shop[];
   offers: Offer[];
   labour: LabourRate[];
+}
+
+/** A photo made small on the phone, as a data address. */
+const photo = z
+  .string()
+  .max(1_600_000, 'Rasm juda katta')
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'Rasm o‘qilmadi, boshqasini tanlang');
+export const pdfInput = z.object({ picture: photo.optional() });
+export const aiDesignInput = z.object({
+  city: z.string().trim().min(1, 'Shaharni tanlang').max(80),
+  length: metres('Uzunlik', 1, 10),
+  width: metres('Kenglik', 0.9, 10),
+  height: metres('Balandlik', 2, 4),
+  doorWidth: metres('Eshik eni', 0.5, 1.5),
+  doorHeight: metres('Eshik bo‘yi', 1.7, 2.6),
+  wish: z.string().trim().min(3, 'Istagingizni bir-ikki so‘z bilan yozing').max(1000, 'Matn juda uzun'),
+  budget: z.number().int().min(500_000, 'Byudjet juda kichik').max(1_000_000_000).nullable(),
+  /** Without consent nothing leaves this app and simple rules choose. */
+  consent: z.boolean(),
+  photo: photo.nullable(),
+});
+export type AiDesignInput = z.infer<typeof aiDesignInput>;
+
+/** What a customer sees when browsing materials and using the calculators and the 3D workshop. */
+export interface MaterialsData {
+  materials: Material[];
+  offers: Offer[];
+  labour: LabourRate[];
+  localShops: ShopContact[];
+}
+
+export const STORY_STATUSES = ['yangi', 'chiqdi', 'yashirin'] as const;
+export type StoryStatus = (typeof STORY_STATUSES)[number];
+export const STORY_STATUS_NAMES: Record<StoryStatus, string> = {
+  yangi: 'Yangi',
+  chiqdi: 'Ko‘rinadi',
+  yashirin: 'Yashirin',
+};
+export const PHOTO_STAGES = ['oldin', 'keyin'] as const;
+export type PhotoStage = (typeof PHOTO_STAGES)[number];
+export const MAX_STORY_PHOTOS = 6;
+export interface StoryMedia {
+  id: string;
+  kind: 'rasm' | 'video';
+  stage: PhotoStage | null;
+  url: string;
+}
+/** A customer's finished home: shown only with their permission and after an admin looked at it. */
+export interface Story {
+  id: string;
+  name: string;
+  city: string;
+  text: string;
+  rating: number | null;
+  /** Page of the video on YouTube, Instagram or Telegram. */
+  videoUrl: string;
+  status: StoryStatus;
+  media: StoryMedia[];
+  createdAt: string;
+}
+export const storyInput = z.object({
+  name: z.string().trim().min(2, 'Ismingizni yozing').max(60),
+  city: z.string().trim().min(2, 'Shahar yoki tumanni yozing').max(80),
+  text: z.string().trim().min(10, 'Fikringizni bir-ikki gap bilan yozing').max(1000, 'Fikr juda uzun'),
+  rating: z.number().int().min(1).max(5).nullable(),
+  videoUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (x) => x === '' || /^https:\/\/((www|m)\.)?(youtube\.com|youtu\.be|instagram\.com|t\.me)\//.test(x),
+      'YouTube, Instagram yoki Telegram havolasini qo‘ying',
+    )
+    .default(''),
+  consent: z.literal(true, { error: 'Ko‘rsatishga rozilik belgisini qo‘ying' }),
+});
+export type StoryInput = z.input<typeof storyInput>;
+export const storyPhotoInput = z.object({ stage: z.enum(PHOTO_STAGES), photo });
+
+/** Everything on the first screen that shows whether the app can be trusted. Counted from the database. */
+export interface HomeData {
+  /** Customers who made at least one catalog; admins are not counted. */
+  people: number;
+  catalogs: number;
+  stories: Story[];
 }

@@ -10,7 +10,10 @@ describe('app helpers', () => {
     expect(parentOf('/new')).toBe('/');
     expect(parentOf('/new', '?step=3')).toBe('/new?step=2');
     expect(parentOf('/new', '?step=1')).toBe('/');
-    expect(parentOf('/projects/a')).toBe('/');
+    expect(parentOf('/projects/a')).toBe('/catalogs');
+    expect(parentOf('/tools/calc/beton')).toBe('/tools/calc');
+    expect(parentOf('/admin/leads/x/project')).toBe('/admin/leads');
+    expect(parentOf('/admin/leads/x/project/materials')).toBe('/admin/leads/x/project');
     expect(parentOf('/projects/a/materials')).toBe('/projects/a');
     expect(parentOf('/projects/a/edit', '?step=2')).toBe('/projects/a/edit?step=1');
     expect(parentOf('/admin/shops/b/import')).toBe('/admin/shops/b');

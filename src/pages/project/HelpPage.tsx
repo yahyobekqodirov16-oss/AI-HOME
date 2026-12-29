@@ -1,15 +1,29 @@
-import { Button } from '@telegram-apps/telegram-ui';
+import { Button } from '../../components/Button.js';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { leadInput } from '../../../shared/domain.js';
+import { leadInput, type LeadInput } from '../../../shared/domain.js';
 import { api, errorText } from '../../api/client.js';
 import { Page, Problem } from '../../components/ui.js';
 import { useProject } from './data.js';
 
 /** Asks for a call back about this catalog. */
 export function HelpPage() {
-  const navigate = useNavigate();
   const { project, saveLevel } = useProject();
+  return (
+    <HelpForm
+      back={`/projects/${project.id}`}
+      send={async (lead) => {
+        await saveLevel();
+        await api.sendLead(project.id, lead);
+      }}
+    />
+  );
+}
+/** Asks for a call back about anything. */
+export const GeneralHelpPage = () => <HelpForm back="/tools" send={api.askHelp} />;
+
+function HelpForm({ back, send }: { back: string; send: (lead: LeadInput) => Promise<void> }) {
+  const navigate = useNavigate();
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
@@ -22,8 +36,7 @@ export function HelpPage() {
     setError(null);
     setState('busy');
     try {
-      await saveLevel();
-      await api.sendLead(project.id, parsed.data);
+      await send(parsed.data);
       setState('sent');
     } catch (e) {
       setError(errorText(e));
@@ -35,11 +48,7 @@ export function HelpPage() {
       <Page
         title="Arizangiz qabul qilindi"
         about="Ko‘rsatilgan raqamga qo‘ng‘iroq qilamiz."
-        action={
-          <Button size="l" stretched onClick={() => navigate(`/projects/${project.id}`, { replace: true })}>
-            Katalogga qaytish
-          </Button>
-        }
+        action={<Button onClick={() => navigate(back, { replace: true })}>Orqaga qaytish</Button>}
       >
         {null}
       </Page>
@@ -53,7 +62,7 @@ export function HelpPage() {
         action={
           <>
             <Problem text={error} />
-            <Button type="submit" size="l" stretched loading={state === 'busy'}>
+            <Button type="submit" loading={state === 'busy'}>
               Ariza qoldirish
             </Button>
           </>

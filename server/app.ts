@@ -3,11 +3,17 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
+import { HTTPException } from 'hono/http-exception';
 import { timingSafeEqual } from 'node:crypto';
 import type { Update } from 'grammy/types';
 import { z } from 'zod';
 import {
+  aiDesignInput,
   labourInput,
+  pdfInput,
+  storyInput,
+  storyPhotoInput,
+  STORY_STATUSES,
   leadInput,
   priceImport,
   priceInput,
@@ -17,6 +23,7 @@ import {
   LEAD_STATUSES,
   LEVELS,
   type AdminData,
+  type AiDesign,
   type AppConfig,
   type SessionUser,
 } from '../shared/domain.js';
@@ -27,18 +34,37 @@ import type { Database } from './db/client.js';
 import { labourRates, materials, prices, shops } from './db/schema.js';
 import type { Env } from './env.js';
 import { ApiError, errorResponse } from './errors.js';
-import { listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
-import { createLead, listLeads, setLeadStatus } from './services/leads.js';
+import { estimate } from '../shared/estimate.js';
+import { cityData, listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
+import { composeDesign, ruleChoice, type Choice, type ChooseDesign } from './services/design.js';
+import { createLead, leadProject, listLeads, setLeadStatus } from './services/leads.js';
 import {
+  choosePhotoProject,
   createProject,
   deleteProject,
   findProject,
+  isOutdated,
   listProjects,
   setLevel,
   toProject,
   updateProject,
 } from './services/projects.js';
 import { adminStats } from './services/stats.js';
+import {
+  MAX_OWN_STORIES,
+  addStoryFile,
+  allStories,
+  canEditStory,
+  chooseVideoStory,
+  createStory,
+  deleteStory,
+  deleteStoryFile,
+  findFile,
+  homeData,
+  isMediaKey,
+  ownStories,
+  setStoryStatus,
+} from './services/stories.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
 
@@ -46,6 +72,8 @@ export interface AppDeps {
   env: Env;
   db: Database;
   bot: AppBot;
+  /** null without a Gemini key: simple rules choose instead. */
+  design?: ChooseDesign | null;
   /** Lets work finish after the response is sent (waitUntil on Vercel). */
   defer: (work: Promise<unknown>) => void;
 }
@@ -54,6 +82,8 @@ type Bindings = { Variables: { userId: number } };
 const RECALCULATIONS_PER_DAY = 30;
 const PDFS_PER_DAY = 10;
 const LEADS_PER_DAY = 3;
+/** Safari plays a video only in ranges, and a function may not answer with more than 4.5 MB at once. */
+const VIDEO_CHUNK = 3 * 1024 * 1024;
 
 function sameSecret(a: string | undefined, b: string): boolean {
   const x = Buffer.from(a ?? '');
@@ -76,12 +106,15 @@ const customerCities = (cities: AppConfig['cities']) =>
 /** A price typed in by an admin no longer is the one from the web page. */
 const NO_SOURCE = { product: '', note: '', sourceUrl: '', priceFrom: false, undated: false };
 
-export function createApp({ env, db, bot, defer }: AppDeps) {
+export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
   const app = new Hono<Bindings>().basePath('/api');
   const isAdmin = (id: number) => env.ADMIN_TELEGRAM_IDS.includes(id);
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return errorResponse(c, error);
+    if (error instanceof HTTPException && error.status < 500) {
+      return errorResponse(c, new ApiError(error.status, 'bad_request', 'So‘rov noto‘g‘ri'));
+    }
     // Foreign key: the user deleted their data while the app was still open.
     if ((error.cause as { code?: string } | undefined)?.code === '23503') {
       return errorResponse(c, ApiError.unauthorized('Ilovani Telegram ichidan qayta oching'));
@@ -90,9 +123,20 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     return errorResponse(c, new ApiError(500, 'internal', 'Xatolik yuz berdi. Birozdan keyin qayta urinib ko‘ring.'));
   });
   app.notFound((c) => errorResponse(c, ApiError.notFound('Topilmadi')));
-  app.use(
-    bodyLimit({ maxSize: 512 * 1024, onError: (c) => errorResponse(c, new ApiError(413, 'too_large', 'So‘rov juda katta')) }),
-  );
+  const limit = (kilobytes: number) =>
+    bodyLimit({
+      maxSize: kilobytes * 1024,
+      onError: (c) => errorResponse(c, new ApiError(413, 'too_large', 'So‘rov juda katta')),
+    });
+  const [small, withPhoto] = [limit(512), limit(1700)];
+  app.use((c, next) => (/\/(photos|pdf|design)$/.test(c.req.path) ? withPhoto : small)(c, next));
+
+  const catalogLimit = () =>
+    new ApiError(
+      429,
+      'daily_limit',
+      `Bir kunda ${env.DAILY_CATALOG_LIMIT} ta katalog tayyorlash mumkin. Ertaga davom eting yoki tayyor katalogni o‘zgartiring.`,
+    );
 
   const auth = createMiddleware<Bindings>(async (c, next) => {
     const token = c.req.header('Authorization')?.replace(/^Bearer /, '');
@@ -146,25 +190,47 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     return c.json(config);
   });
 
+  app.get('/home', auth, async (c) => c.json(await homeData(db, env.ADMIN_TELEGRAM_IDS, env.JWT_SECRET)));
+  app.get('/materials', auth, async (c) => {
+    const cities = await listCities(db);
+    const city = customerCities(cities).find((x) => x.name === c.req.query('city')) ?? customerCities(cities)[0];
+    return c.json(await cityData(db, city?.name ?? ''));
+  });
+
+  app.post('/design', auth, check('json', aiDesignInput), async (c) => {
+    const userId = c.get('userId');
+    const wish = c.req.valid('json');
+    const data = await cityData(db, wish.city);
+    if (data.offers.length === 0) throw ApiError.badRequest('unknown_city', 'Bu shahar uchun hozircha narxlar yo‘q');
+    if (!(await takeQuota(db, userId, 'catalog', env.DAILY_CATALOG_LIMIT))) throw catalogLimit();
+    let choice: Choice | null = null;
+    if (design && wish.consent && (await takeQuota(db, userId, 'ai', env.DAILY_AI_LIMIT))) {
+      choice = await design(wish).catch((error: unknown) => {
+        // Not the message: it can repeat what the customer wrote.
+        console.error('AI design failed:', error instanceof Error ? error.name : 'unknown');
+        return null;
+      });
+    }
+    const by: AiDesign['by'] = choice ? 'gemini' : 'qoida';
+    const now = new Date();
+    const made = composeDesign(wish, choice ?? ruleChoice(wish.wish), by, (input) => estimate(input, data, now));
+    return c.json(await createProject(db, userId, projectInput.parse(made.input), made.design), 201);
+  });
+
   app.get('/projects', auth, async (c) => c.json(await listProjects(db, c.get('userId'))));
   app.post('/projects', auth, check('json', projectInput), async (c) => {
     const input = c.req.valid('json');
     if (!(await listCities(db)).some((x) => x.name === input.city)) {
       throw ApiError.badRequest('unknown_city', 'Bu shahar uchun hozircha narxlar yo‘q');
     }
-    if (!(await takeQuota(db, c.get('userId'), 'catalog', env.DAILY_CATALOG_LIMIT))) {
-      throw new ApiError(
-        429,
-        'daily_limit',
-        `Bir kunda ${env.DAILY_CATALOG_LIMIT} ta katalog tayyorlash mumkin. Ertaga davom eting yoki tayyor katalogni o‘zgartiring.`,
-      );
-    }
+    if (!(await takeQuota(db, c.get('userId'), 'catalog', env.DAILY_CATALOG_LIMIT))) throw catalogLimit();
     return c.json(await createProject(db, c.get('userId'), input), 201);
   });
   app.get('/projects/:id', auth, check('param', idParam), async (c) => {
     const row = await findProject(db, c.req.valid('param').id, c.get('userId'));
     if (!row) throw ApiError.notFound('Bunday loyiha topilmadi');
-    return c.json(toProject(row));
+    const project = toProject(row);
+    return c.json({ ...project, outdated: await isOutdated(db, project) });
   });
   app.put('/projects/:id', auth, check('param', idParam), check('json', projectInput), async (c) => {
     if (!(await takeQuota(db, c.get('userId'), 'recalculate', RECALCULATIONS_PER_DAY))) {
@@ -173,6 +239,11 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     const project = await updateProject(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json'));
     if (!project) throw ApiError.notFound('Bunday loyiha topilmadi');
     return c.json(project);
+  });
+  app.post('/projects/:id/photo-target', auth, check('param', idParam), async (c) => {
+    if (!(await choosePhotoProject(db, c.req.valid('param').id, c.get('userId'))))
+      throw ApiError.notFound('Bunday loyiha topilmadi');
+    return c.json({ ok: true });
   });
   app.put('/projects/:id/level', auth, check('param', idParam), check('json', z.object({ level: z.enum(LEVELS) })), async (c) => {
     if (!(await setLevel(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json').level)))
@@ -183,13 +254,14 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     if (!(await deleteProject(db, c.req.valid('param').id, c.get('userId')))) throw ApiError.notFound('Bunday loyiha topilmadi');
     return c.body(null, 204);
   });
-  app.post('/projects/:id/pdf', auth, check('param', idParam), async (c) => {
+  app.post('/projects/:id/pdf', auth, check('param', idParam), check('json', pdfInput), async (c) => {
     const row = await findProject(db, c.req.valid('param').id, c.get('userId'));
     if (!row) throw ApiError.notFound('Bunday loyiha topilmadi');
     if (!(await takeQuota(db, c.get('userId'), 'pdf', PDFS_PER_DAY))) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
     }
-    await bot.sendCatalog(c.get('userId'), toProject(row));
+    const { picture } = c.req.valid('json');
+    await bot.sendCatalog(c.get('userId'), toProject(row), picture);
     return c.json({ ok: true });
   });
 
@@ -207,9 +279,104 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     return c.json({ ok: true }, 201);
   });
 
+  app.post('/lead', auth, check('json', leadInput), async (c) => {
+    const userId = c.get('userId');
+    if (!(await takeQuota(db, userId, 'lead', LEADS_PER_DAY))) {
+      throw new ApiError(429, 'daily_limit', 'Arizangiz qabul qilingan. Tez orada bog‘lanamiz.');
+    }
+    const input = c.req.valid('json');
+    await createLead(db, userId, null, input);
+    defer(bot.notifyLead(null, input).catch((error: unknown) => console.error('Lead notice failed:', error)));
+    return c.json({ ok: true }, 201);
+  });
+
+  const noStory = () => ApiError.notFound('Bunday fikr topilmadi');
+  const editStory = createMiddleware<Bindings>(async (c, next) => {
+    const id = z.uuid().safeParse(c.req.param('id'));
+    const userId = c.get('userId');
+    if (!id.success || !(await canEditStory(db, id.data, userId, isAdmin(userId)))) throw noStory();
+    await next();
+  });
+  app.get('/stories/mine', auth, async (c) => c.json(await ownStories(db, c.get('userId'), env.JWT_SECRET)));
+  app.post('/stories', auth, check('json', storyInput), async (c) => {
+    const userId = c.get('userId');
+    const input = c.req.valid('json');
+    const id = await createStory(db, userId, input, isAdmin(userId));
+    if (!id) throw new ApiError(429, 'story_limit', `Bir kishi ko‘pi bilan ${MAX_OWN_STORIES} ta fikr yoza oladi.`);
+    if (!isAdmin(userId)) {
+      const notice = `Yangi fikr keldi\n\n${input.name}, ${input.city}\n${input.text}\n\nKo‘rib chiqish: Boshqaruv, Mijozlar fikri.`;
+      defer(bot.notifyAdmins(notice).catch((error: unknown) => console.error('Story notice failed:', error)));
+    }
+    return c.json({ id }, 201);
+  });
+  app.post('/stories/:id/photos', auth, editStory, check('param', idParam), check('json', storyPhotoInput), async (c) => {
+    const { stage, photo } = c.req.valid('json');
+    const data = Buffer.from(photo.slice(photo.indexOf(',') + 1), 'base64');
+    if (data[0] !== 0xff || data[1] !== 0xd8) throw ApiError.badRequest('bad_photo', 'Rasm o‘qilmadi, boshqasini tanlang');
+    const added = await addStoryFile(db, c.req.valid('param').id, { kind: 'rasm', stage, data }, isAdmin(c.get('userId')));
+    if (!added) throw ApiError.badRequest('enough_photos', 'Rasmlar yetarli, avval bittasini o‘chiring');
+    return c.json({ ok: true }, 201);
+  });
+  app.post('/stories/:id/video-target', auth, check('param', idParam), async (c) => {
+    if (!(await chooseVideoStory(db, c.req.valid('param').id, c.get('userId')))) throw noStory();
+    return c.json({ ok: true });
+  });
+  app.delete('/stories/:id', auth, editStory, check('param', idParam), async (c) => {
+    await deleteStory(db, c.req.valid('param').id);
+    return c.body(null, 204);
+  });
+  app.delete(
+    '/stories/:id/media/:file',
+    auth,
+    editStory,
+    check('param', z.object({ id: z.uuid(), file: z.uuid() })),
+    async (c) => {
+      const { id, file } = c.req.valid('param');
+      await deleteStoryFile(db, id, file);
+      return c.body(null, 204);
+    },
+  );
+  app.get('/media/:id', check('param', idParam), async (c) => {
+    const { id } = c.req.valid('param');
+    const file = isMediaKey(id, c.req.query('k'), env.JWT_SECRET) ? await findFile(db, id) : undefined;
+    if (!file) throw ApiError.notFound('Topilmadi');
+    // Only approved files may stay in the shared cache, and not for long: permission can be taken back.
+    c.header('Cache-Control', file.status === 'chiqdi' ? 'public, max-age=3600, s-maxage=3600' : 'private, no-store');
+    c.header('X-Content-Type-Options', 'nosniff');
+    if (file.data) return c.body(new Uint8Array(file.data), 200, { 'Content-Type': 'image/jpeg' });
+    if (!file.fileId) throw ApiError.notFound('Topilmadi');
+    const asked = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('Range') ?? '');
+    const from = Number(asked?.[1] ?? 0);
+    const to = Math.min(asked?.[2] ? Number(asked[2]) : Infinity, from + VIDEO_CHUNK - 1);
+    const video = await bot.openFile(file.fileId, asked ? `bytes=${from}-${to}` : undefined);
+    if (video.status === 416) return c.body(null, 416);
+    if (!video.ok || !video.body) throw new ApiError(502, 'video_unavailable', 'Video hozir ochilmadi');
+    for (const name of ['Content-Length', 'Content-Range']) {
+      const value = video.headers.get(name);
+      if (value) c.header(name, value);
+    }
+    c.header('Accept-Ranges', 'bytes');
+    return c.body(video.body, video.status === 206 ? 206 : 200, { 'Content-Type': 'video/mp4' });
+  });
+
   app.use('/admin/*', auth, admin);
+  app.get('/admin/stories', async (c) => c.json(await allStories(db, env.JWT_SECRET)));
+  app.put(
+    '/admin/stories/:id',
+    check('param', idParam),
+    check('json', z.object({ status: z.enum(STORY_STATUSES) })),
+    async (c) => {
+      if (!(await setStoryStatus(db, c.req.valid('param').id, c.req.valid('json').status))) throw noStory();
+      return c.json({ ok: true });
+    },
+  );
   app.get('/admin/stats', async (c) => c.json(await adminStats(db)));
   app.get('/admin/leads', async (c) => c.json(await listLeads(db)));
+  app.get('/admin/leads/:id/project', check('param', idParam), async (c) => {
+    const project = await leadProject(db, c.req.valid('param').id);
+    if (!project) throw ApiError.notFound('Mijoz bu katalogni o‘chirgan');
+    return c.json(project);
+  });
   app.put('/admin/leads/:id', check('param', idParam), check('json', z.object({ status: z.enum(LEAD_STATUSES) })), async (c) => {
     if (!(await setLeadStatus(db, c.req.valid('param').id, c.req.valid('json').status)))
       throw ApiError.notFound('Ariza topilmadi');
