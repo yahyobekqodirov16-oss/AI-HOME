@@ -147,11 +147,31 @@ export interface Offer {
   materialId: string;
   shopId: string;
   shopName: string;
+  /** Empty when the shop publishes no number. */
   shopPhone: string;
   /** So‘m for one pack. */
   price: number;
   updatedAt: string;
   isDemo: boolean;
+  // Everything below is missing in catalogs calculated before real prices were collected.
+  shopCity?: string;
+  /** The seller is in another city and sells to the whole country. */
+  national?: boolean;
+  product?: string;
+  /** What the source leaves unclear and the customer has to ask. */
+  note?: string;
+  sourceUrl?: string;
+  priceFrom?: boolean;
+  /** The source shows no date; updatedAt is only the day it was looked at. */
+  undated?: boolean;
+}
+
+/** A shop in the customer's city, listed so that they can call it. */
+export interface ShopContact {
+  name: string;
+  phone: string;
+  address: string;
+  sells: string;
 }
 
 export const LABOUR_ROLES = ['demolition', 'waterproofing', 'tiling', 'ceiling', 'plumbing', 'electric'] as const;
@@ -213,7 +233,11 @@ export interface EstimateResult {
   levels: Record<Level, LevelEstimate>;
   labourLines: LabourLine[];
   warnings: string[];
+  /** Some shop prices are invented samples. */
   isDemo: boolean;
+  /** Labour rates are invented samples. */
+  labourIsDemo?: boolean;
+  localShops?: ShopContact[];
 }
 
 export interface AiNotes {
@@ -247,13 +271,20 @@ export interface Shop {
   name: string;
   city: string;
   phone: string;
+  national: boolean;
   isDemo: boolean;
   active: boolean;
 }
 export const shopInput = z.object({
   name: z.string().trim().min(2, 'Do‘kon nomini kiriting').max(80),
   city: z.string().trim().min(2, 'Shaharni kiriting').max(80),
-  phone: z.string().trim().min(5, 'Telefonni kiriting').max(40),
+  /** Some shops publish no number, so it may be empty, but not half typed. */
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .refine((x) => x === '' || x.length >= 5, 'Telefonni to‘liq kiriting yoki bo‘sh qoldiring'),
+  national: z.boolean().default(false),
   active: z.boolean().default(true),
 });
 export type ShopInput = z.infer<typeof shopInput>;

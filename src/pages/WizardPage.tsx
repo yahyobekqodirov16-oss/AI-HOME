@@ -89,6 +89,9 @@ export function WizardPage() {
               Narxlar shu shahar bo‘yicha olinadi
               <select value={draft.city} onChange={(e) => set('city', e.target.value)}>
                 <option value="">Tanlang</option>
+                {draft.city && !config.cities.some((c) => c.name === draft.city) && (
+                  <option value={draft.city}>{draft.city}</option>
+                )}
                 {config.cities.map((c) => (
                   <option key={c.name} value={c.name}>
                     {c.name}

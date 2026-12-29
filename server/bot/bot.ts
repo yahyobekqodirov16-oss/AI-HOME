@@ -1,6 +1,7 @@
 import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
 import { LEVEL_NAMES, styleById, type AiNotes, type Project } from '../../shared/domain.js';
+import { totalName } from '../../shared/estimate.js';
 import { formatNumber, formatRange } from '../../shared/format.js';
 import type { Database } from '../db/client.js';
 import type { Env } from '../env.js';
@@ -216,7 +217,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       const text =
         `Yangi ariza\n\nTelefon: ${lead.phone}\n` +
         `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
-        `Taxminiy jami: ${formatRange(result.levels[input.level].total)}` +
+        `${totalName(result.levels[input.level])}: ${formatRange(result.levels[input.level].total)}` +
         (lead.note ? `\n\nIzoh: ${lead.note}` : '');
       const sent = await Promise.allSettled(env.ADMIN_TELEGRAM_IDS.map((id) => bot.api.sendMessage(id, text)));
       const failed = sent.filter((r) => r.status === 'rejected').length;
@@ -227,8 +228,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       const level = project.result.levels[project.input.level];
       const caption =
         `Hammom katalogi: ${styleById(project.input.style).name}, ${project.input.length} × ${project.input.width} m\n` +
-        `Taxminiy jami: ${formatRange(level.total)}` +
-        (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '');
+        `${totalName(level)}: ${formatRange(level.total)}` +
+        (level.missingPrices > 0 ? `\nYana ${level.missingPrices} ta material narxi topilmagan, jamiga kirmagan.` : '') +
+        (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '') +
+        (project.result.labourIsDemo ? '\n\nIsh haqi namuna raqam, ustadan so‘rang.' : '');
       try {
         await bot.api.sendDocument(chatId, new InputFile(pdf, 'hammom-katalogi.pdf'), { caption });
       } catch (error) {

@@ -1,4 +1,4 @@
-import { and, count, countDistinct, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { AdminStats } from '../../shared/domain.js';
 import { RULES } from '../../shared/estimate.js';
@@ -28,7 +28,12 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
       .select({ stale: count() })
       .from(prices)
       .innerJoin(shops, eq(prices.shopId, shops.id))
-      .where(and(eq(shops.active, true), lt(prices.updatedAt, new Date(now.getTime() - RULES.staleDays * DAY)))),
+      .where(
+        and(
+          eq(shops.active, true),
+          or(eq(prices.undated, true), lt(prices.updatedAt, new Date(now.getTime() - RULES.staleDays * DAY))),
+        ),
+      ),
     db
       .select({
         source: users.source,

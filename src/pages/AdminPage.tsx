@@ -55,7 +55,9 @@ function PriceRow({
   }
   const hint = !offer
     ? 'narx kiritilmagan'
-    : `${formatDate(offer.updatedAt)}${isStale(offer.updatedAt, new Date()) ? ', eskirgan' : ''}`;
+    : offer.undated
+      ? 'sanasi noma’lum'
+      : `${formatDate(offer.updatedAt)}${isStale(offer.updatedAt, new Date()) ? ', eskirgan' : ''}`;
   return (
     <label className="line price-row">
       <span>
@@ -113,6 +115,7 @@ function ShopForm({ shop, onDone }: { shop: Shop | null; onDone: () => void }) {
     name: shop?.name ?? '',
     city: shop?.city ?? '',
     phone: shop?.phone ?? '',
+    national: shop?.national ?? false,
     active: shop?.active ?? true,
   });
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +125,7 @@ function ShopForm({ shop, onDone }: { shop: Shop | null; onDone: () => void }) {
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Ma’lumotlarni tekshiring');
     try {
       await (shop ? api.updateShop(shop.id, parsed.data) : api.addShop(parsed.data));
-      if (!shop) setForm({ name: '', city: form.city, phone: '', active: true });
+      if (!shop) setForm({ name: '', city: form.city, phone: '', national: false, active: true });
       setError(null);
       onDone();
     } catch (e) {
@@ -142,6 +145,10 @@ function ShopForm({ shop, onDone }: { shop: Shop | null; onDone: () => void }) {
       <label className="field">
         Telefon
         <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+      </label>
+      <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>
+        <input type="checkbox" checked={form.national} onChange={(e) => setForm({ ...form, national: e.target.checked })} />
+        Butun O‘zbekistonga sotadi, narxi hamma shaharda ko‘rinsin
       </label>
       {shop && (
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}>

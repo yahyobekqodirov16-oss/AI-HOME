@@ -11,7 +11,8 @@ import { createBot } from '../server/bot/bot.js';
 import * as schema from '../server/db/schema.js';
 import { loadEnv } from '../server/env.js';
 import { renderCatalogPdf } from '../server/pdf/catalog.js';
-import { seed } from '../server/services/seed.js';
+import fargona from '../data/fargona.json' with { type: 'json' };
+import { loadCollection, seed } from '../server/services/seed.js';
 import { takeQuota, tashkentDayStart } from '../server/services/usage.js';
 import { NotBathroomError, parseAnswer } from '../server/services/vision.js';
 
@@ -399,6 +400,62 @@ describe.skipIf(!url)('app with Postgres', () => {
     ).toBe(200);
     expect(await saved()).toEqual([['yelim', 3000, false]]);
     expect((await call('POST', '/admin/prices/import', await signIn(5), { shopId: shop.id, rows: [] })).status).toBe(403);
+  });
+
+  it('uses collected prices in Farg‘ona with their source, and keeps admin changes', async () => {
+    const ids = new Set((await pool.query('select id from materials')).rows.map((r: { id: string }) => r.id));
+    expect(fargona.offers.filter((o) => !ids.has(o.materialId) || !o.url.startsWith('https://'))).toEqual([]);
+    await loadCollection(db);
+    const admin = await signIn(99);
+    const user = await signIn(5);
+    const cities = async () =>
+      ((await (await call('GET', '/config', user)).json()) as { cities: { name: string }[] }).cities.map((x) => x.name);
+    expect(await cities()).toEqual(expect.arrayContaining(['Farg‘ona', 'Qo‘qon']));
+    expect(await cities()).not.toContain('Toshkent');
+    expect(await cities()).not.toContain(DEMO_CITY);
+
+    const project = (await (await call('POST', '/projects', user, { ...room, city: 'Farg‘ona' })).json()) as Project;
+    const { result } = project;
+    expect([result.isDemo, result.labourIsDemo]).toEqual([false, true]);
+    expect(result.localShops?.map((x) => x.name)).toContain('Vodiy Kafel Savdo');
+    const line = (role: string) => result.levels.ortacha.lines.find((l) => l.role === role);
+    expect(line('wall_tile')?.cost).toBeNull();
+    expect(line('floor_tile')).toMatchObject({
+      stale: true,
+      offers: [
+        { undated: true, national: true, shopCity: 'Toshkent', shopPhone: '', note: expect.stringContaining('sirpanish') },
+      ],
+    });
+    expect(line('silicone')?.offers[0]).toMatchObject({ price: 34_000, updatedAt: '2026-12-16T00:00:00.000Z' });
+    expect((await renderCatalogPdf(project)).length).toBeGreaterThan(20_000);
+    await call('POST', `/projects/${project.id}/pdf`, user);
+    const caption = String(calls.find((c) => c.method === 'sendDocument')?.payload.caption);
+    expect(caption).toContain('Narxi topilgan qismi');
+    expect(caption).toContain('Ish haqi namuna');
+
+    // Sample catalogs stay purely sample.
+    const sample = (await (await call('POST', '/projects', user, room)).json()) as Project;
+    expect(sample.result.levels.ortacha.lines.flatMap((l) => l.offers).some((o) => !o.isDemo)).toBe(false);
+
+    const data = async () => (await (await call('GET', '/admin/data', admin)).json()) as AdminData;
+    const shop = (await data()).shops.find((s) => s.name === 'TEPLODOM (qurilish do‘koni)')!;
+    const rows = [
+      { materialId: 'yelim', price: 28_000 },
+      { materialId: 'grunt', price: 60_000 },
+    ];
+    await call('POST', '/admin/prices/import', admin, { shopId: shop.id, rows });
+    await call('PUT', '/admin/prices', admin, { materialId: 'rakovina-kran-tejamkor', shopId: shop.id, price: null });
+    await loadCollection(db);
+    const offers = (await data()).offers.filter((o) => o.shopId === shop.id);
+    expect(offers).toHaveLength(2);
+    expect(offers.find((o) => o.materialId === 'yelim')).toMatchObject({
+      updatedAt: '2026-10-15T00:00:00.000Z',
+      product: expect.stringContaining('Elita'),
+    });
+    expect(offers.find((o) => o.materialId === 'grunt')).toMatchObject({ price: 60_000, sourceUrl: '', product: '' });
+    // A shop without a phone can still be edited.
+    const { name, city, national, active } = shop;
+    expect((await call('PUT', `/admin/shops/${shop.id}`, admin, { name, city, national, active, phone: '' })).status).toBe(200);
   });
 
   it('renders a PDF with an AI note', async () => {

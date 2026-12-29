@@ -1,5 +1,5 @@
 /**
- * Runs at the end of every Vercel build: creates the tables, adds the sample data and connects the bot.
+ * Runs at the end of every Vercel build: creates the tables, adds the sample data and the collected prices and connects the bot.
  * Production always does this. A preview shares the database with production, so it only fills an empty one.
  */
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -8,7 +8,7 @@ import { Pool } from 'pg';
 import { setupBot } from '../server/bot/setup.js';
 import * as schema from '../server/db/schema.js';
 import { loadEnv } from '../server/env.js';
-import { seed } from '../server/services/seed.js';
+import { loadCollection, seed } from '../server/services/seed.js';
 
 const production = process.env.VERCEL_ENV === 'production';
 // Migrations need a direct connection; Neon's integration provides one next to the pooled address.
@@ -26,6 +26,7 @@ if (!url) {
       const db = drizzle({ client: pool, schema });
       await migrate(db, { migrationsFolder: './drizzle' });
       await seed(db);
+      await loadCollection(db);
       console.log('Baza tayyor.');
     } else {
       console.log('Sinov versiyasi: baza allaqachon tayyor, o‘zgartirilmadi.');

@@ -3,7 +3,7 @@ import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Level } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
-import { isStale } from '../../shared/estimate.js';
+import { isOfferStale, isStale, totalName } from '../../shared/estimate.js';
 import { seasonAdvice } from '../../shared/advice.js';
 import { masterChecks, workOrder } from '../../shared/work-plan.js';
 import { api, errorText } from '../api/client.js';
@@ -52,19 +52,41 @@ function MaterialLine({ line }: { line: EstimateLine }) {
             <div key={o.shopId} className="offer">
               <span>
                 {o.shopName}
+                {o.national && <span className="muted">, {o.shopCity} narxi</span>}
                 <br />
-                {o.isDemo ? (
-                  <span className="muted">{o.shopPhone}</span>
+                {o.product && (
+                  <span className="muted">
+                    {o.product}
+                    <br />
+                  </span>
+                )}
+                {o.note && (
+                  <span className="stale">
+                    Diqqat: {o.note}
+                    <br />
+                  </span>
+                )}
+                {o.isDemo || !o.shopPhone ? (
+                  <span className="muted">{o.shopPhone || 'telefoni topilmadi'}</span>
                 ) : (
                   <a href={`tel:${o.shopPhone.replace(/[^+\d]/g, '')}`}>{o.shopPhone}</a>
+                )}
+                {o.sourceUrl && (
+                  <>
+                    <br />
+                    <a href={o.sourceUrl} target="_blank" rel="noreferrer">
+                      Narx manbasi
+                    </a>
+                  </>
                 )}
               </span>
               <span style={{ textAlign: 'right' }}>
                 {formatSom(o.price)}
+                {o.priceFrom && ' dan'}
                 <br />
-                <span className={isStale(o.updatedAt, new Date()) ? 'stale' : 'muted'}>
-                  {formatDate(o.updatedAt)}
-                  {isStale(o.updatedAt, new Date()) ? ', eskirgan' : ''}
+                <span className={isOfferStale(o, new Date()) ? 'stale' : 'muted'}>
+                  {o.undated ? 'sanasi noma’lum' : formatDate(o.updatedAt)}
+                  {!o.undated && isStale(o.updatedAt, new Date()) ? ', eskirgan' : ''}
                 </span>
               </span>
             </div>
@@ -125,6 +147,11 @@ export function ProjectPage() {
           <b>Namuna.</b> Narxlar, do‘konlar va telefonlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.
         </div>
       )}
+      {!result.isDemo && result.labourIsDemo && (
+        <div className="demo">
+          <b>Ish haqi namuna.</b> Bu raqamlar hali haqiqiy ustalardan olinmagan, ustadan so‘rang.
+        </div>
+      )}
       <Section header={`${styleById(input.style).name}, ${input.city}`}>
         <div className="block stack">
           <div className="choices">
@@ -170,7 +197,11 @@ export function ProjectPage() {
               </button>
             ))}
           </div>
+          {estimate.missingPrices > 0 && <div>{totalName(estimate)}</div>}
           <div className="total">{formatRange(estimate.total)}</div>
+          {estimate.lines.some((l) => l.offers.some((o) => o.national)) && (
+            <div className="muted">Ko‘p narxlar Toshkentdagi sotuvchilarniki, yetkazib berish kirmagan.</div>
+          )}
           <div className="muted">
             Materiallar {formatRange(estimate.materials)}
             <br />
@@ -208,6 +239,22 @@ export function ProjectPage() {
           ))}
         </div>
       </Section>
+      {result.localShops && result.localShops.length > 0 && (
+        <Section header={`${input.city}dagi do‘konlar`} footer="Narxini internetda e’lon qilmagan, telefon qilib so‘rang.">
+          <div>
+            {result.localShops.map((x) => (
+              <div key={x.name} className="line shop">
+                <span>
+                  {x.name}
+                  <br />
+                  <span className="muted">{[x.sells, x.address].filter(Boolean).join(', ')}</span>
+                </span>
+                {x.phone && <a href={`tel:${x.phone.replace(/[^+\d]/g, '')}`}>{x.phone}</a>}
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
       <Section header="Ish haqi">
         <div>
           {result.labourLines.map((l) => (

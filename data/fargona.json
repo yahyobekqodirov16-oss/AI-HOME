@@ -1,0 +1,560 @@
+{
+  "checkedAt": "2026-12-29",
+  "sellers": [
+    {
+      "key": "arboss",
+      "name": "Arboss.uz",
+      "city": "Toshkent",
+      "phone": "+998 71 209 70 07"
+    },
+    {
+      "key": "teplodom",
+      "name": "TEPLODOM (qurilish do‘koni)",
+      "city": "Toshkent",
+      "phone": ""
+    },
+    {
+      "key": "orient",
+      "name": "Orient Ceramic",
+      "city": "Toshkent",
+      "phone": ""
+    },
+    {
+      "key": "emerich",
+      "name": "Emerich",
+      "city": "Toshkent",
+      "phone": "+998 77 721 01 00"
+    },
+    {
+      "key": "ideal",
+      "name": "Ideal Water Line",
+      "city": "Toshkent",
+      "phone": "+998 90 117 40 40"
+    },
+    {
+      "key": "pipe",
+      "name": "Pipe Service",
+      "city": "Toshkent",
+      "phone": "+998 99 729 66 88"
+    },
+    {
+      "key": "gvard",
+      "name": "Santexnika Gvardeviski",
+      "city": "Toshkent",
+      "phone": "+998 99 005 45 59"
+    },
+    {
+      "key": "proxima",
+      "name": "Room Proxima",
+      "city": "Toshkent",
+      "phone": "+998 99 068 49 49"
+    },
+    {
+      "key": "buildex",
+      "name": "Buildex.uz",
+      "city": "Toshkent",
+      "phone": "+998 91 336 33 33"
+    },
+    {
+      "key": "foond",
+      "name": "Foondament",
+      "city": "Toshkent",
+      "phone": "+998 70 503 11 11"
+    },
+    {
+      "key": "woskey",
+      "name": "WOSKEY",
+      "city": "Toshkent",
+      "phone": "+998 50 522 01 61"
+    },
+    {
+      "key": "reserve",
+      "name": "RESERVE CAPITAL TRADE",
+      "city": "Toshkent",
+      "phone": "+998 98 111 12 13"
+    },
+    {
+      "key": "havo",
+      "name": "HAVO-AIR",
+      "city": "Toshkent",
+      "phone": "+998 90 810 62 72"
+    },
+    {
+      "key": "melectro",
+      "name": "M-ELECTRO",
+      "city": "Toshkent",
+      "phone": "+998 93 505 08 12"
+    },
+    {
+      "key": "ambar",
+      "name": "Ambar-Distributors",
+      "city": "Toshkent",
+      "phone": "+998 99 893 51 01"
+    },
+    {
+      "key": "steemet",
+      "name": "STEEMET",
+      "city": "Toshkent",
+      "phone": "+998 90 011 26 88"
+    }
+  ],
+  "localShops": [
+    {
+      "name": "Vodiy Kafel Savdo",
+      "city": "Farg‘ona",
+      "phone": "+998 91 130 01 00",
+      "address": "Vatan Ravnaqi 47",
+      "sells": "kafel"
+    },
+    {
+      "name": "BUILDING SHOP HOUSE",
+      "city": "Farg‘ona",
+      "phone": "+998 90 777 27 77",
+      "address": "Alisher Navoiy 38",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Pak",
+      "city": "Farg‘ona",
+      "phone": "+998 73 243 74 44",
+      "address": "",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "KAFEL UZ SANTEXNIKA",
+      "city": "Farg‘ona",
+      "phone": "+998 98 575 32 34",
+      "address": "",
+      "sells": "kafel, santexnika"
+    },
+    {
+      "name": "Alistroy",
+      "city": "Farg‘ona",
+      "phone": "+998 99 300 47 71",
+      "address": "",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Mercury Santexnika",
+      "city": "Farg‘ona",
+      "phone": "+998 93 737 67 37",
+      "address": "Jasorat 96",
+      "sells": "santexnika"
+    },
+    {
+      "name": "Decopol Farg‘ona",
+      "city": "Farg‘ona",
+      "phone": "+998 87 354 66 66",
+      "address": "",
+      "sells": "panellar"
+    },
+    {
+      "name": "Moderna Ceramic Industries Fergana",
+      "city": "Farg‘ona",
+      "phone": "+998 95 400 18 00",
+      "address": "Yorug‘lik 1",
+      "sells": "plitka zavodi"
+    },
+    {
+      "name": "Dom Stroy",
+      "city": "Qo‘qon",
+      "phone": "+998 73 541 22 22",
+      "address": "Furqat 100",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Umr Boqiy",
+      "city": "Qo‘qon",
+      "phone": "+998 90 565 80 57",
+      "address": "Furqat 57",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Nova santexnika",
+      "city": "Qo‘qon",
+      "phone": "+998 99 027 03 09",
+      "address": "Turkiston ko‘chasi",
+      "sells": "santexnika"
+    },
+    {
+      "name": "Everest",
+      "city": "Qo‘qon",
+      "phone": "+998 91 143 88 00",
+      "address": "",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Kafel Uz",
+      "city": "Qo‘qon",
+      "phone": "+998 90 309 80 02",
+      "address": "Markaziy avtovokzal",
+      "sells": "kafel"
+    },
+    {
+      "name": "Toyyib",
+      "city": "Qo‘qon",
+      "phone": "+998 90 344 77 74",
+      "address": "",
+      "sells": "qurilish mollari"
+    },
+    {
+      "name": "Santexnika Universal",
+      "city": "Qo‘qon",
+      "phone": "+998 91 205 10 20",
+      "address": "",
+      "sells": "santexnika"
+    }
+  ],
+  "offers": [
+    {
+      "materialId": "pol-plitka-ortacha",
+      "seller": "orient",
+      "price": 73786,
+      "priceFrom": false,
+      "product": "Zhifa ZF600F005 keramogranit 60×60, oq mat",
+      "note": "sirpanish toifasi sahifada yozilmagan",
+      "url": "https://glotr.uz/keramogranitnaya-plitka-zhifa-ceramics-zf600f005-600600-mm-belaya-matovaya-p-1183261/",
+      "sourceDate": null
+    },
+    {
+      "materialId": "pol-plitka-premium",
+      "seller": "orient",
+      "price": 108922,
+      "priceFrom": false,
+      "product": "Zhifa ZF612022F keramogranit 60×120, mat",
+      "note": "sirpanish toifasi sahifada yozilmagan",
+      "url": "https://glotr.uz/keramogranitnaya-plitka-zhifa-ceramics-zf612022f-6001200-mm-matovaya-pod-naturalniy-kamen-p-1183180/",
+      "sourceDate": null
+    },
+    {
+      "materialId": "devor-plitka-premium",
+      "seller": "orient",
+      "price": 108922,
+      "priceFrom": false,
+      "product": "Zhifa ZF612022F keramogranit 60×120, mat",
+      "note": "",
+      "url": "https://glotr.uz/keramogranitnaya-plitka-zhifa-ceramics-zf612022f-6001200-mm-matovaya-pod-naturalniy-kamen-p-1183180/",
+      "sourceDate": null
+    },
+    {
+      "materialId": "unitaz-tejamkor",
+      "seller": "pipe",
+      "price": 330000,
+      "priceFrom": false,
+      "product": "Unitaz Deluxe, qopqoq va mexanizm bilan",
+      "note": "",
+      "url": "https://www.prom.uz/ads/unitaz-tualet-deluxe/",
+      "sourceDate": "2026-06-04"
+    },
+    {
+      "materialId": "unitaz-tejamkor",
+      "seller": "gvard",
+      "price": 560000,
+      "priceFrom": false,
+      "product": "Unitaz, Toshkent keramika",
+      "note": "",
+      "url": "https://www.prom.uz/ads/unitaz-taskent-keramika/",
+      "sourceDate": "2026-07-06"
+    },
+    {
+      "materialId": "unitaz-tejamkor",
+      "seller": "arboss",
+      "price": 973450,
+      "priceFrom": false,
+      "product": "Quyma unitaz COCO 9184",
+      "note": "",
+      "url": "https://www.prom.uz/ads/unitaz-litoi-coco-9184/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "unitaz-ortacha",
+      "seller": "ideal",
+      "price": 1250000,
+      "priceFrom": false,
+      "product": "Quyma unitaz Torino 101, mikrolift qopqoq",
+      "note": "",
+      "url": "https://www.prom.uz/ads/unitaz-litoi-novyi-quyma-unitaz-torino-model-101/",
+      "sourceDate": "2026-07-13"
+    },
+    {
+      "materialId": "unitaz-premium",
+      "seller": "ideal",
+      "price": 2200000,
+      "priceFrom": true,
+      "product": "Osma unitaz va installyatsiya to‘plami, mikrolift",
+      "note": "",
+      "url": "https://www.prom.uz/ads/unitaz-podvesnoi-installyaciya-osma-unitaz/",
+      "sourceDate": "2026-06-04"
+    },
+    {
+      "materialId": "rakovina-ortacha",
+      "seller": "pipe",
+      "price": 810860,
+      "priceFrom": false,
+      "product": "Tumbali rakovina Torino 61×50",
+      "note": "",
+      "url": "https://www.prom.uz/ads/rakovina-s-tumbockoi-dlya-vanny-firma-torino-razmer-61x50/",
+      "sourceDate": "2026-06-19"
+    },
+    {
+      "materialId": "rakovina-ortacha",
+      "seller": "proxima",
+      "price": 950000,
+      "priceFrom": false,
+      "product": "Tumbali rakovina 60 sm, sifon bilan",
+      "note": "",
+      "url": "https://www.prom.uz/ads/rakovina-s-tumboi-skafom-novaya-model-082-sifon-v-komplekte/",
+      "sourceDate": "2026-06-04"
+    },
+    {
+      "materialId": "rakovina-kran-tejamkor",
+      "seller": "arboss",
+      "price": 160000,
+      "priceFrom": false,
+      "product": "Rakovina aralashtirgichi SOP1-A045, xrom",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-rakoviny-i-umyvalnika-sop1-a045-xrom/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "rakovina-kran-tejamkor",
+      "seller": "teplodom",
+      "price": 193638,
+      "priceFrom": false,
+      "product": "Rakovina aralashtirgichi 114",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-rakoviny-114/",
+      "sourceDate": "2026-10-15"
+    },
+    {
+      "materialId": "rakovina-kran-ortacha",
+      "seller": "emerich",
+      "price": 604500,
+      "priceFrom": false,
+      "product": "Emerich 1092, latun",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-rakoviny-emerich-1092/",
+      "sourceDate": "2026-12-24"
+    },
+    {
+      "materialId": "rakovina-kran-premium",
+      "seller": "emerich",
+      "price": 1267500,
+      "priceFrom": false,
+      "product": "Emerich 1114, latun",
+      "note": "“dizaynerlik” darajasiga o‘zimiz joylashtirdik",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-rakoviny-emerich-1114/",
+      "sourceDate": "2026-12-24"
+    },
+    {
+      "materialId": "dush-kran-tejamkor",
+      "seller": "arboss",
+      "price": 199990,
+      "priceFrom": false,
+      "product": "Vanna va dush aralashtirgichi ZEGOR LOB7-A128YB",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-vanny-zegor-lob7-a128yb/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "dush-kran-tejamkor",
+      "seller": "buildex",
+      "price": 303633,
+      "priceFrom": false,
+      "product": "Vanna aralashtirgichi ZEGOR EDN7-A183YB",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-vanny-zegor-edn7-a183yb/",
+      "sourceDate": "2026-11-05"
+    },
+    {
+      "materialId": "dush-kran-ortacha",
+      "seller": "pipe",
+      "price": 280000,
+      "priceFrom": false,
+      "product": "Tropik dush ustuni, qora",
+      "note": "",
+      "url": "https://www.prom.uz/ads/stoyak-dus-smesitel-tropiceskii/",
+      "sourceDate": "2026-07-13"
+    },
+    {
+      "materialId": "dush-kran-ortacha",
+      "seller": "emerich",
+      "price": 1755000,
+      "priceFrom": false,
+      "product": "Emerich 2433 dush tizimi 3 tasi 1 da",
+      "note": "",
+      "url": "https://www.prom.uz/ads/smesitel-dlya-dusa-dusevaya-sistema-3-v-1-emerich-2433/",
+      "sourceDate": "2026-11-13"
+    },
+    {
+      "materialId": "yelim",
+      "seller": "teplodom",
+      "price": 28000,
+      "priceFrom": false,
+      "product": "Elita TK01, namga chidamli, 25 kg",
+      "note": "",
+      "url": "https://www.prom.uz/ads/elita-tk01-kafelnyi-klei/",
+      "sourceDate": "2026-10-15"
+    },
+    {
+      "materialId": "yelim",
+      "seller": "arboss",
+      "price": 37300,
+      "priceFrom": false,
+      "product": "Megamix Adhesive Normal, 25 kg",
+      "note": "nam xona uchun ekanini sotuvchidan so‘rang",
+      "url": "https://www.prom.uz/ads/suxoi-klei-dlya-plitki-megamix-ahdsive-normal/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "yelim",
+      "seller": "foond",
+      "price": 44000,
+      "priceFrom": false,
+      "product": "Megamix 22 Extra, 25 kg",
+      "note": "nam xona uchun ekanini sotuvchidan so‘rang",
+      "url": "https://www.prom.uz/ads/klei-dlya-keramiceskix-izd-i-tp-plitok-megamix-22-extra-25kg/",
+      "sourceDate": "2026-08-24"
+    },
+    {
+      "materialId": "zatirka",
+      "seller": "arboss",
+      "price": 17820,
+      "priceFrom": false,
+      "product": "Megamix Fuga Silikon, namga chidamli, 2 kg",
+      "note": "",
+      "url": "https://www.prom.uz/ads/fuga-megamix-fuga-silikon-2-kg/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "gidro",
+      "seller": "arboss",
+      "price": 93400,
+      "priceFrom": false,
+      "product": "Megamix Gidrostop, 5 kg",
+      "note": "",
+      "url": "https://www.prom.uz/ads/megamix-gidrostop-odnokomponentnaya-gidroizolyaciya-5-kg/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "gidro",
+      "seller": "woskey",
+      "price": 230000,
+      "priceFrom": false,
+      "product": "WOSKEY gidroizolyatsiya mastikasi, 5 kg",
+      "note": "",
+      "url": "https://www.prom.uz/ads/gidroizolyaciya-5-kg-1/",
+      "sourceDate": "2026-10-08"
+    },
+    {
+      "materialId": "gidro-lenta",
+      "seller": "woskey",
+      "price": 177000,
+      "priceFrom": false,
+      "product": "WOSKEY 702V lenta, 10 m",
+      "note": "",
+      "url": "https://www.prom.uz/ads/gidroizolyacionnaya-lenta-woskey-702v/",
+      "sourceDate": "2026-10-08"
+    },
+    {
+      "materialId": "gidro-lenta",
+      "seller": "reserve",
+      "price": 298000,
+      "priceFrom": false,
+      "product": "Ceresit CL 152 lenta, 10 m",
+      "note": "",
+      "url": "https://www.prom.uz/ads/ceresit-cl-152-gidroizolyacionnaya-lenta-10m/",
+      "sourceDate": "2026-12-05"
+    },
+    {
+      "materialId": "grunt",
+      "seller": "teplodom",
+      "price": 55000,
+      "priceFrom": false,
+      "product": "Gippus chuqur singuvchi grunt, 5 l",
+      "note": "",
+      "url": "https://www.prom.uz/ads/gruntovka-5-l/",
+      "sourceDate": "2026-10-15"
+    },
+    {
+      "materialId": "silikon",
+      "seller": "havo",
+      "price": 34000,
+      "priceFrom": false,
+      "product": "HAVO Sanitary silikon, oq, zamburug‘ga qarshi",
+      "note": "",
+      "url": "https://www.prom.uz/ads/germetik-silikonovyi-sanitarnyi-havo-sanitary-belyi/",
+      "sourceDate": "2026-12-16"
+    },
+    {
+      "materialId": "chiroq",
+      "seller": "melectro",
+      "price": 37500,
+      "priceFrom": true,
+      "product": "Onlait LED chiroq IP65, 12 Vt",
+      "note": "",
+      "url": "https://www.prom.uz/ads/svetilnik-kruglyi-ip65-12-vt-230v-6500k-onlait/",
+      "sourceDate": "2026-06-10"
+    },
+    {
+      "materialId": "ventilyator",
+      "seller": "ambar",
+      "price": 90767,
+      "priceFrom": false,
+      "product": "Auramax Optima D100, IP24",
+      "note": "",
+      "url": "https://www.prom.uz/ads/ventilyator-nakladnoi-optima-d100-auramax/",
+      "sourceDate": "2026-02-20"
+    },
+    {
+      "materialId": "ventilyator",
+      "seller": "arboss",
+      "price": 106800,
+      "priceFrom": false,
+      "product": "Düsel Vitshka 100 mm",
+      "note": "",
+      "url": "https://www.prom.uz/ads/vytyaznoi-ventilyator-dusel-vitshka-100-rangli-100-mm-cvetnoi/",
+      "sourceDate": "2026-08-04"
+    },
+    {
+      "materialId": "trap",
+      "seller": "ambar",
+      "price": 37759,
+      "priceFrom": false,
+      "product": "Zanglamas trap 10×10, klapanli",
+      "note": "",
+      "url": "https://www.prom.uz/ads/trap-iz-nerzaveiki-s-klapanom-10x10/",
+      "sourceDate": "2026-02-20"
+    },
+    {
+      "materialId": "trap",
+      "seller": "steemet",
+      "price": 86867,
+      "priceFrom": true,
+      "product": "Zanglamas trap 100, 150 yoki 200 mm",
+      "note": "",
+      "url": "https://www.prom.uz/ads/trap-nerzaveyushhii-d-50-110-mm-razmer-150x150-100x100-200x200mm-vid-gorizontalnyi/",
+      "sourceDate": "2026-12-10"
+    },
+    {
+      "materialId": "sifon",
+      "seller": "ambar",
+      "price": 10287,
+      "priceFrom": false,
+      "product": "Gofra sifon, rakovina uchun, 90 sm",
+      "note": "",
+      "url": "https://www.prom.uz/ads/gofra-sifon-dlya-rakoviny-90-sm-s-perexodom-diametr-4050-mm-70/",
+      "sourceDate": "2026-02-20"
+    },
+    {
+      "materialId": "sifon",
+      "seller": "arboss",
+      "price": 19000,
+      "priceFrom": false,
+      "product": "ORIO sifon D40, 32–65 sm",
+      "note": "",
+      "url": "https://www.prom.uz/ads/sifon-orio-d40-32-65-sm-1013-1/",
+      "sourceDate": "2026-08-04"
+    }
+  ]
+}
