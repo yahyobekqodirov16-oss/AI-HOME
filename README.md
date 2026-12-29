@@ -46,3 +46,14 @@ TEST_DATABASE_URL=postgres://postgres@localhost:5432/aihome_test npm test
 `server/` ichida `.tsx` fayl ishlatmang: Vercel ularni funksiyaga qo'shmaydi.
 
 Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## 3D ko'rinish
+
+Katalog sahifasidagi "3D ko'rinish" tugmasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat tugma bosilganda yuklanadi.
+Jihozlar modeli (`src/three/models/*.glb`) tayyor holda repoda turadi. Ularni o'zgartirish uchun:
+
+```bash
+git clone https://github.com/sudhir9297/pascal-cluster /tmp/pascal-cluster
+git -C /tmp/pascal-cluster checkout 357338ddb7e042498fca7b6e6ee2054edbeb70b7
+npm run models -- /tmp/pascal-cluster
+```

@@ -177,6 +177,8 @@ export interface EstimateLine {
   role: Role;
   unit: string;
   packName: string;
+  /** Missing in catalogs calculated before the 3D view existed. */
+  tile?: Material['tile'];
   quantity: number;
   packs: number;
   /** null when no shop in this city has a price. */
