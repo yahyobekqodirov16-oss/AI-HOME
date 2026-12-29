@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { AiNotes, Level, Project, ProjectInput } from '../../shared/domain.js';
+import type { AiDesign, AiNotes, Level, Project, ProjectInput } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
 import { projects } from '../db/schema.js';
 import { sameSums } from '../../shared/estimate.js';
@@ -15,6 +15,7 @@ export function toProject(row: Row): Project {
     result: row.result,
     photoCount: row.photoFileIds.length,
     aiNotes: row.aiNotes,
+    aiDesign: row.aiDesign,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -45,10 +46,15 @@ export async function isOutdated(db: Database, project: Pick<Project, 'input' | 
     return false;
   }
 }
-export async function createProject(db: Database, userId: number, input: ProjectInput): Promise<Project> {
+export async function createProject(
+  db: Database,
+  userId: number,
+  input: ProjectInput,
+  aiDesign: AiDesign | null = null,
+): Promise<Project> {
   const [row] = await db
     .insert(projects)
-    .values({ userId, input, result: await calculate(db, input) })
+    .values({ userId, input, aiDesign, result: await calculate(db, input) })
     .returning();
   if (!row) throw new Error('Failed to save project');
   return toProject(row);

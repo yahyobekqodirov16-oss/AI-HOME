@@ -15,6 +15,17 @@ export function toMetres(text: string): number {
 export const sizeText = (value: number): string => String(value).replace('.', ',');
 
 export type Draft = Omit<ProjectInput, SizeKey> & Record<SizeKey, string>;
+export const emptyDraft = (cities: { name: string }[]): Draft => ({
+  city: cities.length === 1 ? (cities[0]?.name ?? '') : '',
+  level: 'ortacha',
+  style: 'oq-minimal',
+  wet: 'dush',
+  length: '',
+  width: '',
+  height: '2,7',
+  doorWidth: '0,7',
+  doorHeight: '2',
+});
 const KEY = 'ai-home:draft';
 /** Answers of a catalog that is not finished yet, kept on this phone. Storage may be off, then nothing is kept. */
 export function savedDraft(empty: Draft, cities: string[]): Draft {

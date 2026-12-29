@@ -7,6 +7,7 @@
 import {
   BATH_LENGTH,
   LEVELS,
+  levelOf,
   type AdminData,
   type EstimateLine,
   type EstimateResult,
@@ -118,6 +119,8 @@ export function quantityFor(
       return input.wet === 'dush' ? 1 : null;
     case 'bathtub':
       return input.wet === 'vanna' ? 1 : null;
+    case 'raw':
+      return null;
     case 'fan':
     case 'door':
     case 'sewer_set':
@@ -221,7 +224,7 @@ export function estimate(
   const labour = labourLines.reduce((sum, line) => add(sum, line.cost), ZERO);
 
   const forLevel = (level: Level): LevelEstimate => {
-    const chosen = catalog.materials.filter((x) => x.level === null || x.level === level);
+    const chosen = catalog.materials.filter((x) => x.level === null || x.level === levelOf(input, x.role, level));
     const tiles = {
       wall: chosen.find((x) => x.role === 'wall_tile')?.tile,
       floor: chosen.find((x) => x.role === 'floor_tile')?.tile,

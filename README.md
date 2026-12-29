@@ -2,6 +2,16 @@
 
 Telegram bot va Mini App. Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
 
+## Bo'limlar
+
+- **Bosh sahifa**: mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi) va katalog tuzishning ikki yo'li.
+- **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
+- **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
+- **Kataloglar**, **Xom ashyo** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
+- **Boshqaruv**: arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
+
+Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "Ko'rinadi" qiladi, shundan keyin chiqadi. Rasmlar bazada, videolar Telegram'da turadi (20 MB gacha).
+
 > Bazaga qo'shiladigan boshlang'ich do'konlar, telefonlar va narxlar **o'ylab topilgan namuna**. Haqiqiy mijozga ko'rsatishdan oldin admin sahifasida haqiqiy do'kon qo'shing va namuna do'konlarni yashiring. Ish haqi narxlarini ham o'zgartiring.
 
 ## Tuzilishi
@@ -23,7 +33,7 @@ Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga 
 3. Vercel'da Settings, Environment Variables bo'limiga kiriting:
    - `BOT_TOKEN`: bot tokeni, faqat Production uchun.
    - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan va arizalarni oladigan odamning Telegram ID raqami. Botga `/id` yozsangiz, u raqamni aytadi. Ariza xabari kelishi uchun admin ham botda /start bosgan bo'lishi kerak.
-   - `GEMINI_API_KEY`: ixtiyoriy, rasm tahlili uchun.
+   - `GEMINI_API_KEY`: ixtiyoriy, AI dizayner va rasm tahlili uchun.
 4. Qayta deploy qiling. Jadvallar, namuna narxlar, bot webhook'i va menyu tugmasi yig'ilish paytida o'zi sozlanadi (`scripts/vercel-prepare.ts`).
 
 Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay boshlasangiz, Pro tarifi kerak.
@@ -51,14 +61,15 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 ## Ekranlar qoidasi
 
 - Bitta ekranda bitta savol yoki bitta mavzu, pastda bitta asosiy tugma (`Page` ning `action` qismi).
-- Mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
+- O'zi tuzadigan mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), 3D ustaxona, keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
 - Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
 - Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.
-- Ranglar mijozning Telegram mavzusidan olinadi. Umumiy qismlar `src/components/ui.tsx` da.
+- Ranglar brandbookdan (`src/styles.css` boshida). Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
+- AI chizgan rasm katta ko'rinsa, ustida shu yozilgan bo'lsin. Umumiy qismlar `src/components/ui.tsx` da.
 
 ## 3D ko'rinish
 
-Katalog sahifasidagi "3D ko'rinish" tugmasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat tugma bosilganda yuklanadi.
+3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. PDF uchun 3D rasmni ham telefon chizadi.
 Jihozlar modeli (`src/three/models/*.glb`) tayyor holda repoda turadi. Ularni o'zgartirish uchun:
 
 ```bash

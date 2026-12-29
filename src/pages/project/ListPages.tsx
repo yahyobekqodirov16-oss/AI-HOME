@@ -1,19 +1,28 @@
-import { Button } from '@telegram-apps/telegram-ui';
+import { Button } from '../../components/Button.js';
 import { useState } from 'react';
-import type { EstimateLine, Offer } from '../../../shared/domain.js';
+import { useSearchParams } from 'react-router-dom';
+import type { EstimateLine, Offer, Range } from '../../../shared/domain.js';
 import { seasonAdvice } from '../../../shared/advice.js';
 import { isOfferStale, isStale } from '../../../shared/estimate.js';
-import { formatDate, formatNumber, formatRange, formatSom } from '../../../shared/format.js';
-import { masterChecks, workOrder } from '../../../shared/work-plan.js';
+import { formatDate, formatNumber, formatRange, formatShort, formatSom } from '../../../shared/format.js';
+import {
+  TOOLS_NEEDED,
+  TOOLS_NOTE,
+  buyingOrder,
+  masterChecks,
+  totalDays,
+  workDays,
+  workOrder,
+} from '../../../shared/work-plan.js';
 import { api, errorText } from '../../api/client.js';
-import { Group, Page, Problem } from '../../components/ui.js';
+import { Chevron, Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useSession } from '../../lib/session.js';
 import { webApp } from '../../lib/telegram.js';
 import { useProject } from './data.js';
 
-const telLink = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`;
+export const telLink = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`;
 
-function OfferRow({ offer: o }: { offer: Offer }) {
+export function OfferRow({ offer: o }: { offer: Offer }) {
   const now = new Date();
   return (
     <div className="offer">
@@ -68,9 +77,7 @@ function MaterialRow({ line }: { line: EstimateLine }) {
       <summary className="row">
         {text}
         <span className="muted value">{line.offers.length} do‘kon</span>
-        <svg className="chevron" viewBox="0 0 8 14" aria-hidden="true">
-          <path d="m1 1 6 6-6 6" />
-        </svg>
+        <Chevron />
       </summary>
       <div className="offers">
         <p className="muted">
@@ -88,11 +95,29 @@ export function MaterialsPage() {
   const { project, level } = useProject();
   const estimate = project.result.levels[level];
   const national = estimate.lines.some((l) => l.offers.some((o) => o.national));
+  const [search, setSearch] = useSearchParams();
+  const unpriced = estimate.lines.filter((l) => !l.cost);
+  const only = search.has('narxsiz') && unpriced.length > 0;
   return (
-    <Page title="Materiallar" about={`Jami ${formatRange(estimate.materials)}`}>
-      {project.result.isDemo && <p className="notice">Narx va do‘konlar namuna, haqiqiy emas.</p>}
+    <Page
+      title="Materiallar"
+      about={`${estimate.missingPrices > 0 ? 'Narxi topilganlari' : 'Jami'} ${formatRange(estimate.materials)}`}
+    >
+      {unpriced.length > 0 && (
+        <Segments
+          label="Qaysi materiallar"
+          options={[
+            ['all', `Hammasi, ${estimate.lines.length}`],
+            ['none', `Narxi yo‘q, ${unpriced.length}`],
+          ]}
+          value={only ? 'none' : 'all'}
+          onChange={(v) => setSearch(v === 'none' ? { narxsiz: '' } : {}, { replace: true })}
+        />
+      )}
+      {only && <Notice>Bular jamiga kirmagan. Narxini do‘kondan so‘rang.</Notice>}
+      {project.result.isDemo && <Notice>Narx va do‘konlar namuna, haqiqiy emas.</Notice>}
       <Group note={national ? 'Ko‘p narxlar Toshkentdagi sotuvchilarniki, yetkazib berish kirmagan.' : ''}>
-        {estimate.lines.map((line) => (
+        {(only ? unpriced : estimate.lines).map((line) => (
           <MaterialRow key={line.materialId} line={line} />
         ))}
       </Group>
@@ -105,7 +130,7 @@ export function LabourLinesPage() {
   const { result } = project;
   return (
     <Page title="Ish haqi" about={`Jami ${formatRange(result.levels[level].labour)}`}>
-      {result.labourIsDemo && <p className="notice">Bu raqamlar namuna, hali ustalardan olinmagan. Narxini ustadan so‘rang.</p>}
+      {result.labourIsDemo && <Notice>Bu raqamlar namuna, hali ustalardan olinmagan. Narxini ustadan so‘rang.</Notice>}
       <Group>
         {result.labourLines.map((l) => (
           <div key={l.id} className="row">
@@ -142,14 +167,56 @@ export function ShopContactsPage() {
   );
 }
 
+const dayText = (d: Range) => (d.min === d.max ? `${d.min} kun` : `${d.min}–${d.max} kun`);
+
+/** What to buy first, with the reason. */
+export function BuyingPage() {
+  const { project, level } = useProject();
+  return (
+    <Page title="Xarid tartibi" about="Nimani qachon sotib olish kerak">
+      {buyingOrder(project.result.levels[level].lines).map((step) => (
+        <Group key={step.title} title={step.title} note={step.why}>
+          {step.lines.map((l) => (
+            <div key={l.materialId} className="row">
+              <span className="row-text">
+                <span>{l.name}</span>
+                <span className="muted">
+                  {l.packs} × {l.packName}
+                </span>
+              </span>
+              <span className="muted value">{l.cost ? formatShort(l.cost) : 'narxi yo‘q'}</span>
+            </div>
+          ))}
+        </Group>
+      ))}
+    </Page>
+  );
+}
+
 export function PlanPage() {
-  const { input } = useProject().project;
+  const { input, result } = useProject().project;
+  const stages = workDays(result.measures);
   const list = (items: string[]) => items.map((x) => <li key={x}>{x}</li>);
   return (
-    <Page title="Ish tartibi">
+    <Page title="Ish tartibi" about={`Taxminan ${dayText(totalDays(stages))}`}>
       <div className="card">
         <ol className="steps">{list(workOrder(input))}</ol>
       </div>
+      <Group title="Ish kunlari" note="Bitta usta va yordamchi uchun taxmin. Aniq muddatni usta aytadi.">
+        {stages.map((x) => (
+          <div key={x.name} className="row">
+            <span className="row-text">{x.name}</span>
+            <span className="value">{dayText(x.days)}</span>
+          </div>
+        ))}
+      </Group>
+      <section className="group">
+        <h2>Kerakli asboblar</h2>
+        <div className="card">
+          <ul className="steps">{list(TOOLS_NEEDED)}</ul>
+        </div>
+        <p className="muted">{TOOLS_NOTE}</p>
+      </section>
       <section className="group">
         <h2>Usta albatta tekshirsin</h2>
         <div className="card">
@@ -186,9 +253,7 @@ export function PhotosPage() {
       action={
         <>
           <Problem text={error} />
-          <Button size="l" stretched onClick={toBot}>
-            Botga qaytib rasm yuborish
-          </Button>
+          <Button onClick={toBot}>Botga qaytib rasm yuborish</Button>
         </>
       }
     >

@@ -1,17 +1,21 @@
-import { Button, Spinner } from '@telegram-apps/telegram-ui';
+import { BookOpen, ChevronRight, House, Info, LayoutGrid, Package, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { Button, Spinner } from './Button.js';
 
 /** One screen: a title, content, and at most one main action that stays at the bottom. */
 export function Page({
   title,
   about,
   action,
+  tabs = false,
   children,
 }: {
   title?: string;
   about?: string;
   action?: ReactNode;
+  /** The four main screens show the way to each other. */
+  tabs?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -26,14 +30,68 @@ export function Page({
         {children}
       </main>
       {action && <div className="action">{action}</div>}
+      {tabs && <Tabs />}
     </div>
   );
 }
 
+const TABS = [
+  ['/', 'Bosh sahifa', House],
+  ['/catalogs', 'Kataloglar', BookOpen],
+  ['/materials', 'Xom ashyo', Package],
+  ['/tools', 'Bo‘limlar', LayoutGrid],
+] as const;
+function Tabs() {
+  return (
+    <nav className="tabs" aria-label="Asosiy bo‘limlar">
+      {TABS.map(([to, name, Icon]) => (
+        <NavLink key={to} to={to} end replace>
+          <Icon size={24} aria-hidden="true" />
+          {name}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+export function Notice({
+  kind = 'warn',
+  title,
+  children,
+}: {
+  kind?: 'warn' | 'error' | 'info';
+  title?: string;
+  children?: ReactNode;
+}) {
+  const Icon = kind === 'info' ? Info : TriangleAlert;
+  return (
+    <div className={`notice ${kind}`}>
+      <Icon size={20} aria-hidden="true" />
+      <div>
+        {title && <b>{title}</b>}
+        {children && <p>{children}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** A picture-less screen: nothing here yet, or not found. */
+export function Empty({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <span className="disc">{icon}</span>
+      <h2>{title}</h2>
+      {children && <p className="muted">{children}</p>}
+    </div>
+  );
+}
+
+export const Chevron = () => <ChevronRight className="chevron" size={20} aria-hidden="true" />;
+
 export function Loading() {
   return (
     <div className="center" role="status" aria-label="Yuklanmoqda">
-      <Spinner size="l" />
+      <Spinner />
     </div>
   );
 }
@@ -83,9 +141,7 @@ export function NavRow({
         {about && <span className="muted">{about}</span>}
       </span>
       {value && <span className="muted value">{value}</span>}
-      <svg className="chevron" viewBox="0 0 8 14" aria-hidden="true">
-        <path d="m1 1 6 6-6 6" />
-      </svg>
+      <Chevron />
     </button>
   );
 }

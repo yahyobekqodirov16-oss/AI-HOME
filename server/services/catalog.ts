@@ -1,5 +1,5 @@
 import { and, asc, eq, or } from 'drizzle-orm';
-import type { LabourRate, Material, Offer, ProjectInput, ShopContact } from '../../shared/domain.js';
+import type { LabourRate, Material, MaterialsData, Offer, ProjectInput, ShopContact } from '../../shared/domain.js';
 import { estimate } from '../../shared/estimate.js';
 import type { Database } from '../db/client.js';
 import { labourRates, materials, prices, shops } from '../db/schema.js';
@@ -66,16 +66,22 @@ async function listContacts(db: Database, city: string): Promise<ShopContact[]> 
     .orderBy(asc(shops.createdAt), asc(shops.name));
 }
 
-export async function calculate(db: Database, input: ProjectInput, now = new Date()) {
-  const localShops = await listContacts(db, input.city);
+/** Everything an estimate in this city is made of. */
+export async function cityData(db: Database, city: string): Promise<MaterialsData> {
+  const localShops = await listContacts(db, city);
   const [mats, offers, labour] = await Promise.all([
     listMaterials(db),
     // Real national prices are not mixed into a city that has only sample shops.
-    listOffers(db, { city: input.city, withNational: localShops.length > 0 }),
+    listOffers(db, { city, withNational: localShops.length > 0 }),
     listLabour(db),
   ]);
-  if (offers.length === 0) {
+  return { materials: mats, offers, labour, localShops };
+}
+
+export async function calculate(db: Database, input: ProjectInput, now = new Date()) {
+  const { localShops, ...data } = await cityData(db, input.city);
+  if (data.offers.length === 0) {
     throw ApiError.badRequest('unknown_city', 'Bu shahar uchun hozircha narxlar yo‘q');
   }
-  return { ...estimate(input, { materials: mats, offers, labour }, now), localShops };
+  return { ...estimate(input, data, now), localShops };
 }

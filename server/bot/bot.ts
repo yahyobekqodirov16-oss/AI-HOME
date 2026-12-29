@@ -7,6 +7,7 @@ import type { Database } from '../db/client.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { addPhoto, clearPhotos, findProject, photoProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
+import { addVideo } from '../services/stories.js';
 import { takeQuota } from '../services/usage.js';
 import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
 import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vision.js';
@@ -14,16 +15,21 @@ import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vi
 export interface AppBot {
   aiEnabled: boolean;
   handle(update: Update): Promise<void>;
-  sendCatalog(chatId: number, project: Project): Promise<void>;
+  /** `picture`: the 3D view as the customer saw it, a JPEG data address. */
+  sendCatalog(chatId: number, project: Project, picture?: string): Promise<void>;
   /** Tells every admin that a customer asked for a call. */
-  notifyLead(project: Project, lead: { phone: string; note: string }): Promise<void>;
+  notifyLead(project: Project | null, lead: { phone: string; note: string }): Promise<void>;
+  notifyAdmins(text: string): Promise<void>;
+  /** Reads a file kept in Telegram, whole or one range of it. */
+  openFile(fileId: string, range?: string): Promise<Response>;
 }
 interface Deps {
   env: Env;
   db: Database;
   analyse: AnalysePhotos | null;
-  renderPdf: (project: Project) => Promise<Buffer>;
+  renderPdf: (project: Project, picture?: string) => Promise<Buffer>;
   downloadPhoto?: (fileId: string) => Promise<Photo>;
+  openFile?: AppBot['openFile'];
   configure?: (bot: Bot) => void;
 }
 
@@ -41,7 +47,7 @@ export function notesText(notes: AiNotes): string {
   ).slice(0, 4000);
 }
 
-export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configure }: Deps): AppBot {
+export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile, configure }: Deps): AppBot {
   // Only the id is needed here; giving it avoids a getMe call on every cold start.
   const botInfo = {
     id: Number(env.BOT_TOKEN.split(':')[0]),
@@ -52,7 +58,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
   const bot = new Bot(env.BOT_TOKEN, { botInfo });
   configure?.(bot);
 
-  const openButton = () => new InlineKeyboard().webApp('Katalog tayyorlash', env.APP_URL);
+  const openButton = () => new InlineKeyboard().webApp('Ilovani ochish', env.APP_URL);
   const fetchPhoto =
     downloadPhoto ??
     (async (fileId: string): Promise<Photo> => {
@@ -63,6 +69,17 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       });
       if (!res.ok) throw new Error(`Photo download failed with status ${res.status}`);
       return { mimeType: 'image/jpeg', base64: Buffer.from(await res.arrayBuffer()).toString('base64') };
+    });
+
+  const fetchFile =
+    openFile ??
+    (async (fileId: string, range?: string): Promise<Response> => {
+      const file = await bot.api.getFile(fileId);
+      // The address contains the bot token, so it must never be logged.
+      return fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${file.file_path}`, {
+        headers: range ? { Range: range } : {},
+        signal: AbortSignal.timeout(50_000),
+      });
     });
 
   const named = ({ input }: Pick<Project, 'input'>) =>
@@ -103,8 +120,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
   chat.command('start', async (ctx) => {
     await upsertUser(db, ctx.from, ctx.match);
     await ctx.reply(
-      'Assalomu alaykum! Men hammom ta’miri uchun katalog tayyorlayman: materiallar soni, taxminiy narx, xona chizmasi va ish tartibi.\n\n' +
-        'Boshlash uchun xona o‘lchamlarini kiriting.',
+      'Assalomu alaykum! AI HOME ta’mirni rejalashga yordam beradi.\n\n' +
+        '• O‘zingiz 3D ichida yig‘asiz yoki AI sizga tanlab beradi\n' +
+        '• Oxirida to‘liq katalog: materiallar, narx, do‘konlar, ish tartibi\n' +
+        '• Kalkulyator va xom ashyo narxlari ham shu yerda',
       { reply_markup: openButton() },
     );
   });
@@ -120,7 +139,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
         .row();
     keyboard.text('Barcha ma’lumotlarimni o‘chirish', 'wipe:ask');
     await ctx.reply(
-      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, rasmlarga havola va ariza qoldirgan bo‘lsangiz telefon raqamingiz.\n\nRasm tahlili (Google Gemini): ${status}.`,
+      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, AI’ga yozgan istagingiz, rasmlarga havola, ariza qoldirgan bo‘lsangiz telefon raqamingiz, fikr yozgan bo‘lsangiz fikringiz, rasm va videolaringiz.\n\nRasm tahlili (Google Gemini): ${status}.`,
       { reply_markup: keyboard },
     );
   });
@@ -159,6 +178,30 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       await ctx.reply(
         `Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}). Tahlil o‘chirilgan, uni /maxfiylik orqali yoqish mumkin.`,
       );
+    }
+  });
+  chat.on('message:video', async (ctx) => {
+    const { file_id, file_size = 0 } = ctx.message.video;
+    // Telegram gives bots only files up to 20 MB.
+    if (file_size > 20 * 1024 * 1024) {
+      await ctx.reply(
+        'Video 20 MB dan katta. Qisqaroq video yuboring yoki uni YouTube yoki Instagram’ga qo‘yib, havolasini fikringizga yozing.',
+      );
+      return;
+    }
+    await upsertUser(db, ctx.from);
+    const story = await addVideo(db, ctx.from.id, file_id, env.ADMIN_TELEGRAM_IDS.includes(ctx.from.id));
+    if (story === null) {
+      await ctx.reply(
+        'Videoni uyingiz haqidagi fikrga biriktiraman. Avval ilovada “Uyingizni ko‘rsating” bo‘limida bir-ikki gap yozing, keyin videoni yuboring.',
+        {
+          reply_markup: openButton(),
+        },
+      );
+    } else if (story === 'full') {
+      await ctx.reply('Bu fikrga 2 ta video yetarli.');
+    } else {
+      await ctx.reply('Video fikringizga qo‘shildi. Admin ko‘rib chiqqach, u ilovada chiqadi.');
     }
   });
   chat.on('message:document', (ctx) => ctx.reply('Rasmni fayl emas, oddiy rasm sifatida yuboring.'));
@@ -218,21 +261,29 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
     }),
   );
 
+  async function notifyAdmins(text: string): Promise<void> {
+    const sent = await Promise.allSettled(env.ADMIN_TELEGRAM_IDS.map((id) => bot.api.sendMessage(id, text)));
+    const failed = sent.filter((r) => r.status === 'rejected').length;
+    if (failed > 0) throw new Error(`${failed} of ${sent.length} admins could not be reached`);
+  }
+  const about = ({ input, result }: Project): string =>
+    `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
+    `${totalName(result.levels[input.level])}: ${formatRange(result.levels[input.level].total)}`;
+
   return {
     aiEnabled: analyse !== null,
     handle: (update) => bot.handleUpdate(update),
-    async notifyLead({ input, result }, lead) {
+    openFile: fetchFile,
+    notifyAdmins,
+    async notifyLead(project, lead) {
       const text =
         `Yangi ariza\n\nTelefon: ${lead.phone}\n` +
-        `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
-        `${totalName(result.levels[input.level])}: ${formatRange(result.levels[input.level].total)}` +
+        (project ? about(project) : 'Katalogsiz, umumiy savol') +
         (lead.note ? `\n\nIzoh: ${lead.note}` : '');
-      const sent = await Promise.allSettled(env.ADMIN_TELEGRAM_IDS.map((id) => bot.api.sendMessage(id, text)));
-      const failed = sent.filter((r) => r.status === 'rejected').length;
-      if (failed > 0) throw new Error(`${failed} of ${sent.length} admins could not be reached`);
+      await notifyAdmins(text);
     },
-    async sendCatalog(chatId, project) {
-      const pdf = await renderPdf(project);
+    async sendCatalog(chatId, project, picture) {
+      const pdf = await renderPdf(project, picture);
       const level = project.result.levels[project.input.level];
       const caption =
         `Hammom katalogi: ${styleById(project.input.style).name}, ${project.input.length} × ${project.input.width} m\n` +

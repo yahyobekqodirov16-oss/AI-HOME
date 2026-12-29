@@ -8,7 +8,7 @@ import { toProject } from './projects.js';
 export async function createLead(
   db: Database,
   userId: number,
-  projectId: string,
+  projectId: string | null,
   input: z.output<typeof leadInput>,
 ): Promise<void> {
   await db.insert(leads).values({ userId, projectId, ...input });

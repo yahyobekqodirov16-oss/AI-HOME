@@ -8,4 +8,6 @@
 | [Noto Sans](https://fonts.google.com/noto)                                                              | OFL 1.1, [matni](licenses/NotoSans.OFL.txt)                     | PDF shrifti (`server/pdf/fonts`)                                                                                                                      |
 | [sudhir9297/pascal-cluster](https://github.com/sudhir9297/pascal-cluster), commit `357338d`             | MIT (`package.json` da yozilgan, alohida litsenziya fayli yo'q) | 3D unitaz, rakovina, shkaf, kran, vanna va dush shakllari: `src/three/models/*.glb` shu koddan `npm run models` bilan yasalgan                        |
 
+Ilova shrifti [Onest](https://fontsource.org/fonts/onest) (OFL 1.1) va belgilar [Lucide](https://lucide.dev) (ISC) npm orqali ulangan. `src/assets` dagi rasmlarni AI chizgan, ular haqiqiy uylar emas.
+
 npm orqali ulangan kutubxonalar o'z litsenziyalari bilan `node_modules` ichida keladi.
