@@ -1,0 +1,57 @@
+import type { AdminData, AppConfig, LabourRole, Project, ProjectInput, SessionUser, ShopInput } from '../../shared/domain.js';
+
+export class ApiClientError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+  }
+}
+
+let token: string | null = null;
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers = new Headers();
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
+  } catch {
+    throw new ApiClientError(0, 'offline', 'Internet bilan aloqa yo‘q. Qayta urinib ko‘ring.');
+  }
+  if (res.status === 204) return undefined as T;
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new ApiClientError(res.status, err?.code ?? 'error', err?.message ?? 'Xatolik yuz berdi. Qayta urinib ko‘ring.');
+  }
+  return data as T;
+}
+
+export const api = {
+  async signIn(initData: string): Promise<SessionUser> {
+    const session = await request<{ token: string; user: SessionUser }>('POST', '/auth', { initData });
+    token = session.token;
+    return session.user;
+  },
+  config: () => request<AppConfig>('GET', '/config'),
+  projects: () => request<Project[]>('GET', '/projects'),
+  project: (id: string) => request<Project>('GET', `/projects/${id}`),
+  createProject: (input: ProjectInput) => request<Project>('POST', '/projects', input),
+  updateProject: (id: string, input: ProjectInput) => request<Project>('PUT', `/projects/${id}`, input),
+  deleteProject: (id: string) => request<void>('DELETE', `/projects/${id}`),
+  sendPdf: (id: string) => request<void>('POST', `/projects/${id}/pdf`),
+  adminData: () => request<AdminData>('GET', '/admin/data'),
+  addShop: (shop: ShopInput) => request<void>('POST', '/admin/shops', shop),
+  updateShop: (id: string, shop: ShopInput) => request<void>('PUT', `/admin/shops/${id}`, shop),
+  setPrice: (materialId: string, shopId: string, price: number | null) =>
+    request<void>('PUT', '/admin/prices', { materialId, shopId, price }),
+  setLabour: (id: LabourRole, min: number, max: number) => request<void>('PUT', `/admin/labour/${id}`, { min, max }),
+};
+
+export const errorText = (error: unknown): string =>
+  error instanceof ApiClientError ? error.message : 'Xatolik yuz berdi. Qayta urinib ko‘ring.';

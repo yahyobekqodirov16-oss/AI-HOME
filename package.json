@@ -1,0 +1,57 @@
+{
+  "name": "ai-home",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AI HOME: hammom ta'miri katalogi (Telegram bot + Mini App)",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev:web": "vite",
+    "dev:api": "tsx watch --env-file-if-exists=.env scripts/dev-server.ts",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "bot:setup": "tsx --env-file-if-exists=.env scripts/setup-bot.ts"
+  },
+  "dependencies": {
+    "@expo-google-fonts/noto-sans": "^0.4.2",
+    "@google/genai": "^3.12.0",
+    "@hono/zod-validator": "^0.8.0",
+    "@react-pdf/renderer": "^4.9.2",
+    "@telegram-apps/telegram-ui": "^2.1.13",
+    "@vercel/functions": "^4.0.8",
+    "drizzle-orm": "^0.45.4",
+    "grammy": "^1.48.1",
+    "hono": "^4.13.28",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^7.18.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.4.0",
+    "drizzle-kit": "^0.31.11",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.12"
+    }
+  }
+}

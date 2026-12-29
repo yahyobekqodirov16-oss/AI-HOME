@@ -1,0 +1,354 @@
+import { Document, Font, Line, Page, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
+import { fileURLToPath } from 'node:url';
+import { createElement as h } from 'react';
+import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Offer, type Project } from '../../shared/domain.js';
+import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
+import { roomPlan } from '../../shared/room-plan.js';
+import { masterChecks, workOrder } from '../../shared/work-plan.js';
+
+// Plain createElement: the Vercel builder does not follow imports into .tsx files.
+Font.register({
+  family: 'Noto Sans',
+  fonts: [
+    { src: fileURLToPath(new URL('./fonts/NotoSans-Regular.ttf', import.meta.url)) },
+    { src: fileURLToPath(new URL('./fonts/NotoSans-Bold.ttf', import.meta.url)), fontWeight: 700 },
+  ],
+});
+// Uzbek has no hyphenation rules here; break only between words.
+Font.registerHyphenationCallback((word) => [word]);
+
+const ink = '#1f2a30';
+const muted = '#5f6b72';
+const rule = '#d9dee1';
+const warn = '#9a3b12';
+const s = StyleSheet.create({
+  page: {
+    fontFamily: 'Noto Sans',
+    fontSize: 9,
+    color: ink,
+    paddingTop: 36,
+    paddingBottom: 48,
+    paddingHorizontal: 36,
+    lineHeight: 1.4,
+  },
+  title: { fontSize: 22, fontWeight: 700, lineHeight: 1.2 },
+  h2: { fontSize: 13, fontWeight: 700, marginTop: 15, marginBottom: 5 },
+  muted: { color: muted },
+  row: { flexDirection: 'row' },
+  cellRow: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: rule, paddingVertical: 3 },
+  head: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: ink, paddingBottom: 3, fontWeight: 700 },
+  num: { textAlign: 'right' },
+  demo: { backgroundColor: '#fdeee4', color: warn, padding: 8, marginTop: 12, fontWeight: 700 },
+  footer: {
+    position: 'absolute',
+    bottom: 22,
+    left: 36,
+    right: 36,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    fontSize: 7.5,
+    color: muted,
+  },
+});
+
+function RoomDrawing({ project }: { project: Project }) {
+  const plan = roomPlan(project.input);
+  const style = styleById(project.input.style);
+  const box = { w: 300, h: 210 };
+  const pad = 26;
+  const k = Math.min((box.w - pad * 2) / plan.width, (box.h - pad * 2) / plan.height);
+  const X = (m: number) => pad + m * k;
+  const label = (value: number) => `${formatNumber(value, 2)} m`;
+  return h(
+    View,
+    { style: { width: box.w, height: pad * 2 + plan.height * k } },
+    h(
+      Svg,
+      { width: box.w, height: pad * 2 + plan.height * k },
+      h(Rect, {
+        x: X(0),
+        y: X(0),
+        width: plan.width * k,
+        height: plan.height * k,
+        fill: style.floor,
+        fillOpacity: 0.35,
+        stroke: ink,
+        strokeWidth: 4,
+      }),
+      h(Line, {
+        x1: X(plan.door.x),
+        x2: X(plan.door.x + plan.door.width),
+        y1: X(plan.height),
+        y2: X(plan.height),
+        stroke: '#ffffff',
+        strokeWidth: 5,
+      }),
+      plan.fixtures.map((f) =>
+        h(Rect, {
+          key: f.kind,
+          x: X(f.x),
+          y: X(f.y),
+          width: f.w * k,
+          height: f.h * k,
+          rx: 3,
+          fill: '#ffffff',
+          stroke: ink,
+          strokeWidth: 1,
+        }),
+      ),
+    ),
+    plan.fixtures.map((f) =>
+      h(
+        Text,
+        {
+          key: f.kind,
+          style: {
+            position: 'absolute',
+            left: X(f.x + f.w / 2) - 25,
+            top: X(f.y + f.h / 2) - 5,
+            width: 50,
+            textAlign: 'center',
+            fontSize: 7,
+          },
+        },
+        f.label,
+      ),
+    ),
+    h(
+      Text,
+      { style: { position: 'absolute', left: X(0), top: 8, width: plan.width * k, textAlign: 'center', fontSize: 8 } },
+      label(plan.width),
+    ),
+    h(
+      Text,
+      { style: { position: 'absolute', left: X(plan.width) + 6, top: X(plan.height / 2) - 6, fontSize: 8 } },
+      label(plan.height),
+    ),
+    h(
+      Text,
+      {
+        style: {
+          position: 'absolute',
+          left: X(plan.door.x + plan.door.width / 2) - 40,
+          top: X(plan.height) + 5,
+          width: 80,
+          textAlign: 'center',
+          fontSize: 7,
+          color: muted,
+        },
+      },
+      'Eshik ',
+      label(project.input.doorWidth),
+    ),
+  );
+}
+
+function List({ items, numbered = false }: { items: string[]; numbered?: boolean }) {
+  return h(
+    View,
+    null,
+    items.map((item, i) =>
+      h(
+        View,
+        { key: item, style: [s.row, { marginBottom: 3 }], wrap: false },
+        h(Text, { style: { width: 16 } }, numbered ? `${i + 1}.` : '•'),
+        h(Text, { style: { flex: 1 } }, item),
+      ),
+    ),
+  );
+}
+
+const cheapest = (line: EstimateLine): Offer | undefined => line.offers[0];
+
+function Catalog({ project }: { project: Project }) {
+  const { input, result, aiNotes } = project;
+  const style = styleById(input.style);
+  const level = result.levels[input.level];
+  const plan = roomPlan(input);
+  const shops = new Map<string, Offer>();
+  for (const line of level.lines) for (const o of line.offers) if (!shops.has(o.shopId)) shops.set(o.shopId, o);
+  const stale = level.lines.some((l) => l.stale);
+
+  return h(
+    Document,
+    { title: 'Hammom ta’miri katalogi', author: 'AI HOME', language: 'uz' },
+    h(
+      Page,
+      { size: 'A4', style: s.page },
+      h(
+        View,
+        { style: s.footer, fixed: true },
+        h(Text, null, 'AI HOME. Hisob sanasi: ', formatDate(result.calculatedAt), result.isDemo ? '. NAMUNA NARXLAR' : ''),
+        h(Text, { render: ({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}` }),
+      ),
+      h(Text, { style: s.title }, 'Hammom ta’miri katalogi'),
+      h(
+        Text,
+        { style: [s.muted, { marginTop: 4 }] },
+        input.city,
+        ', ',
+        LEVEL_NAMES[input.level].toLowerCase(),
+        ' daraja, ',
+        input.wet === 'dush' ? 'dush bilan' : 'vanna bilan',
+      ),
+      result.isDemo &&
+        h(Text, { style: s.demo }, 'NAMUNA: narxlar, do‘konlar va telefonlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.'),
+      h(
+        View,
+        { style: [s.row, { marginTop: 16, gap: 20 }] },
+        h(RoomDrawing, { project: project }),
+        h(
+          View,
+          { style: { flex: 1 } },
+          h(Text, { style: { fontWeight: 700, fontSize: 11 } }, style.name),
+          h(Text, { style: s.muted }, style.about),
+          h(
+            View,
+            { style: [s.row, { marginTop: 8, gap: 4 }] },
+            [style.wall, style.accent, style.floor, style.metal].map((color) =>
+              h(View, {
+                key: color,
+                style: { width: 34, height: 34, backgroundColor: color, borderWidth: 0.5, borderColor: rule },
+              }),
+            ),
+          ),
+          h(
+            View,
+            { style: { marginTop: 12 } },
+            [
+              ['Pol', `${formatNumber(result.measures.floorArea, 2)} m²`],
+              ['Devor', `${formatNumber(result.measures.wallArea, 2)} m²`],
+              ['Gidroizolyatsiya', `${formatNumber(result.measures.waterproofArea, 2)} m²`],
+              ['Balandlik', `${formatNumber(input.height, 2)} m`],
+            ].map(([k, v]) =>
+              h(View, { key: k, style: s.cellRow }, h(Text, { style: [s.muted, { flex: 1 }] }, k), h(Text, null, v)),
+            ),
+          ),
+        ),
+      ),
+      h(
+        Text,
+        { style: [s.muted, { fontSize: 8 }] },
+        'Chizma tepadan ko‘rinish. ',
+        plan.fits
+          ? 'Jihozlar joyi taxminiy, quvurlarga qarab o‘zgarishi mumkin.'
+          : 'Barcha jihozlar bu o‘lchamga erkin sig‘madi, joylashuvni usta belgilaydi.',
+      ),
+      result.warnings.map((w) => h(Text, { key: w, style: { color: warn, marginTop: 4 } }, w)),
+      h(Text, { style: s.h2 }, 'Taxminiy smeta, uch darajada'),
+      h(
+        View,
+        { style: s.head },
+        h(Text, { style: { flex: 1 } }, 'Daraja'),
+        h(Text, { style: [s.num, { flex: 1.5 }] }, 'Materiallar'),
+        h(Text, { style: [s.num, { flex: 1.5 }] }, 'Ish haqi'),
+        h(Text, { style: [s.num, { flex: 1.7 }] }, 'Jami'),
+      ),
+      LEVELS.map((id) => {
+        const e = result.levels[id];
+        const bold = id === input.level ? { fontWeight: 700 } : {};
+        return h(
+          View,
+          { key: id, style: [s.cellRow, bold] },
+          h(Text, { style: { flex: 1 } }, LEVEL_NAMES[id]),
+          h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.materials)),
+          h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.labour)),
+          h(Text, { style: [s.num, { flex: 1.7 }] }, formatRange(e.total)),
+        );
+      }),
+      h(
+        Text,
+        { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
+        'Oraliq shu shahardagi eng arzon va eng qimmat do‘kon narxidan olingan. Yakuniy narxni usta joyida o‘lchab aytadi.',
+        level.missingPrices > 0 ? ` ${level.missingPrices} ta material narxi hali yo‘q va jamiga kirmagan.` : '',
+      ),
+      h(
+        View,
+        { break: true },
+        h(Text, { style: [s.h2, { marginTop: 0 }] }, 'Materiallar ro‘yxati, ', LEVEL_NAMES[input.level].toLowerCase(), ' daraja'),
+        h(
+          View,
+          { style: s.head },
+          h(Text, { style: { flex: 3.6 } }, 'Material'),
+          h(Text, { style: [s.num, { flex: 1 }] }, 'Kerak'),
+          h(Text, { style: [s.num, { flex: 1.6 }] }, 'Olish'),
+          h(Text, { style: [s.num, { flex: 2.1 }] }, 'Taxminiy narx'),
+        ),
+      ),
+      level.lines.map((line) => {
+        const low = cheapest(line);
+        return h(
+          View,
+          { key: line.materialId, style: s.cellRow, wrap: false },
+          h(
+            View,
+            { style: { flex: 3.6 } },
+            h(Text, null, line.name),
+            low &&
+              h(
+                Text,
+                { style: [s.muted, { fontSize: 7.5 }] },
+                'Eng arzoni: ',
+                low.shopName,
+                ', ',
+                formatSom(low.price),
+                ', ',
+                formatDate(low.updatedAt),
+              ),
+          ),
+          h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
+          h(Text, { style: [s.num, { flex: 1.6 }] }, line.packs, ' × ', line.packName),
+          h(
+            View,
+            { style: { flex: 2.1 } },
+            h(Text, { style: s.num }, line.cost ? formatRange(line.cost) : 'narx yo‘q'),
+            line.stale && h(Text, { style: [s.num, { color: warn, fontSize: 7.5 }] }, 'narx eskirgan'),
+          ),
+        );
+      }),
+      stale &&
+        h(
+          Text,
+          { style: { color: warn, fontSize: 8, marginTop: 4 } },
+          '“Narx eskirgan” degani: 30 kundan beri yangilanmagan, do‘kondan so‘rang.',
+        ),
+      h(
+        View,
+        { wrap: false },
+        h(Text, { style: s.h2 }, 'Ish haqi'),
+        result.labourLines.map((line) =>
+          h(
+            View,
+            { key: line.id, style: s.cellRow },
+            h(Text, { style: { flex: 3.6 } }, line.name),
+            h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
+            h(Text, { style: [s.num, { flex: 2.1 }] }, formatRange(line.cost)),
+          ),
+        ),
+      ),
+      h(
+        View,
+        { wrap: false },
+        h(Text, { style: s.h2 }, 'Do‘konlar'),
+        [...shops.values()].map((o) =>
+          h(View, { key: o.shopId, style: s.cellRow }, h(Text, { style: { flex: 1 } }, o.shopName), h(Text, null, o.shopPhone)),
+        ),
+      ),
+      h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
+      h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
+      aiNotes &&
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, 'Rasm bo‘yicha izoh'),
+          h(Text, { style: [s.muted, { marginBottom: 4 }] }, 'Buni sun’iy intellekt yozgan, xato bo‘lishi mumkin.'),
+          h(Text, { style: { marginBottom: 4 } }, aiNotes.summary),
+          h(List, { items: [...aiNotes.observations, ...aiNotes.askMaster.map((x) => `Usta tekshirsin: ${x}`)] }),
+        ),
+    ),
+  );
+}
+
+export function renderCatalogPdf(project: Project): Promise<Buffer> {
+  return renderToBuffer(Catalog({ project }));
+}

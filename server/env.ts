@@ -1,0 +1,41 @@
+import { z } from 'zod';
+
+const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
+
+export const envSchema = z.object({
+  DATABASE_URL: z.string().min(1),
+  /** Token from @BotFather. */
+  BOT_TOKEN: z.string().regex(/^\d+:.+$/, 'BOT_TOKEN must look like 123:abc'),
+  BOT_USERNAME: z.string().default(''),
+  /** Public https address of this deployment, opened by the bot's button. */
+  APP_URL: z.url(),
+  JWT_SECRET: z.string().min(32),
+  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(43_200),
+  INITDATA_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86_400),
+  /** Telegram allows A-Z, a-z, 0-9, _ and - here. */
+  TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[\w-]{24,256}$/),
+  ADMIN_TELEGRAM_IDS: z
+    .string()
+    .default('')
+    .transform((s) =>
+      s
+        .split(',')
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  /** Without a key the catalog still works, just without the photo note. */
+  GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default('gemini-3.5-flash-lite')),
+  DAILY_CATALOG_LIMIT: z.coerce.number().int().positive().default(3),
+  DAILY_AI_LIMIT: z.coerce.number().int().positive().default(3),
+});
+export type Env = z.infer<typeof envSchema>;
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const names = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Invalid environment: ${names.join('; ')}`);
+  }
+  return parsed.data;
+}

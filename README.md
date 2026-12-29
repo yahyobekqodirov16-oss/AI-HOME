@@ -1,0 +1,48 @@
+# AI HOME: hammom ta'miri katalogi
+
+Telegram bot va Mini App. Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
+
+> Bazaga qo'shiladigan boshlang'ich do'konlar, telefonlar va narxlar **o'ylab topilgan namuna**. Haqiqiy mijozga ko'rsatishdan oldin admin sahifasida haqiqiy do'kon qo'shing va namuna do'konlarni yashiring. Ish haqi narxlarini ham o'zgartiring.
+
+## Tuzilishi
+
+| Papka | Vazifasi |
+| --- | --- |
+| `shared/` | Hisob qoidalari, xona chizmasi, turlar. Ham server, ham ilova ishlatadi |
+| `server/` | API (Hono), bot (grammY), baza (Drizzle), PDF (react-pdf), Gemini |
+| `src/` | Mini App (React, Vite) |
+| `api/index.ts` | Vercel funksiyasi, `server/` ni ishga tushiradi |
+| `drizzle/` | Baza migratsiyalari |
+
+Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga aralashmaydi.
+
+## Ishga tushirish (Vercel + Neon)
+
+1. Neon'da baza oching va "pooled connection" manzilini oling.
+2. @BotFather'da bot oching.
+3. Shu repozitoriyni Vercel'ga ulang va `.env.example` dagi o'zgaruvchilarni kiriting. `APP_URL` birinchi deploydan keyin ma'lum bo'ladi, uni kiritib qayta deploy qiling.
+4. Kompyuterda `.env.example` dan `.env` nusxa oling, xuddi shu qiymatlarni yozing va bajaring:
+
+```bash
+npm install
+npm run db:migrate   # jadvallar
+npm run db:seed      # 40 material va namuna narxlar
+npm run bot:setup    # webhook, buyruqlar va menyu tugmasi
+```
+
+Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay boshlasangiz, Pro tarifi kerak.
+
+## Kompyuterda ishlash
+
+```bash
+npm run dev:api      # API, 3001-port
+npm run dev:web      # Mini App, /api so'rovlari 3001-portga o'tadi
+npm run typecheck
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/aihome_test npm test
+```
+
+`TEST_DATABASE_URL` berilmasa, bazaga bog'liq testlar o'tkazib yuboriladi. Test bazasi har safar tozalanadi, shuning uchun nomi `_test` bilan tugashi shart.
+
+`server/` ichida `.tsx` fayl ishlatmang: Vercel ularni funksiyaga qo'shmaydi.
+
+Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
