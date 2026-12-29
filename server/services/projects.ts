@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { AiNotes, Project, ProjectInput } from '../../shared/domain.js';
+import type { AiNotes, Level, Project, ProjectInput } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
 import { projects } from '../db/schema.js';
 import { calculate } from './catalog.js';
@@ -45,6 +45,15 @@ export async function updateProject(db: Database, id: string, userId: number, in
     .where(own(id, userId))
     .returning();
   return row && toProject(row);
+}
+/** All levels are calculated already, so choosing another one recalculates nothing. */
+export async function setLevel(db: Database, id: string, userId: number, level: Level): Promise<boolean> {
+  const rows = await db
+    .update(projects)
+    .set({ input: sql`jsonb_set(${projects.input}, '{level}', ${JSON.stringify(level)}::jsonb)` })
+    .where(own(id, userId))
+    .returning({ id: projects.id });
+  return rows.length > 0;
 }
 export async function deleteProject(db: Database, id: string, userId: number): Promise<boolean> {
   return (await db.delete(projects).where(own(id, userId)).returning({ id: projects.id })).length > 0;

@@ -15,6 +15,7 @@ import {
   shopInput,
   LABOUR_ROLES,
   LEAD_STATUSES,
+  LEVELS,
   type AdminData,
   type AppConfig,
   type SessionUser,
@@ -28,7 +29,15 @@ import type { Env } from './env.js';
 import { ApiError, errorResponse } from './errors.js';
 import { listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
 import { createLead, listLeads, setLeadStatus } from './services/leads.js';
-import { createProject, deleteProject, findProject, listProjects, toProject, updateProject } from './services/projects.js';
+import {
+  createProject,
+  deleteProject,
+  findProject,
+  listProjects,
+  setLevel,
+  toProject,
+  updateProject,
+} from './services/projects.js';
 import { adminStats } from './services/stats.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
@@ -164,6 +173,11 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     const project = await updateProject(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json'));
     if (!project) throw ApiError.notFound('Bunday loyiha topilmadi');
     return c.json(project);
+  });
+  app.put('/projects/:id/level', auth, check('param', idParam), check('json', z.object({ level: z.enum(LEVELS) })), async (c) => {
+    if (!(await setLevel(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json').level)))
+      throw ApiError.notFound('Bunday loyiha topilmadi');
+    return c.json({ ok: true });
   });
   app.delete('/projects/:id', auth, check('param', idParam), async (c) => {
     if (!(await deleteProject(db, c.req.valid('param').id, c.get('userId')))) throw ApiError.notFound('Bunday loyiha topilmadi');

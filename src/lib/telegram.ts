@@ -6,6 +6,8 @@ interface WebApp {
   ready(): void;
   expand(): void;
   close(): void;
+  setHeaderColor?(color: string): void;
+  setBackgroundColor?(color: string): void;
   onEvent(event: 'themeChanged', handler: () => void): void;
   offEvent(event: 'themeChanged', handler: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };

@@ -179,6 +179,16 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect((await call('GET', `/projects/${project.id}`, token)).status).toBe(404);
   });
 
+  it('remembers the chosen level without recalculating or spending the daily limit', async () => {
+    const token = await signIn(1);
+    const project = (await (await call('POST', '/projects', token, room)).json()) as Project;
+    expect((await call('PUT', `/projects/${project.id}/level`, token, { level: 'premium' })).status).toBe(200);
+    const after = (await (await call('GET', `/projects/${project.id}`, token)).json()) as Project;
+    expect(after.input).toEqual({ ...project.input, level: 'premium' });
+    expect(after.result).toEqual(project.result);
+    expect((await call('PUT', `/projects/${project.id}/level`, token, { level: 'oltin' })).status).toBe(400);
+    expect((await call('PUT', `/projects/${project.id}/level`, await signIn(2), { level: 'premium' })).status).toBe(404);
+  });
   it('keeps catalogs of different users apart', async () => {
     const project = await create(await signIn(5));
     const other = await signIn(6);

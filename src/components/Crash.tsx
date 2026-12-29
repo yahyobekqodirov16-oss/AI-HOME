@@ -10,9 +10,9 @@ export class Crash extends Component<{ children: ReactNode }, { failed: boolean 
     if (!this.state.failed) return this.props.children;
     return (
       <div className="center">
-        <div className="block stack">
+        <div className="card stack">
           <p>Ilovada xatolik yuz berdi. Kataloglaringiz saqlangan.</p>
-          <button type="button" className="choice" onClick={() => window.location.replace('/')}>
+          <button type="button" className="plain-button" onClick={() => window.location.replace('/')}>
             Qayta ochish
           </button>
         </div>

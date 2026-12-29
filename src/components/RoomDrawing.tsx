@@ -19,7 +19,7 @@ export function RoomDrawing({ input }: { input: ProjectInput }) {
       aria-label={`Xona chizmasi, ${plan.width} × ${plan.height} m`}
     >
       <rect width={w} height={h} fill={style.floor} fillOpacity={0.45} stroke="currentColor" strokeWidth={5} />
-      <line x1={door.x} x2={door.x + door.w} y1={h} y2={h} stroke="var(--tgui--section_bg_color)" strokeWidth={6} />
+      <line x1={door.x} x2={door.x + door.w} y1={h} y2={h} stroke="var(--card)" strokeWidth={6} />
       {plan.fixtures.map((f) => (
         <g key={f.kind}>
           <rect x={f.x * k} y={f.y * k} width={f.w * k} height={f.h * k} rx={4} fill="#fff" stroke="#39464d" strokeWidth={1.5} />
