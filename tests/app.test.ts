@@ -1,0 +1,322 @@
+/** End to end through the real HTTP app, bot and Postgres. Only Telegram and Gemini are replaced. */
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { createHmac } from 'node:crypto';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AdminData, AiNotes, Project } from '../shared/domain.js';
+import { DEMO_CITY } from '../shared/demo-data.js';
+import { createApp } from '../server/app.js';
+import { createBot } from '../server/bot/bot.js';
+import * as schema from '../server/db/schema.js';
+import { loadEnv } from '../server/env.js';
+import { renderCatalogPdf } from '../server/pdf/catalog.js';
+import { seed } from '../server/services/seed.js';
+import { takeQuota, tashkentDayStart } from '../server/services/usage.js';
+import { NotBathroomError, parseAnswer } from '../server/services/vision.js';
+
+const url = process.env.TEST_DATABASE_URL ?? '';
+if (url && !new URL(url).pathname.endsWith('_test')) throw new Error('TEST_DATABASE_URL must name a database ending in _test');
+
+const env = loadEnv({
+  DATABASE_URL: url || 'unused',
+  BOT_TOKEN: '1:test',
+  APP_URL: 'https://example.test',
+  JWT_SECRET: 'j'.repeat(32),
+  TELEGRAM_WEBHOOK_SECRET: 'w'.repeat(24),
+  ADMIN_TELEGRAM_IDS: '99',
+});
+const room = {
+  city: DEMO_CITY,
+  level: 'ortacha',
+  style: 'marmar',
+  wet: 'dush',
+  length: 2.5,
+  width: 3,
+  height: 2.7,
+  doorWidth: 0.7,
+  doorHeight: 2,
+};
+
+function initData(id: number, startParam?: string): string {
+  const params = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    user: JSON.stringify({ id, first_name: 'Test' }),
+  });
+  if (startParam) params.set('start_param', startParam);
+  const text = [...params]
+    .map(([k, v]) => `${k}=${v}`)
+    .sort()
+    .join('\n');
+  const key = createHmac('sha256', 'WebAppData').update(env.BOT_TOKEN).digest();
+  params.set('hash', createHmac('sha256', key).update(text).digest('hex'));
+  return params.toString();
+}
+
+describe('photo answer', () => {
+  it('keeps the note short and refuses photos of something else', () => {
+    const body = { isBathroom: true, summary: 's', observations: ['1', '2', '3', '4', '5', '6'], askMaster: [] };
+    expect(parseAnswer(JSON.stringify(body)).observations).toHaveLength(5);
+    expect(() => parseAnswer(JSON.stringify({ ...body, isBathroom: false }))).toThrow(NotBathroomError);
+    expect(() => parseAnswer('not json')).toThrow();
+  });
+  it('starts the day at midnight in Tashkent', () => {
+    expect(tashkentDayStart(new Date('2026-12-29T18:59:00Z')).toISOString()).toBe('2026-12-28T19:00:00.000Z');
+    expect(tashkentDayStart(new Date('2026-12-29T19:00:00Z')).toISOString()).toBe('2026-12-29T19:00:00.000Z');
+  });
+});
+
+describe.skipIf(!url)('app with Postgres', () => {
+  const pool = new Pool({ connectionString: url });
+  const db = drizzle({ client: pool, schema });
+  const calls: { method: string; payload: Record<string, unknown> }[] = [];
+  let work: Promise<unknown>[] = [];
+  let telegramError: { error_code: number; description: string } | null = null;
+  let analyse: () => Promise<AiNotes>;
+  const notes: AiNotes = {
+    summary: 'Izoh',
+    observations: ['Plitka eski'],
+    askMaster: ['Quvur'],
+    createdAt: new Date().toISOString(),
+  };
+
+  const bot = createBot({
+    env,
+    db,
+    analyse: () => analyse(),
+    renderPdf: renderCatalogPdf,
+    downloadPhoto: async () => ({ mimeType: 'image/jpeg', base64: 'AA==' }),
+    configure: (b) =>
+      b.api.config.use(async (_prev, method, payload) => {
+        calls.push({ method, payload: payload as Record<string, unknown> });
+        return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1 } }) as never;
+      }),
+  });
+  const app = createApp({ env, db, bot, defer: (p) => void work.push(p) });
+
+  const call = (method: string, path: string, token?: string, body?: unknown) =>
+    app.request(`/api${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const signIn = async (id: number) =>
+    ((await (await call('POST', '/auth', undefined, { initData: initData(id) })).json()) as { token: string }).token;
+  const create = async (token: string) => (await (await call('POST', '/projects', token, room)).json()) as Project;
+  const texts = () => calls.filter((c) => c.method === 'sendMessage').map((c) => String(c.payload.text));
+
+  let updateId = 0;
+  const from = (id: number) => ({ id, is_bot: false, first_name: 'Test' });
+  async function telegram(update: object, secret = env.TELEGRAM_WEBHOOK_SECRET) {
+    const res = await app.request('/api/telegram', {
+      method: 'POST',
+      headers: { 'X-Telegram-Bot-Api-Secret-Token': secret },
+      body: JSON.stringify({ update_id: ++updateId, ...update }),
+    });
+    await Promise.all(work);
+    work = [];
+    return res;
+  }
+  const message = (id: number, extra: object) =>
+    telegram({
+      message: { message_id: 1, date: 1, chat: { id, type: 'private', first_name: 'Test' }, from: from(id), ...extra },
+    });
+  const command = (id: number, text: string) =>
+    message(id, { text, entities: [{ type: 'bot_command', offset: 0, length: text.split(' ')[0]!.length }] });
+  const photo = (id: number, file: string) =>
+    message(id, { photo: [{ file_id: file, file_unique_id: file, width: 9, height: 9 }] });
+  const press = (id: number, data: string) =>
+    telegram({
+      callback_query: {
+        id: '1',
+        chat_instance: '1',
+        from: from(id),
+        data,
+        message: { message_id: 1, date: 1, chat: { id, type: 'private', first_name: 'T' } },
+      },
+    });
+
+  beforeAll(async () => {
+    await pool.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public');
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await seed(db);
+    await seed(db);
+  });
+  beforeEach(async () => {
+    await pool.query('delete from users');
+    calls.length = 0;
+    telegramError = null;
+    analyse = async () => notes;
+  });
+  afterAll(() => pool.end());
+
+  it('seeds once: 40 materials, 3 shops, 120 prices, all marked as sample', async () => {
+    const { rows } = await pool.query(
+      'select (select count(*)::int from materials) m, (select count(*)::int from shops where is_demo) s, (select count(*)::int from prices where is_demo) p',
+    );
+    expect(rows[0]).toEqual({ m: 40, s: 3, p: 120 });
+  });
+
+  it('rejects forged sign-in, missing tokens and a wrong webhook secret', async () => {
+    expect((await call('POST', '/auth', undefined, { initData: initData(5).replace('Test', 'Evil') })).status).toBe(401);
+    expect((await call('GET', '/projects')).status).toBe(401);
+    expect((await call('GET', '/projects', 'x.y.z')).status).toBe(401);
+    expect((await telegram({}, 'wrong')).status).toBe(401);
+  });
+
+  it('creates, reads, recalculates and deletes a catalog', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    expect(project.result.measures).toEqual({ wallArea: 28.3, floorArea: 7.5, waterproofArea: 13.48, perimeter: 11 });
+    expect(project.result.isDemo).toBe(true);
+    const glue = project.result.levels.ortacha.lines.find((l) => l.role === 'glue');
+    expect(glue?.packs).toBe(8);
+    expect(glue?.offers).toHaveLength(3);
+    const changed = (await (await call('PUT', `/projects/${project.id}`, token, { ...room, wet: 'vanna' })).json()) as Project;
+    expect(changed.result.levels.ortacha.lines.some((l) => l.role === 'bathtub')).toBe(true);
+    expect((await call('DELETE', `/projects/${project.id}`, token)).status).toBe(204);
+    expect((await call('GET', `/projects/${project.id}`, token)).status).toBe(404);
+  });
+
+  it('keeps catalogs of different users apart', async () => {
+    const project = await create(await signIn(5));
+    const other = await signIn(6);
+    expect((await call('GET', `/projects/${project.id}`, other)).status).toBe(404);
+    expect((await call('PUT', `/projects/${project.id}`, other, room)).status).toBe(404);
+    expect((await call('DELETE', `/projects/${project.id}`, other)).status).toBe(404);
+    expect((await call('POST', `/projects/${project.id}/pdf`, other)).status).toBe(404);
+  });
+
+  it('gives readable errors for bad input and unknown cities, without spending the daily limit', async () => {
+    const token = await signIn(5);
+    const bad = await call('POST', '/projects', token, { ...room, length: 50 });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: { message: string } }).error.message).toContain('Uzunlik');
+    for (let i = 0; i < 4; i++) expect((await call('POST', '/projects', token, { ...room, city: 'Yo‘q' })).status).toBe(400);
+    expect((await call('POST', '/projects', token, room)).status).toBe(201);
+  });
+
+  it('allows three catalogs a day, also when requests come at once', async () => {
+    const token = await signIn(5);
+    const codes = await Promise.all(Array.from({ length: 6 }, async () => (await call('POST', '/projects', token, room)).status));
+    expect(codes.filter((c) => c === 201)).toHaveLength(3);
+    expect(codes.filter((c) => c === 429)).toHaveLength(3);
+    expect(await takeQuota(db, 5, 'catalog', 3, new Date(Date.now() + 86_400_000))).toBe(true);
+  });
+
+  it('sends the PDF to the chat and explains when the bot is blocked', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(200);
+    const sent = calls.find((c) => c.method === 'sendDocument');
+    expect(sent?.payload.chat_id).toBe(5);
+    expect(sent?.payload.caption).toContain('NAMUNA');
+    telegramError = { error_code: 403, description: 'blocked' };
+    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(409);
+  });
+
+  it('lets only the admin edit prices, and recalculation uses the new price', async () => {
+    const user = await signIn(5);
+    expect((await call('GET', '/admin/data', user)).status).toBe(403);
+    const admin = await signIn(99);
+    const city = 'Sinov shahri';
+    const shop = (await (await call('POST', '/admin/shops', admin, { name: 'Do‘kon', city, phone: '+998 90 000' })).json()) as {
+      id: string;
+    };
+    expect((await call('PUT', '/admin/prices', admin, { materialId: 'yelim', shopId: shop.id, price: 50_000 })).status).toBe(200);
+    expect((await call('PUT', '/admin/prices', admin, { materialId: 'yo‘q', shopId: shop.id, price: 1 })).status).toBe(404);
+    const p = (await (await call('POST', '/projects', user, { ...room, city })).json()) as Project;
+    expect(p.result.levels.ortacha.lines.find((l) => l.role === 'glue')?.cost).toEqual({ min: 400_000, max: 400_000 });
+    expect(p.result.levels.ortacha.missingPrices).toBe(p.result.levels.ortacha.lines.length - 1);
+    expect(p.result.levels.ortacha.lines.find((l) => l.role === 'glue')?.offers[0]?.isDemo).toBe(false);
+    const data = (await (await call('GET', '/admin/data', admin)).json()) as AdminData;
+    expect(data.shops.find((s) => s.id === shop.id)?.isDemo).toBe(false);
+    expect((await call('PUT', '/admin/labour/tiling', admin, { min: 9, max: 1 })).status).toBe(400);
+  });
+
+  it('/start remembers the first source and offers the app', async () => {
+    await command(7, '/start instagram_1');
+    await command(7, '/start boshqa');
+    const { rows } = await pool.query('select source from users where telegram_id = 7');
+    expect(rows).toEqual([{ source: 'instagram_1' }]);
+    expect(JSON.stringify(calls[0]?.payload)).toContain('https://example.test');
+  });
+
+  it('analyses a photo only after consent', async () => {
+    let analysed = 0;
+    analyse = async () => {
+      analysed++;
+      return notes;
+    };
+    await photo(5, 'f0');
+    expect(texts().at(-1)).toContain('Avval xona');
+    const token = await signIn(5);
+    const project = await create(token);
+    await photo(5, 'f1');
+    expect(texts().at(-1)).toContain('Google Gemini');
+    expect(analysed).toBe(0);
+    await press(5, `ai:run:${project.id}`);
+    expect(analysed).toBe(0);
+    await press(5, `ai:yes:${project.id}`);
+    expect(analysed).toBe(1);
+    const saved = (await (await call('GET', `/projects/${project.id}`, token)).json()) as Project;
+    expect(saved.aiNotes?.summary).toBe('Izoh');
+    expect(saved.photoCount).toBe(1);
+  });
+
+  it('never analyses after a refusal, or a photo of another user', async () => {
+    analyse = async () => {
+      throw new Error('must not run');
+    };
+    const project = await create(await signIn(5));
+    await photo(5, 'f1');
+    await press(5, `ai:no:${project.id}`);
+    await photo(5, 'f2');
+    expect(texts().at(-1)).toContain('Tahlil o‘chirilgan');
+    await press(6, `ai:yes:${project.id}`);
+    expect(texts().at(-1)).toContain('rasm yo‘q');
+  });
+
+  it('keeps the catalog usable when Gemini fails or the daily limit is reached', async () => {
+    analyse = async () => {
+      throw new Error('quota');
+    };
+    const token = await signIn(5);
+    const project = await create(token);
+    await photo(5, 'f1');
+    await press(5, `ai:yes:${project.id}`);
+    expect(texts().at(-1)).toContain('tahlilsiz ham tayyor');
+    await press(5, `ai:run:${project.id}`);
+    await press(5, `ai:run:${project.id}`);
+    await press(5, `ai:run:${project.id}`);
+    expect(texts().at(-1)).toContain('Bir kunda 3 marta');
+    expect((await call('POST', `/projects/${project.id}/pdf`, token)).status).toBe(200);
+  });
+
+  it('stores at most three photos', async () => {
+    const project = await create(await signIn(5));
+    for (const f of ['1', '2', '3', '4']) await photo(5, f);
+    expect(texts().at(-1)).toContain('3 ta rasm yetarli');
+    await press(5, `photos:clear:${project.id}`);
+    const { rows } = await pool.query('select photo_file_ids from projects');
+    expect(rows[0].photo_file_ids).toEqual([]);
+  });
+
+  it('erases everything on request, and an open app is asked to sign in again', async () => {
+    const token = await signIn(5);
+    await create(token);
+    await press(5, 'wipe:yes');
+    const { rows } = await pool.query(
+      'select (select count(*)::int from users) u, (select count(*)::int from projects) p, (select count(*)::int from usage_events) e',
+    );
+    expect(rows[0]).toEqual({ u: 0, p: 0, e: 0 });
+    expect((await call('POST', '/projects', token, room)).status).toBe(401);
+  });
+
+  it('renders a PDF with an AI note', async () => {
+    const project = await create(await signIn(5));
+    const pdf = await renderCatalogPdf({ ...project, aiNotes: notes });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(20_000);
+  });
+});

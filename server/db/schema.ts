@@ -1,0 +1,128 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  LABOUR_ROLES,
+  LEVELS,
+  ROLES,
+  type AiNotes,
+  type EstimateResult,
+  type Material,
+  type ProjectInput,
+} from '../../shared/domain.js';
+
+export const levelEnum = pgEnum('level', LEVELS);
+export const roleEnum = pgEnum('material_role', ROLES);
+export const labourEnum = pgEnum('labour_role', LABOUR_ROLES);
+export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai']);
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable('users', {
+  telegramId: bigint('telegram_id', { mode: 'number' }).primaryKey(),
+  firstName: text('first_name').notNull(),
+  username: text('username'),
+  /** First ?start= payload, tells which video or advert brought the customer. */
+  source: text('source'),
+  /** null: not asked yet. */
+  aiConsent: boolean('ai_consent'),
+  aiConsentAt: timestamp('ai_consent_at', { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.telegramId, { onDelete: 'cascade' }),
+    input: jsonb('input').$type<ProjectInput>().notNull(),
+    result: jsonb('result').$type<EstimateResult>().notNull(),
+    /** Telegram file ids; the photos themselves stay in Telegram. */
+    photoFileIds: text('photo_file_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    aiNotes: jsonb('ai_notes').$type<AiNotes>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('projects_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const shops = pgTable('shops', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  city: text('city').notNull(),
+  phone: text('phone').notNull(),
+  isDemo: boolean('is_demo').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const materials = pgTable('materials', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  role: roleEnum('role').notNull(),
+  level: levelEnum('level'),
+  unit: text('unit').notNull(),
+  packName: text('pack_name').notNull(),
+  packSize: real('pack_size').notNull(),
+  tile: jsonb('tile').$type<Material['tile']>(),
+  sort: integer('sort').notNull().default(0),
+});
+
+export const prices = pgTable(
+  'prices',
+  {
+    materialId: text('material_id')
+      .notNull()
+      .references(() => materials.id, { onDelete: 'cascade' }),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id, { onDelete: 'cascade' }),
+    /** So‘m for one pack. */
+    price: integer('price').notNull(),
+    isDemo: boolean('is_demo').notNull().default(false),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.materialId, t.shopId] })],
+);
+
+export const labourRates = pgTable('labour_rates', {
+  id: labourEnum('id').primaryKey(),
+  name: text('name').notNull(),
+  unit: text('unit').notNull(),
+  min: integer('min').notNull(),
+  max: integer('max').notNull(),
+  isDemo: boolean('is_demo').notNull().default(false),
+  sort: integer('sort').notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
+export const usageEvents = pgTable(
+  'usage_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.telegramId, { onDelete: 'cascade' }),
+    kind: usageEnum('kind').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('usage_user_idx').on(t.userId, t.kind, t.createdAt)],
+);

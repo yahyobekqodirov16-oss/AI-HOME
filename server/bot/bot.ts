@@ -1,0 +1,228 @@
+import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
+import type { Update } from 'grammy/types';
+import { styleById, type AiNotes, type Project } from '../../shared/domain.js';
+import { formatRange } from '../../shared/format.js';
+import type { Database } from '../db/client.js';
+import type { Env } from '../env.js';
+import { ApiError } from '../errors.js';
+import { addPhoto, clearPhotos, findProject, latestProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
+import { takeQuota } from '../services/usage.js';
+import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
+import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vision.js';
+
+export interface AppBot {
+  aiEnabled: boolean;
+  handle(update: Update): Promise<void>;
+  sendCatalog(chatId: number, project: Project): Promise<void>;
+}
+interface Deps {
+  env: Env;
+  db: Database;
+  analyse: AnalysePhotos | null;
+  renderPdf: (project: Project) => Promise<Buffer>;
+  downloadPhoto?: (fileId: string) => Promise<Photo>;
+  configure?: (bot: Bot) => void;
+}
+
+const CONSENT_TEXT =
+  'Rasmni sun’iy intellekt ko‘rib, qisqa izoh yozib berishi mumkin.\n\n' +
+  'Buning uchun rasm Google Gemini xizmatiga yuboriladi. Google bepul tarifdagi ma’lumotlardan o‘z mahsulotlarini yaxshilashda foydalanadi. ' +
+  'Rasmda odamlar, hujjatlar yoki shaxsiy narsalar bo‘lmasin.\n\nRozimisiz? Rozi bo‘lmasangiz ham katalog to‘liq tayyorlanadi.';
+
+export function notesText(notes: AiNotes): string {
+  const list = (title: string, items: string[]) => (items.length ? `\n\n${title}\n${items.map((x) => `• ${x}`).join('\n')}` : '');
+  return (
+    `Rasm bo‘yicha izoh (sun’iy intellekt yozdi, xato bo‘lishi mumkin)\n\n${notes.summary}` +
+    list('Ko‘ringan holatlar:', notes.observations) +
+    list('Usta tekshirsin:', notes.askMaster)
+  ).slice(0, 4000);
+}
+
+export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configure }: Deps): AppBot {
+  // Only the id is needed here; giving it avoids a getMe call on every cold start.
+  const botInfo = {
+    id: Number(env.BOT_TOKEN.split(':')[0]),
+    is_bot: true,
+    first_name: 'AI HOME',
+    username: env.BOT_USERNAME || 'bot',
+  } as NonNullable<BotConfig<Context>['botInfo']>;
+  const bot = new Bot(env.BOT_TOKEN, { botInfo });
+  configure?.(bot);
+
+  const openButton = () => new InlineKeyboard().webApp('Katalog tayyorlash', env.APP_URL);
+  const fetchPhoto =
+    downloadPhoto ??
+    (async (fileId: string): Promise<Photo> => {
+      const file = await bot.api.getFile(fileId);
+      // The address contains the bot token, so it must never be logged.
+      const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${file.file_path}`, {
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(`Photo download failed with status ${res.status}`);
+      return { mimeType: 'image/jpeg', base64: Buffer.from(await res.arrayBuffer()).toString('base64') };
+    });
+
+  const consentButtons = (projectId: string) =>
+    new InlineKeyboard().text('Roziman', `ai:yes:${projectId}`).text('Yo‘q, kerak emas', `ai:no:${projectId}`);
+
+  async function runAnalysis(ctx: Context, userId: number, projectId: string): Promise<void> {
+    if (!analyse) return;
+    const project = await findProject(db, projectId, userId);
+    if (!project || project.photoFileIds.length === 0) {
+      await ctx.reply('Bu loyihada rasm yo‘q. Avval hammom rasmini yuboring.');
+      return;
+    }
+    if (!(await takeQuota(db, userId, 'ai', env.DAILY_AI_LIMIT))) {
+      await ctx.reply(`Bir kunda ${env.DAILY_AI_LIMIT} marta rasm tahlili mumkin. Katalogingiz tahlilsiz ham tayyor.`);
+      return;
+    }
+    await ctx.reply('Rasmni ko‘ryapman, odatda bir daqiqagacha vaqt oladi.');
+    try {
+      const photos = await Promise.all(project.photoFileIds.map(fetchPhoto));
+      const notes = await analyse(photos, project.input);
+      await saveNotes(db, project.id, notes);
+      await ctx.reply(notesText(notes));
+    } catch (error) {
+      if (error instanceof NotBathroomError) {
+        await clearPhotos(db, project.id, userId);
+        await ctx.reply('Rasmda hammom ko‘rinmadi. Hammomning umumiy ko‘rinishini yuborib ko‘ring.');
+        return;
+      }
+      console.error('Photo analysis failed:', error instanceof Error ? error.name : 'unknown');
+      await ctx.reply('Hozir rasmni tahlil qilib bo‘lmadi. Katalogingiz tahlilsiz ham tayyor, keyinroq qayta urinib ko‘ring.');
+    }
+  }
+
+  const chat = bot.chatType('private');
+
+  chat.command('start', async (ctx) => {
+    await upsertUser(db, ctx.from, ctx.match);
+    await ctx.reply(
+      'Assalomu alaykum! Men hammom ta’miri uchun katalog tayyorlayman: materiallar soni, taxminiy narx, xona chizmasi va ish tartibi.\n\n' +
+        'Boshlash uchun xona o‘lchamlarini kiriting.',
+      { reply_markup: openButton() },
+    );
+  });
+  chat.command('maxfiylik', async (ctx) => {
+    const user = await upsertUser(db, ctx.from);
+    const status = user.aiConsent ? 'yoqilgan' : 'o‘chirilgan';
+    const keyboard = new InlineKeyboard();
+    if (analyse)
+      keyboard
+        .text(user.aiConsent ? 'Rasm tahlilini o‘chirish' : 'Rasm tahliliga rozilik berish', user.aiConsent ? 'ai:off' : 'ai:on')
+        .row();
+    keyboard.text('Barcha ma’lumotlarimni o‘chirish', 'wipe:ask');
+    await ctx.reply(
+      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari va rasmlarga havola.\n\nRasm tahlili (Google Gemini): ${status}.`,
+      { reply_markup: keyboard },
+    );
+  });
+
+  chat.on('message:photo', async (ctx) => {
+    const user = await upsertUser(db, ctx.from);
+    const project = await latestProject(db, ctx.from.id);
+    if (!project) {
+      await ctx.reply('Avval xona o‘lchamlarini kiriting, keyin rasm yuboring.', { reply_markup: openButton() });
+      return;
+    }
+    const best = ctx.message.photo.at(-1);
+    const total = best ? await addPhoto(db, project.id, best.file_id) : null;
+    if (total === null) {
+      await ctx.reply(`Bitta loyihaga ${MAX_PHOTOS} ta rasm yetarli.`, {
+        reply_markup: new InlineKeyboard().text('Rasmlarni almashtirish', `photos:clear:${project.id}`),
+      });
+      return;
+    }
+    if (!analyse) {
+      await ctx.reply(`Rasm loyihaga biriktirildi (${total}/${MAX_PHOTOS}).`);
+    } else if (user.aiConsent === null) {
+      // An album arrives as separate messages; ask only on its first photo.
+      if (total === 1) await ctx.reply(CONSENT_TEXT, { reply_markup: consentButtons(project.id) });
+    } else if (user.aiConsent) {
+      await ctx.reply(`Rasm saqlandi (${total}/${MAX_PHOTOS}). Yana yuborishingiz yoki tahlilni boshlashingiz mumkin.`, {
+        reply_markup: new InlineKeyboard().text('Tahlil qilish', `ai:run:${project.id}`),
+      });
+    } else {
+      await ctx.reply(
+        `Rasm loyihaga biriktirildi (${total}/${MAX_PHOTOS}). Tahlil o‘chirilgan, uni /maxfiylik orqali yoqish mumkin.`,
+      );
+    }
+  });
+  chat.on('message:document', (ctx) => ctx.reply('Rasmni fayl emas, oddiy rasm sifatida yuboring.'));
+
+  bot.callbackQuery(/^ai:(yes|no|run):([0-9a-f-]{36})$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const [, action, projectId = ''] = ctx.match;
+    // Take the buttons away first, so a second tap does not start a second analysis.
+    await ctx.editMessageReplyMarkup().catch(() => undefined);
+    const user = await upsertUser(db, ctx.from);
+    if (action === 'no') {
+      await setAiConsent(db, ctx.from.id, false);
+      await ctx.reply('Yaxshi, rasm hech qayerga yuborilmaydi. Fikringiz o‘zgarsa, /maxfiylik buyrug‘ini bosing.');
+      return;
+    }
+    if (action === 'yes') await setAiConsent(db, ctx.from.id, true);
+    else if (!user.aiConsent) return;
+    await runAnalysis(ctx, ctx.from.id, projectId);
+  });
+  bot.callbackQuery(/^ai:(on|off)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await upsertUser(db, ctx.from);
+    if (ctx.match[1] === 'on') {
+      const project = await latestProject(db, ctx.from.id);
+      if (project) {
+        await ctx.reply(CONSENT_TEXT, { reply_markup: consentButtons(project.id) });
+      } else {
+        await ctx.reply('Avval katalog tayyorlang, rasm yuborganingizda rozilik so‘raladi.', { reply_markup: openButton() });
+      }
+      return;
+    }
+    await setAiConsent(db, ctx.from.id, false);
+    await ctx.reply('Rasm tahlili o‘chirildi.');
+  });
+  bot.callbackQuery(/^photos:clear:([0-9a-f-]{36})$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await clearPhotos(db, ctx.match[1] ?? '', ctx.from.id);
+    await ctx.reply('Eski rasmlar olib tashlandi. Endi yangilarini yuboring.');
+  });
+  bot.callbackQuery('wipe:ask', async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.reply('Barcha kataloglaringiz va ma’lumotlaringiz butunlay o‘chiriladi. Ularni qaytarib bo‘lmaydi.', {
+      reply_markup: new InlineKeyboard().text('Ha, o‘chirilsin', 'wipe:yes').text('Bekor qilish', 'wipe:no'),
+    });
+  });
+  bot.callbackQuery(/^wipe:(yes|no)$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageReplyMarkup().catch(() => undefined);
+    if (ctx.match[1] === 'no') return void (await ctx.reply('Hech narsa o‘chirilmadi.'));
+    await deleteUser(db, ctx.from.id);
+    await ctx.reply('Barcha ma’lumotlaringiz o‘chirildi.');
+  });
+
+  chat.on('message', (ctx) =>
+    ctx.reply('Katalog tayyorlash uchun tugmani bosing. Hammom rasmini shu yerga yuborishingiz ham mumkin.', {
+      reply_markup: openButton(),
+    }),
+  );
+
+  return {
+    aiEnabled: analyse !== null,
+    handle: (update) => bot.handleUpdate(update),
+    async sendCatalog(chatId, project) {
+      const pdf = await renderPdf(project);
+      const level = project.result.levels[project.input.level];
+      const caption =
+        `Hammom katalogi: ${styleById(project.input.style).name}, ${project.input.length} × ${project.input.width} m\n` +
+        `Taxminiy jami: ${formatRange(level.total)}` +
+        (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '');
+      try {
+        await bot.api.sendDocument(chatId, new InputFile(pdf, 'hammom-katalogi.pdf'), { caption });
+      } catch (error) {
+        if (error instanceof GrammyError && (error.error_code === 403 || error.error_code === 400)) {
+          throw ApiError.conflict('bot_blocked', 'Bot sizga yoza olmadi. Botni ochib /start bosing va qayta urinib ko‘ring.');
+        }
+        throw error;
+      }
+    },
+  };
+}

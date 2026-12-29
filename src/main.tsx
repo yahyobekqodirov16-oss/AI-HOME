@@ -1,0 +1,20 @@
+import '@telegram-apps/telegram-ui/dist/styles.css';
+import './styles.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App.js';
+import { webApp } from './lib/telegram.js';
+
+// Telegram passes launch data in the address hash, which the router also uses.
+// telegram-web-app.js has read it by now, so the router can start clean.
+if (window.location.hash.startsWith('#tgWebApp')) window.history.replaceState(null, '', '#/');
+webApp()?.ready();
+webApp()?.expand();
+
+const root = document.getElementById('root');
+if (root)
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
