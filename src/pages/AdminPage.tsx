@@ -1,6 +1,15 @@
 import { Button, List, Placeholder, Section, Spinner } from '@telegram-apps/telegram-ui';
 import { useState, type FormEvent } from 'react';
-import { LEVEL_NAMES, shopInput, type LabourRate, type Material, type Offer, type Shop } from '../../shared/domain.js';
+import {
+  LEVEL_NAMES,
+  shopInput,
+  type AdminData,
+  type LabourRate,
+  type Material,
+  type Offer,
+  type Shop,
+} from '../../shared/domain.js';
+import { parsePriceTable, priceTable } from '../../shared/price-import.js';
 import { isStale } from '../../shared/estimate.js';
 import { formatDate } from '../../shared/format.js';
 import { api, errorText } from '../api/client.js';
@@ -23,6 +32,14 @@ function PriceRow({
   const [saved, setSaved] = useState(offer ? String(offer.price) : '');
   const [value, setValue] = useState(saved);
   const [status, setStatus] = useState<Status>(null);
+  // A price can also change from outside, by the table import; text being typed is left alone.
+  const current = offer ? String(offer.price) : '';
+  const [seen, setSeen] = useState(current);
+  if (current !== seen) {
+    setSeen(current);
+    setSaved(current);
+    if (value === saved) setValue(current);
+  }
   async function save() {
     if (value === saved) return;
     const price = digits(value) || null;
@@ -144,6 +161,71 @@ function ShopForm({ shop, onDone }: { shop: Shop | null; onDone: () => void }) {
   );
 }
 
+function ImportPrices({ shop, data, onDone }: { shop: Shop; data: AdminData; onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+  const parsed = text.trim() ? parsePriceTable(text, data.materials) : null;
+  async function copy() {
+    const priceOf = (id: string) => data.offers.find((o) => o.shopId === shop.id && o.materialId === id)?.price;
+    try {
+      await navigator.clipboard.writeText(priceTable(data.materials, priceOf));
+      setStatus({ text: 'Jadval nusxalandi. Excel yoki Google Sheets’ga qo‘ying.', bad: false });
+    } catch {
+      // Some Telegram versions block the clipboard; the text can still be copied by hand.
+      setText(priceTable(data.materials, priceOf));
+      setStatus({ text: 'Nusxalab bo‘lmadi. Matnni quyidagi maydondan qo‘lda nusxalang.', bad: true });
+    }
+  }
+  async function save() {
+    if (!parsed?.rows.length || busy) return;
+    setBusy(true);
+    try {
+      const { saved } = await api.importPrices({ shopId: shop.id, rows: parsed.rows });
+      setText('');
+      setStatus({ text: `${saved} ta narx saqlandi`, bad: false });
+      onDone();
+    } catch (e) {
+      setStatus({ text: errorText(e), bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="block stack">
+      <div className="muted">
+        Jadvalni nusxalang, oxirgi “narx” ustunini to‘ldiring va qaytarib shu yerga qo‘ying. Narxi bo‘sh qatorlar o‘zgarmaydi.
+      </div>
+      <Button mode="bezeled" stretched onClick={copy}>
+        Jadvalni nusxalash
+      </Button>
+      <label className="field">
+        To‘ldirilgan jadval
+        <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      {parsed && (
+        <div className="muted">
+          {parsed.rows.length} ta narx topildi.
+          {parsed.problems.slice(0, 5).map((p) => (
+            <p key={p} className="error">
+              {p}
+            </p>
+          ))}
+          {parsed.problems.length > 5 && <p className="error">Yana {parsed.problems.length - 5} ta qatorda xato bor.</p>}
+        </div>
+      )}
+      <Button stretched loading={busy} disabled={!parsed?.rows.length} onClick={save}>
+        {parsed?.rows.length ? `${parsed.rows.length} ta narxni saqlash` : 'Narxlarni saqlash'}
+      </Button>
+      {status && (
+        <p className={status.bad ? 'error' : 'muted'} role="status">
+          {status.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AdminPage() {
   const { data, error, reload } = useAsync(api.adminData, 'admin');
   const [picked, setPicked] = useState<string | null>(null);
@@ -173,6 +255,11 @@ export function AdminPage() {
         </div>
         {shop && <ShopForm key={shop.id} shop={shop} onDone={reload} />}
       </Section>
+      {shop && (
+        <Section header="Narxlarni jadvaldan yuklash">
+          <ImportPrices key={shop.id} shop={shop} data={data} onDone={reload} />
+        </Section>
+      )}
       {shop && (
         <Section header="Material narxlari" footer="Narx bitta qadoq uchun, so‘mda. Maydondan chiqsangiz, o‘zi saqlanadi.">
           <div key={shop.id}>

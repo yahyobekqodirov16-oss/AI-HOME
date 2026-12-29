@@ -4,6 +4,7 @@ import { createElement as h } from 'react';
 import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Offer, type Project } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
 import { roomPlan } from '../../shared/room-plan.js';
+import { seasonAdvice } from '../../shared/advice.js';
 import { masterChecks, workOrder } from '../../shared/work-plan.js';
 
 // Plain createElement: the Vercel builder does not follow imports into .tsx files.
@@ -336,6 +337,12 @@ function Catalog({ project }: { project: Project }) {
       ),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
+      h(
+        View,
+        { wrap: false },
+        h(Text, { style: s.h2 }, 'Fasl va hududga oid maslahat'),
+        h(List, { items: seasonAdvice(input.city, new Date()) }),
+      ),
       aiNotes &&
         h(
           View,

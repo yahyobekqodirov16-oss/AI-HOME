@@ -22,7 +22,7 @@ Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga 
 2. @BotFather'da bot oching.
 3. Vercel'da Settings, Environment Variables bo'limiga kiriting:
    - `BOT_TOKEN`: bot tokeni, faqat Production uchun.
-   - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan odamning Telegram ID raqami.
+   - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan va arizalarni oladigan odamning Telegram ID raqami. Botga `/id` yozsangiz, u raqamni aytadi. Ariza xabari kelishi uchun admin ham botda /start bosgan bo'lishi kerak.
    - `GEMINI_API_KEY`: ixtiyoriy, rasm tahlili uchun.
 4. Qayta deploy qiling. Jadvallar, namuna narxlar, bot webhook'i va menyu tugmasi yig'ilish paytida o'zi sozlanadi (`scripts/vercel-prepare.ts`).
 
@@ -42,6 +42,11 @@ TEST_DATABASE_URL=postgres://postgres@localhost:5432/aihome_test npm test
 `server/` ichida `.tsx` fayl ishlatmang: Vercel ularni funksiyaga qo'shmaydi.
 
 Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Har kungi ish
+
+- **Arizalar va statistika** (admin): mijoz arizalari, ularning holati va qaysi havoladan qancha mijoz kelgani. Har bir videoga alohida havola bering: `t.me/bot_nomi?start=video1`.
+- **Narxlarni jadvaldan yuklash** (admin): jadvalni nusxalang, Excel yoki Google Sheets'da "narx" ustunini to'ldiring va qaytarib qo'ying.
 
 ## 3D ko'rinish
 

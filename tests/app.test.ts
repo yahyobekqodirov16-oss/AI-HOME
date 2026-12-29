@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminData, AiNotes, Project } from '../shared/domain.js';
+import type { AdminData, AdminStats, AiNotes, Lead, Project } from '../shared/domain.js';
 import { DEMO_CITY } from '../shared/demo-data.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/bot/bot.js';
@@ -311,6 +311,94 @@ describe.skipIf(!url)('app with Postgres', () => {
     );
     expect(rows[0]).toEqual({ u: 0, p: 0, e: 0 });
     expect((await call('POST', '/projects', token, room)).status).toBe(401);
+  });
+
+  it('takes a request for a call, tells the admin and lets them close it', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    const lead = (phone: string, who = token) => call('POST', `/projects/${project.id}/lead`, who, { phone, note: 'Kechqurun' });
+    expect((await lead('12')).status).toBe(400);
+    expect((await lead('90 123 45 67', await signIn(6))).status).toBe(404);
+    expect((await lead('90 123-45-67')).status).toBe(201);
+    await Promise.all(work);
+    const notice = calls.find((c) => c.method === 'sendMessage');
+    expect(notice?.payload.chat_id).toBe(99);
+    expect(String(notice?.payload.text)).toContain('+998901234567');
+
+    expect((await call('GET', '/admin/leads', token)).status).toBe(403);
+    expect((await call('GET', '/admin/stats', token)).status).toBe(403);
+    const admin = await signIn(99);
+    const leads = async () => (await (await call('GET', '/admin/leads', admin)).json()) as Lead[];
+    const [first] = await leads();
+    expect(first).toMatchObject({ phone: '+998901234567', note: 'Kechqurun', status: 'yangi', project: { input: room } });
+    expect((await call('PUT', `/admin/leads/${first!.id}`, admin, { status: 'yopildi' })).status).toBe(200);
+    // The request stays when the customer only deletes the catalog.
+    await call('DELETE', `/projects/${project.id}`, token);
+    expect(await leads()).toMatchObject([{ status: 'yopildi', project: null }]);
+    await press(5, 'wipe:yes');
+    expect(await leads()).toEqual([]);
+  });
+
+  it('keeps the request when the admin cannot be reached', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    telegramError = { error_code: 403, description: 'blocked' };
+    expect((await call('POST', `/projects/${project.id}/lead`, token, { phone: '+998901234567' })).status).toBe(201);
+    await Promise.all(work);
+    expect((await pool.query('select count(*)::int n from leads')).rows[0].n).toBe(1);
+  });
+
+  it('counts customers by the link they came from', async () => {
+    await command(5, '/start video1');
+    await command(6, '/start video1');
+    const token = await signIn(5);
+    await create(token);
+    const project = await create(token);
+    await call('POST', `/projects/${project.id}/lead`, token, { phone: '+998901234567' });
+    await call('POST', `/projects/${project.id}/lead`, token, { phone: '+998901234567' });
+    const stats = (await (await call('GET', '/admin/stats', await signIn(99))).json()) as AdminStats;
+    expect(stats).toMatchObject({
+      users: { total: 3, week: 3 },
+      projects: { total: 2, week: 2 },
+      leads: { total: 2, week: 2, waiting: 2 },
+      stalePrices: 0,
+    });
+    expect(stats.sources).toEqual([
+      { source: 'video1', users: 2, projects: 2, leads: 2 },
+      { source: null, users: 1, projects: 0, leads: 0 },
+    ]);
+  });
+
+  it('saves a whole price table at once, or nothing when a material is unknown', async () => {
+    const admin = await signIn(99);
+    const shop = (await (
+      await call('POST', '/admin/shops', admin, { name: 'Jadval', city: 'Jadval shahri', phone: '+998 90 000' })
+    ).json()) as { id: string };
+    const send = (rows: object[]) => call('POST', '/admin/prices/import', admin, { shopId: shop.id, rows });
+    const saved = async () =>
+      ((await (await call('GET', '/admin/data', admin)).json()) as AdminData).offers
+        .filter((o) => o.shopId === shop.id)
+        .map((o) => [o.materialId, o.price, o.isDemo]);
+    expect(
+      (
+        await send([
+          { materialId: 'yelim', price: 1000 },
+          { materialId: 'yo‘q', price: 5 },
+        ])
+      ).status,
+    ).toBe(400);
+    expect(await saved()).toEqual([]);
+    expect((await send([{ materialId: 'yelim', price: 1000 }])).status).toBe(200);
+    expect(
+      (
+        await send([
+          { materialId: 'yelim', price: 2000 },
+          { materialId: 'yelim', price: 3000 },
+        ])
+      ).status,
+    ).toBe(200);
+    expect(await saved()).toEqual([['yelim', 3000, false]]);
+    expect((await call('POST', '/admin/prices/import', await signIn(5), { shopId: shop.id, rows: [] })).status).toBe(403);
   });
 
   it('renders a PDF with an AI note', async () => {

@@ -4,8 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Level } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
 import { isStale } from '../../shared/estimate.js';
+import { seasonAdvice } from '../../shared/advice.js';
 import { masterChecks, workOrder } from '../../shared/work-plan.js';
 import { api, errorText } from '../api/client.js';
+import { LeadForm } from '../components/LeadForm.js';
 import { RoomDrawing } from '../components/RoomDrawing.js';
 import { useAsync } from '../hooks/useAsync.js';
 import { useSession } from '../lib/session.js';
@@ -196,6 +198,9 @@ export function ProjectPage() {
           )}
         </div>
       </Section>
+      <Section header="Yordam kerakmi?">
+        <LeadForm projectId={id} />
+      </Section>
       <Section header={`Materiallar, ${estimate.lines.length} ta`}>
         <div>
           {estimate.lines.map((line) => (
@@ -228,6 +233,13 @@ export function ProjectPage() {
       <Section header="Usta albatta tekshirsin">
         <ul className="steps">
           {masterChecks(input).map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      </Section>
+      <Section header="Fasl va hududga oid maslahat">
+        <ul className="steps">
+          {seasonAdvice(input.city, new Date()).map((x) => (
             <li key={x}>{x}</li>
           ))}
         </ul>

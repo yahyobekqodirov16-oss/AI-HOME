@@ -45,6 +45,9 @@ export function HomePage() {
       )}
       {user.isAdmin && (
         <Section header="Boshqaruv">
+          <Cell onClick={() => navigate('/admin/overview')} subtitle="Mijozlar, kataloglar, qayerdan kelgani">
+            Arizalar va statistika
+          </Cell>
           <Cell onClick={() => navigate('/admin')} subtitle="Do‘konlar, materiallar, ish haqi">
             Narxlarni tahrirlash
           </Cell>
