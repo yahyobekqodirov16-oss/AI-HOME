@@ -18,17 +18,13 @@ Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga 
 
 ## Ishga tushirish (Vercel + Neon)
 
-1. Neon'da baza oching va "pooled connection" manzilini oling.
+1. Shu repozitoriyni Vercel'ga ulang va loyihaning Storage bo'limida Neon bazasini qo'shing. `DATABASE_URL` o'zi kiritiladi.
 2. @BotFather'da bot oching.
-3. Shu repozitoriyni Vercel'ga ulang va `.env.example` dagi o'zgaruvchilarni kiriting. `APP_URL` birinchi deploydan keyin ma'lum bo'ladi, uni kiritib qayta deploy qiling.
-4. Kompyuterda `.env.example` dan `.env` nusxa oling, xuddi shu qiymatlarni yozing va bajaring:
-
-```bash
-npm install
-npm run db:migrate   # jadvallar
-npm run db:seed      # 40 material va namuna narxlar
-npm run bot:setup    # webhook, buyruqlar va menyu tugmasi
-```
+3. Vercel'da Settings, Environment Variables bo'limiga kiriting:
+   - `BOT_TOKEN`: bot tokeni, faqat Production uchun.
+   - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan odamning Telegram ID raqami.
+   - `GEMINI_API_KEY`: ixtiyoriy, rasm tahlili uchun.
+4. Qayta deploy qiling. Jadvallar, namuna narxlar, bot webhook'i va menyu tugmasi yig'ilish paytida o'zi sozlanadi (`scripts/vercel-prepare.ts`).
 
 Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay boshlasangiz, Pro tarifi kerak.
 

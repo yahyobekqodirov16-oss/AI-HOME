@@ -11,6 +11,7 @@
     "dev:web": "vite",
     "dev:api": "tsx watch --env-file-if-exists=.env scripts/dev-server.ts",
     "build": "vite build",
+    "vercel:build": "vite build && tsx scripts/vercel-prepare.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
