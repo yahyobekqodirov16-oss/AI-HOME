@@ -2,6 +2,14 @@
   <footer
     class="col-span-full flex min-w-0 items-center gap-4 overflow-hidden border-t border-line bg-paper px-3 font-mono text-[11px] whitespace-nowrap text-faint tabular-nums max-sm:gap-3 max-sm:px-2 [&_b]:font-normal [&_b]:text-graphite"
   >
+    <button
+      v-if="sidebarState.narrow"
+      type="button"
+      class="back-to-simple"
+      @click="showAllTools(false)"
+    >
+      {{ $t('ui.simple.back') }}
+    </button>
     <div
       id="statusHost"
       class="flex min-w-0 shrink-0 items-center font-sans empty:hidden"
@@ -34,3 +42,7 @@
     ></span>
   </footer>
 </template>
+<script setup lang="ts">
+import { sidebarState } from '../stores/sidebarState.ts';
+import { showAllTools } from '../stores/simpleMode.ts';
+</script>

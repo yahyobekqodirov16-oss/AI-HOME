@@ -3764,8 +3764,15 @@ function renderFab(): void {
     fab.classList.remove('show');
     return;
   }
-  const action = (name: string, icon: string, label: string, extra: string = ''): string =>
-    `<button type="button" class="${btnIconClass} ${extra}" data-a="${name}" data-icon="${icon}" aria-label="${esc(label)}">${iconMarkup(icon)}</button>`;
+  // The short name is shown only in the simple view.
+  const action = (
+    name: string,
+    icon: string,
+    label: string,
+    extra: string = '',
+    short: string = label,
+  ): string =>
+    `<button type="button" class="${btnIconClass} ${extra}" data-a="${name}" data-icon="${icon}" aria-label="${esc(label)}">${iconMarkup(icon)}<span class="fab-text" aria-hidden="true">${esc(short)}</span></button>`;
   const divider = (extra: string = ''): string =>
     `<span class="sep mx-0.5 my-1.5 w-px self-stretch bg-line ${extra}"></span>`;
   const name = `<span class="name min-w-0 max-w-40 truncate px-2 text-[13px] font-medium text-ink @max-md/stage:hidden">${esc(nm(f ? f.name : state.rooms[(r as Room).id].name!))}</span>`;
@@ -3774,10 +3781,11 @@ function renderFab(): void {
     'sliders',
     T('ui.properties'),
     'hidden! max-[1100px]:inline-flex!',
+    T('ui.simple.change'),
   );
   fab.innerHTML = f
-    ? `${name}${divider('@max-md/stage:hidden')}${action('rotL', 'rotate-left', `${T('ui.prop.rotate')} −90°`)}${action('rotR', 'rotate-right', `${T('ui.prop.rotate')} +90°`)}${action('dup', 'copy', T('ui.keyboard.copy.description'))}${action('del', 'trash', T('ui.keyboard.delete.description'), 'danger')}${divider()}${properties}${action('done', 'check', T('ui.guide.done'))}`
-    : `${name}${divider('@max-md/stage:hidden')}${action('outline', 'floor-outline', T('ui.floor.outline'))}${properties}${action('done', 'check', T('ui.guide.done'))}`;
+    ? `${name}${divider('@max-md/stage:hidden')}${action('rotL', 'rotate-left', `${T('ui.prop.rotate')} −90°`)}${action('rotR', 'rotate-right', `${T('ui.prop.rotate')} +90°`, '', T('ui.prop.rotate'))}${action('dup', 'copy', T('ui.keyboard.copy.description'), '', T('ui.simple.copy'))}${action('del', 'trash', T('ui.keyboard.delete.description'), 'danger', T('ui.simple.delete'))}${divider()}${properties}${action('done', 'check', T('ui.guide.done'))}`
+    : `${name}${divider('@max-md/stage:hidden')}${action('outline', 'floor-outline', T('ui.floor.outline'), '', T('ui.simple.outline'))}${properties}${action('done', 'check', T('ui.guide.done'))}`;
   fab.classList.add('show');
   fab.querySelectorAll<HTMLElement>('[data-a]').forEach(
     (b) =>

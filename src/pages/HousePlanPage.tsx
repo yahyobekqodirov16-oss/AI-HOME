@@ -25,6 +25,8 @@ export function HousePlanPage() {
   const [round, setRound] = useState(0);
   const [state, setState] = useState<'wait' | 'ready' | 'failed'>('wait');
   const [rooms, setRooms] = useState<HouseRoom[] | null>(null);
+  /** The editor shows its list of ready plans, which has a main button of its own. */
+  const [picking, setPicking] = useState(false);
   const choosing = search.get('step') === '2' && rooms !== null;
 
   const plan = () => (frame.current?.contentWindow as { aiHomePlan?: HousePlan } | null | undefined)?.aiHomePlan;
@@ -39,6 +41,11 @@ export function HousePlanPage() {
     }, 200);
     return () => clearInterval(timer);
   }, [round]);
+  useEffect(() => {
+    const change = (event: Event) => setPicking((event as CustomEvent<boolean>).detail);
+    window.addEventListener('ai-home:choosing-plan', change);
+    return () => window.removeEventListener('ai-home:choosing-plan', change);
+  }, []);
   useEffect(() => {
     // Dragging a wall down must not close the app.
     webApp()?.disableVerticalSwipes?.();
@@ -107,11 +114,13 @@ export function HousePlanPage() {
           title="Uy rejasi va 3D"
           style={{ visibility: state === 'ready' ? 'visible' : 'hidden' }}
         />
-        <div className="action">
-          <Button disabled={state !== 'ready'} onClick={choose}>
-            Hammom katalogini tuzish
-          </Button>
-        </div>
+        {!picking && (
+          <div className="action">
+            <Button disabled={state !== 'ready'} onClick={choose}>
+              Rejadagi hammomga katalog tuzish
+            </Button>
+          </div>
+        )}
       </div>
       {choosing && (
         <Page title="Qaysi xona hammom?" about="O‘lchami, eshigi va jihozlar joyi katalogga o‘tadi. Keyin o‘zgartirsa bo‘ladi.">

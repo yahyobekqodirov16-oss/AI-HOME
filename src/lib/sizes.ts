@@ -1,4 +1,5 @@
 import { STYLES, projectInput, type ProjectInput } from '../../shared/domain.js';
+import { usualCity } from './city.js';
 
 export const ROOM_SIZES = ['length', 'width'] as const;
 export const OTHER_SIZES = ['height', 'doorWidth', 'doorHeight'] as const;
@@ -15,8 +16,8 @@ export function toMetres(text: string): number {
 export const sizeText = (value: number): string => String(value).replace('.', ',');
 
 export type Draft = Omit<ProjectInput, SizeKey> & Record<SizeKey, string>;
-export const emptyDraft = (cities: { name: string }[]): Draft => ({
-  city: cities.length === 1 ? (cities[0]?.name ?? '') : '',
+export const emptyDraft = (cities: { name: string; isDemo: boolean }[]): Draft => ({
+  city: usualCity(cities),
   level: 'ortacha',
   style: 'oq-minimal',
   wet: 'dush',

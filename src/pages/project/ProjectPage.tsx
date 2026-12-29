@@ -9,6 +9,7 @@ import { Button } from '../../components/Button.js';
 import { RoomDrawing } from '../../components/RoomDrawing.js';
 import { Lazy3D } from '../../components/Lazy3D.js';
 import { Chevron, Group, NavRow, Notice, Page, Problem, Segments } from '../../components/ui.js';
+import { webApp } from '../../lib/telegram.js';
 import { useProject } from './data.js';
 
 export function ProjectPage() {
@@ -68,9 +69,18 @@ export function ProjectPage() {
         !readOnly && (
           <>
             <Problem text={problem} />
-            <Button loading={pdf === 'busy'} disabled={pdf === 'sent'} onClick={sendPdf}>
-              {pdf === 'sent' ? 'PDF chatga yuborildi' : 'PDF ni chatga yuborish'}
-            </Button>
+            {pdf === 'sent' && (
+              <p className="saved centered" role="status">
+                PDF katalog bot chatiga yuborildi
+              </p>
+            )}
+            {pdf === 'sent' ? (
+              <Button onClick={() => webApp()?.close()}>Chatda ochish</Button>
+            ) : (
+              <Button loading={pdf === 'busy'} onClick={sendPdf}>
+                PDF ni chatga yuborish
+              </Button>
+            )}
           </>
         )
       }
@@ -144,24 +154,6 @@ export function ProjectPage() {
           </Button>
         )}
       </div>
-      {aiDesign && (
-        <section className="group">
-          <h2>{aiDesign.by === 'gemini' ? 'AI nega shuni tanladi' : 'Nega shular tanlandi'}</h2>
-          <div className="card stack">
-            {aiDesign.wish && <p className="muted words">Siz yozdingiz: “{aiDesign.wish}”</p>}
-            <ul className="steps">
-              {aiDesign.reasons.map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-            <p className="muted">
-              {aiDesign.by === 'gemini'
-                ? 'Tanlovni AI qilgan. Miqdor va narxni dastur hisoblagan.'
-                : 'Tanlov dasturning oddiy qoidalari bilan qilingan.'}
-            </p>
-          </div>
-        </section>
-      )}
       <Group>
         <NavRow
           to="materials"
@@ -207,6 +199,24 @@ export function ProjectPage() {
           />
         )}
       </Group>
+      {aiDesign && (
+        <section className="group">
+          <h2>{aiDesign.by === 'gemini' ? 'AI nega shuni tanladi' : 'Nega shular tanlandi'}</h2>
+          <div className="card stack">
+            {aiDesign.wish && <p className="muted words">Siz yozdingiz: “{aiDesign.wish}”</p>}
+            <ul className="steps">
+              {aiDesign.reasons.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+            <p className="muted">
+              {aiDesign.by === 'gemini'
+                ? 'Tanlovni AI qilgan. Miqdor va narxni dastur hisoblagan.'
+                : 'Tanlov dasturning oddiy qoidalari bilan qilingan.'}
+            </p>
+          </div>
+        </section>
+      )}
       {!readOnly && (
         <>
           <Group>

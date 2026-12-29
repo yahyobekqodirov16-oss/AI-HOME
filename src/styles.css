@@ -316,6 +316,7 @@ details[open] > summary .chevron {
 }
 .fields {
   display: grid;
+  align-items: start;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
@@ -980,7 +981,7 @@ video.photo {
 }
 .hero {
   border-radius: 24px;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 7;
 }
 .home-card .no-cover {
   padding-top: 14px;
@@ -1021,4 +1022,18 @@ a.button {
 }
 .house .action {
   position: static;
+}
+
+/* In the dark the chosen part is lighter than its ground, as a raised key; darker looks switched off. */
+[data-theme='dark'] .segments button[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+[data-theme='dark'] .swatch i {
+  border-color: rgb(255 255 255 / 32%);
+}
+.field input::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+  font-size: 15px;
 }

@@ -137,6 +137,7 @@ import {
   setActiveLevel,
 } from '../editor/planEditor.ts';
 import { viewState } from '../stores/viewState.ts';
+import { isDark } from '../theme.ts';
 import { polylabel } from '../editor/planAnnotations.ts';
 import { planBounds, isoFrame, topFrame, walkStart } from './cameraPoses.ts';
 import { areaShort } from '../editor/planMetrics.ts';
@@ -905,9 +906,12 @@ function applyRenderStyle3D(
   }
   if (scene && camera) {
     drawScene();
-    labelRenderer?.render(scene, camera);
+    drawLabels();
   }
 }
+window.addEventListener('floorplan:theme-changed', () => {
+  if (scene) applyLight();
+});
 window.addEventListener('floorplan:render-style-changed', ((e: CustomEvent) =>
   applyRenderStyle3D(e.detail)) as EventListener);
 
@@ -5129,15 +5133,32 @@ function buildFurn(force = false) {
   updateSel();
 }
 
+/** Names that would cover each other on a small screen: the bigger room keeps its name. */
+function drawLabels(): void {
+  if (!labelRenderer) return;
+  labelRenderer.render(scene, camera);
+  const taken: DOMRect[] = [];
+  for (const label of labelG.children as CSS2DObject[]) {
+    if (!label.visible) continue;
+    const box = label.element.getBoundingClientRect();
+    const covered = taken.some(
+      (t) => box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top,
+    );
+    label.element.style.visibility = covered ? 'hidden' : '';
+    if (!covered) taken.push(box);
+  }
+}
+
 function buildLabels() {
   (labelG.children as CSS2DObject[]).slice().forEach((o) => {
     o.element.remove();
     labelG.remove(o);
   });
-  ROOMS.filter((r) => r.at).forEach((r) => {
+  const largestFirst = ROOMS.filter((r) => r.at).sort((a, b) => area(b.poly) - area(a.poly));
+  largestFirst.forEach((r) => {
     const el = document.createElement('div');
     el.className =
-      'rlabel pointer-events-none rounded-full border border-zinc-200 bg-white/90 px-2 py-1 text-xs font-medium whitespace-nowrap [&_small]:ml-1 [&_small]:font-normal [&_small]:text-zinc-500';
+      'rlabel pointer-events-none rounded-full border border-zinc-200 bg-white/90 px-2 py-1 text-xs font-medium text-zinc-900 whitespace-nowrap [&_small]:ml-1 [&_small]:font-normal [&_small]:text-zinc-500';
     el.innerHTML = `${esc(nm(state.rooms[r.id].name))}<small>${areaShort(area(r.poly), 1)}</small>`;
     const o = new CSS2DObject(el);
     o.position.set(wx(r.at![0]), opt.cut + 0.15, wz(r.at![1]));
@@ -5695,9 +5716,11 @@ function applyLight() {
   skyLight = opt.night ? 0.12 : 1.1;
   daylight = opt.night ? 0 : 0.5;
   const isHand = editorPreferences.renderStyle === 'handDrawn';
-  const dayBg = isHand ? 0xf6ede0 : 0xf8f6f0;
+  const dayBg = isDark() ? 0x0c1719 : isHand ? 0xf6ede0 : 0xf8f6f0;
   scene.background = new THREE.Color(opt.night ? 0x1c2130 : dayBg);
-  (ground.material as THREE.MeshStandardMaterial).color.set(opt.night ? 0x2a2e38 : dayBg);
+  (ground.material as THREE.MeshStandardMaterial).color.set(
+    opt.night ? 0x2a2e38 : isDark() ? 0x152528 : dayBg,
+  );
   lightLamps({ night: opt.night, dusk: opt.hour >= 17 || opt.hour <= 7 });
   renderer.toneMappingExposure = opt.night ? 1.25 : 1.05;
 }
@@ -6692,7 +6715,7 @@ function loop(timestamp = 0) {
   drawScene();
   if (outdatedFurniture.children.length) clearGroup(outdatedFurniture);
   renderer.shadowMap.autoUpdate = true;
-  labelRenderer.render(scene, camera);
+  drawLabels();
 }
 
 async function shot() {

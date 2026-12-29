@@ -120,10 +120,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   chat.command('start', async (ctx) => {
     await upsertUser(db, ctx.from, ctx.match);
     await ctx.reply(
-      'Assalomu alaykum! AI HOME ta’mirni rejalashga yordam beradi.\n\n' +
-        '• O‘zingiz 3D ichida yig‘asiz yoki AI sizga tanlab beradi\n' +
-        '• Oxirida to‘liq katalog: materiallar, narx, do‘konlar, ish tartibi\n' +
-        '• Kalkulyator va xom ashyo narxlari ham shu yerda',
+      'Assalomu alaykum! AI HOME hammom ta’miriga nima kerak va qancha turishini aytib beradi.\n\n' +
+        '1. Hammom o‘lchamini yozasiz\n' +
+        '2. Ko‘rinishini tanlaysiz yoki tanlashni dasturga topshirasiz\n' +
+        '3. PDF katalog olasiz: materiallar, taxminiy narx, do‘konlar, ish tartibi',
       { reply_markup: openButton() },
     );
   });

@@ -26,10 +26,10 @@ import { useAsync } from '../../hooks/useAsync.js';
 import { useProject } from './data.js';
 
 const WALL_NAMES: Record<WallSide, string> = {
-  top: 'yuqori devorda',
-  right: 'o‘ng devorda',
+  top: 'eshik qarshisida',
+  right: 'kirganda o‘ngda',
   bottom: 'eshik devorida',
-  left: 'chap devorda',
+  left: 'kirganda chapda',
 };
 const ROUND: WallSide[] = ['top', 'right', 'bottom', 'left'];
 const NAMES: Record<FixtureKind, string> = { dush: 'Dush', vanna: 'Vanna', unitaz: 'Unitaz', rakovina: 'Rakovina' };

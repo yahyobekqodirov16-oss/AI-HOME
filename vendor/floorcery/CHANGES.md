@@ -11,6 +11,10 @@ Changed for AI HOME:
 - Not shown: Floorcery logo and link, agent connection, file export and print (downloads do not work reliably inside Telegram), home record, cost estimates, quotes and work plans (their prices are not from Uzbekistan).
 - `src/services/autoScaleEngine.ts` no longer loads OCR code from a CDN: the scale of a traced picture is set by hand.
 - The first visit opens the list of ready plans, and the guided tour starts only on request.
+- Simple view on phones (`src/stores/simpleMode.ts`, `src/components/SimpleBar.vue`): four named buttons that press the editor's own controls; the rest is hidden by `src/styles/aihome.css` only. "Hammasi" shows every tool, "Sodda ko‘rinish" goes back.
+- Dark mode (`src/theme.ts`, `src/styles/aihome.css`): follows `data-theme` of the Mini App around the editor, in the 3D view too.
+- In 3D, room names that would cover each other are not shown; the bigger room keeps its name.
+- `NewPlanDialog.vue` tells the Mini App when it is open, and does not open the keyboard on a phone.
 - A close button in the pop-up library on touch screens. Colours and font follow the AI HOME brandbook.
 
 To update: copy `src` and `public/catalog` from a newer version and repeat these changes.

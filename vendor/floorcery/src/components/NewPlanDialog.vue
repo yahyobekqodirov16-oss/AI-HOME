@@ -242,6 +242,8 @@ async function create() {
   }
 }
 watch(open, async (value) => {
+  // The Mini App hides its own button while a plan is being chosen.
+  window.parent.dispatchEvent(new CustomEvent('ai-home:choosing-plan', { detail: value }));
   if (value) {
     returnFocus = document.activeElement as HTMLElement | null;
     edited.value = false;
@@ -249,6 +251,8 @@ watch(open, async (value) => {
     name.value = t('ui.layout.name.empty');
     await prepare();
     await nextTick();
+    // On a phone this would open the keyboard over the plans.
+    if (matchMedia('(pointer: coarse)').matches) return;
     nameInput.value?.focus();
     nameInput.value?.select();
   } else returnFocus?.focus?.();
