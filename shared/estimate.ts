@@ -199,6 +199,7 @@ export function estimate(
         role: material.role,
         unit: material.unit,
         packName: material.packName,
+        ...(material.tile ? { tile: material.tile } : {}),
         quantity: round(quantity),
         packs,
         cost: low && high ? { min: packs * low.price, max: packs * high.price } : null,

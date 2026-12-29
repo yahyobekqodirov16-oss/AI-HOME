@@ -1,5 +1,5 @@
 import { Button, List, Placeholder, Section, Spinner } from '@telegram-apps/telegram-ui';
-import { useState } from 'react';
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { LEVELS, LEVEL_NAMES, styleById, type EstimateLine, type Level } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
@@ -10,6 +10,23 @@ import { RoomDrawing } from '../components/RoomDrawing.js';
 import { useAsync } from '../hooks/useAsync.js';
 import { useSession } from '../lib/session.js';
 import { webApp } from '../lib/telegram.js';
+
+const Room3D = lazy(() => import('../components/Room3D.js'));
+
+/** The 3D part is a separate download, so a lost connection must not break the page. */
+class LoadGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? (
+      <p className="error">3D ko‘rinish yuklanmadi. Internetni tekshirib, ilovani qayta oching.</p>
+    ) : (
+      this.props.children
+    );
+  }
+}
 
 function MaterialLine({ line }: { line: EstimateLine }) {
   return (
@@ -63,6 +80,7 @@ export function ProjectPage() {
   const { data: project, error, reload } = useAsync(() => api.project(id), id);
   const [picked, setPicked] = useState<Level | null>(null);
   const [pdf, setPdf] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [view3d, setView3d] = useState(false);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -107,7 +125,29 @@ export function ProjectPage() {
       )}
       <Section header={`${styleById(input.style).name}, ${input.city}`}>
         <div className="block stack">
-          <RoomDrawing input={input} />
+          <div className="choices">
+            <button type="button" className="choice" aria-pressed={!view3d} onClick={() => setView3d(false)}>
+              Chizma
+            </button>
+            <button type="button" className="choice" aria-pressed={view3d} onClick={() => setView3d(true)}>
+              3D ko‘rinish
+            </button>
+          </div>
+          {view3d ? (
+            <LoadGuard>
+              <Suspense
+                fallback={
+                  <div className="room3d loading">
+                    <Spinner size="m" />
+                  </div>
+                }
+              >
+                <Room3D input={input} level={level} lines={estimate.lines} />
+              </Suspense>
+            </LoadGuard>
+          ) : (
+            <RoomDrawing input={input} />
+          )}
           <div className="muted">
             Pol {formatNumber(result.measures.floorArea, 2)} m², devor {formatNumber(result.measures.wallArea, 2)} m², balandlik{' '}
             {formatNumber(input.height, 2)} m. Jihozlar joyi taxminiy.

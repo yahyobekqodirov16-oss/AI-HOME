@@ -197,3 +197,17 @@ ul.steps {
   gap: 12px;
   align-items: center;
 }
+
+.room3d {
+  height: 340px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--tgui--secondary_bg_color);
+}
+.room3d canvas {
+  display: block;
+}
+.room3d.loading {
+  display: grid;
+  place-items: center;
+}
