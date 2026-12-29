@@ -138,7 +138,6 @@ import {
 } from '../editor/planEditor.ts';
 import { viewState } from '../stores/viewState.ts';
 import { isDark } from '../theme.ts';
-import { polylabel } from '../editor/planAnnotations.ts';
 import { planBounds, isoFrame, topFrame, walkStart } from './cameraPoses.ts';
 import { areaShort } from '../editor/planMetrics.ts';
 
@@ -5140,13 +5139,30 @@ function drawLabels(): void {
   const taken: DOMRect[] = [];
   for (const label of labelG.children as CSS2DObject[]) {
     if (!label.visible) continue;
-    const box = label.element.getBoundingClientRect();
+    let box = label.element.getBoundingClientRect();
+    // A name at the edge moves in, so its size stays readable.
+    const over = Math.max(4 - box.left, 0) || Math.min(innerWidth - 4 - box.right, 0);
+    if (over && Math.abs(over) < box.width / 2) {
+      label.element.style.transform += ` translateX(${over}px)`;
+      box = label.element.getBoundingClientRect();
+    }
     const covered = taken.some(
       (t) => box.left < t.right && box.right > t.left && box.top < t.bottom && box.bottom > t.top,
     );
     label.element.style.visibility = covered ? 'hidden' : '';
     if (!covered) taken.push(box);
   }
+}
+
+/** The clear size of a rectangular room, as written on the drawings; the area for any other shape. */
+function roomSize(poly: Polygon): string {
+  const xs = poly.map(([x]) => x),
+    ys = poly.map(([, y]) => y);
+  const w = Math.max(...xs) - Math.min(...xs),
+    d = Math.max(...ys) - Math.min(...ys);
+  if (Math.abs(w * d - area(poly) * 1e6) > 1e4) return areaShort(area(poly), 1);
+  const metres = (mm: number) => (Math.round(mm / 10) / 100).toFixed(2).replace('.', ',');
+  return `${metres(w)} × ${metres(d)} m`;
 }
 
 function buildLabels() {
@@ -5159,7 +5175,7 @@ function buildLabels() {
     const el = document.createElement('div');
     el.className =
       'rlabel pointer-events-none rounded-full border border-zinc-200 bg-white/90 px-2 py-1 text-xs font-medium text-zinc-900 whitespace-nowrap [&_small]:ml-1 [&_small]:font-normal [&_small]:text-zinc-500';
-    el.innerHTML = `${esc(nm(state.rooms[r.id].name))}<small>${areaShort(area(r.poly), 1)}</small>`;
+    el.innerHTML = `${esc(nm(state.rooms[r.id].name))}<small>${roomSize(r.poly)}</small>`;
     const o = new CSS2DObject(el);
     o.position.set(wx(r.at![0]), opt.cut + 0.15, wz(r.at![1]));
     o.visible = labelG.visible;
@@ -5956,6 +5972,24 @@ function captureWithLabels() {
     others.some(
       (other) => box.x0 < other.x1 && other.x0 < box.x1 && box.y0 < other.y1 && other.y0 < box.y1,
     );
+  // Names that touch move apart a little, so the size of every room stays on the picture.
+  for (let pass = 0; pass < 60; pass++) {
+    let moved = false;
+    items.forEach((item, i) => {
+      const box = measure(item);
+      const dx = Math.max(-box.x0, 0) || Math.min(canvas.width - box.x1, 0);
+      if (dx) item.cx += dx;
+      for (const other of items.slice(i + 1)) {
+        const b = measure(other);
+        if (box.x0 >= b.x1 || b.x0 >= box.x1 || box.y0 >= b.y1 || b.y0 >= box.y1) continue;
+        const step = item.cy <= other.cy ? 2 : -2;
+        item.cy -= step;
+        other.cy += step;
+        moved = true;
+      }
+    });
+    if (!moved) break;
+  }
   for (let pass = 0; pass < 40; pass++) {
     const boxes = items.map((item) => measure(item));
     const bad = items.filter((item, i) =>
@@ -6430,14 +6464,35 @@ function setMode(m: string): void {
     orbit.enabled = false;
     fly = null;
     if (viewState.readOnly) {
-      const center = planPose().t;
-      const room = ROOMS.find((item) => item.counted !== false);
+      // From the emptiest corner of the largest room to the opposite one, a little down:
+      // a phone frame is tall and narrow.
+      const room = [...ROOMS].sort((a, b) => area(b.poly) - area(a.poly))[0];
+      placeWalker(room?.id ?? null);
       if (room) {
-        const [x, y] = polylabel(room.poly, 50);
-        center.set(wx(x), 0, wz(y));
+        const xs = room.poly.map(([x]) => x),
+          ys = room.poly.map(([, y]) => y);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const inset = Math.min(700, (x1 - x0) / 4, (y1 - y0) / 4);
+        // How far a point is from the nearest piece of furniture that stands on the floor.
+        const free = (x: number, y: number) =>
+          Math.min(
+            ...state.furniture
+              .filter((f) => f.type !== 'doorentry' && !/door|window|opening/.test(f.type))
+              .map((f) => {
+                const turned = Math.abs(Math.round((f.rot || 0) / 90)) % 2 === 1;
+                const [w, d] = turned ? [f.d, f.w] : [f.w, f.d];
+                return Math.hypot(
+                  Math.max(Math.abs(x - f.cx) - w / 2, 0),
+                  Math.max(Math.abs(y - f.cy) - d / 2, 0),
+                );
+              }),
+          );
+        const [spot] = [x0 + inset, x1 - inset]
+          .flatMap((x) => [y0 + inset, y1 - inset].map((y) => ({ x, y, free: free(x, y) })))
+          .sort((a, b) => b.free - a.free);
+        camera.position.set(wx(spot.x), eye, wz(spot.y));
+        camera.lookAt(wx(x0 + x1 - spot.x), 0.7, wz(y0 + y1 - spot.y));
       }
-      camera.position.set(center.x, 1.6, center.z);
-      camera.lookAt(center.x + 2.8, 1.5, center.z);
     } else {
       placeWalker(selectedRoomId);
       focusRoomId = null;

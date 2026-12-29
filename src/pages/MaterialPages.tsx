@@ -34,7 +34,7 @@ export function RawMaterialsPage() {
     (m) => (!group || materialInfo(m).group === group) && plain(m.name).includes(plain(text.trim())),
   );
   return (
-    <Page title="Xom ashyo" about="Material, narx va qayerdan olish" tabs>
+    <Page title="Narxlar" about="Material, narx va qayerdan olish" tabs>
       <label className="search">
         <Search size={20} aria-hidden="true" />
         <input

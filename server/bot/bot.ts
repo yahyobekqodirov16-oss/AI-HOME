@@ -1,5 +1,7 @@
 import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
+import { sizeText } from '../../shared/drawing.js';
+import type { House } from '../../shared/house-maker.js';
 import { LEVEL_NAMES, styleById, type AiNotes, type Project } from '../../shared/domain.js';
 import { totalName } from '../../shared/estimate.js';
 import { formatNumber, formatRange } from '../../shared/format.js';
@@ -17,6 +19,7 @@ export interface AppBot {
   handle(update: Update): Promise<void>;
   /** `picture`: the 3D view as the customer saw it, a JPEG data address. */
   sendCatalog(chatId: number, project: Project, picture?: string): Promise<void>;
+  sendHouse(chatId: number, house: House, pdf: Buffer): Promise<void>;
   /** Tells every admin that a customer asked for a call. */
   notifyLead(project: Project | null, lead: { phone: string; note: string }): Promise<void>;
   notifyAdmins(text: string): Promise<void>;
@@ -270,6 +273,17 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
     `${totalName(result.levels[input.level])}: ${formatRange(result.levels[input.level].total)}`;
 
+  async function sendPdf(chatId: number, pdf: Buffer, name: string, caption: string): Promise<void> {
+    try {
+      await bot.api.sendDocument(chatId, new InputFile(pdf, name), { caption });
+    } catch (error) {
+      if (error instanceof GrammyError && (error.error_code === 403 || error.error_code === 400)) {
+        throw ApiError.conflict('bot_blocked', 'Bot sizga yoza olmadi. Botni ochib /start bosing va qayta urinib ko‘ring.');
+      }
+      throw error;
+    }
+  }
+
   return {
     aiEnabled: analyse !== null,
     handle: (update) => bot.handleUpdate(update),
@@ -291,14 +305,14 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
         (level.missingPrices > 0 ? `\nYana ${level.missingPrices} ta material narxi topilmagan, jamiga kirmagan.` : '') +
         (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '') +
         (project.result.labourIsDemo ? '\n\nIsh haqi namuna raqam, ustadan so‘rang.' : '');
-      try {
-        await bot.api.sendDocument(chatId, new InputFile(pdf, 'hammom-katalogi.pdf'), { caption });
-      } catch (error) {
-        if (error instanceof GrammyError && (error.error_code === 403 || error.error_code === 400)) {
-          throw ApiError.conflict('bot_blocked', 'Bot sizga yoza olmadi. Botni ochib /start bosing va qayta urinib ko‘ring.');
-        }
-        throw error;
-      }
+      await sendPdf(chatId, pdf, 'hammom-katalogi.pdf', caption);
+    },
+    async sendHouse(chatId, house, pdf) {
+      const { storeys, bedrooms } = house.input;
+      const caption =
+        `Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedrooms} yotoqxona\n\n` +
+        'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.';
+      await sendPdf(chatId, pdf, 'uy-loyihasi.pdf', caption);
     },
   };
 }

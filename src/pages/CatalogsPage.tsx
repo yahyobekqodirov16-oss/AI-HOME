@@ -17,7 +17,7 @@ export function CatalogsPage() {
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!data) return <Loading />;
   return (
-    <Page title="Kataloglarim" tabs>
+    <Page title="Hammom kataloglarim">
       {data.length === 0 ? (
         <Empty icon={<BookOpen size={28} aria-hidden="true" />} title="Hali katalog yo‘q">
           Ikki yo‘ldan birini tanlang. Ikkalasida ham o‘lcham, material, narx va ish tartibi bo‘ladi.

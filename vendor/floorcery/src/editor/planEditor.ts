@@ -7895,7 +7895,12 @@ async function focusNoteTarget(
 }
 
 if (readOnly) {
-  registerEditorHost({ setView, setActiveLevel });
+  registerEditorHost({
+    setView,
+    setActiveLevel,
+    frameCapture: async ({ roomId = null } = {}) => (await ensureScene())!.frameCapture({ roomId }),
+    capture: async () => sceneController!.capture(),
+  });
 } else
   registerEditorHost({
     focusNote: focusNoteTarget,

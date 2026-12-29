@@ -1,13 +1,25 @@
-# AI HOME: hammom ta'miri katalogi
+# AI HOME: uyni noldan loyihalash
 
-Telegram bot va Mini App. Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
+Telegram bot va Mini App: uyning rejasi, tashqi ko'rinishi va xonalari. Mijoz butun uyni noldan qiladi yoki faqat keragini tanlaydi, har bo'lim alohida ham ishlaydi.
+
+**Butun uy.** Yer o'lchami, qavat, yotoqxona soni va ko'rinishdan bitta uy modeli tuziladi (`shared/house-maker.ts`). Hamma narsa shu modeldan chiqadi, shuning uchun raqamlar hamma joyda bir xil:
+
+- 2D chizmalar: `shared/drawing.ts` (reja, fasadlar, kesim, yer), ekranda `SheetSvg`, PDF'da `server/pdf/house.ts`
+- 3D: tashqarisi `src/three/house-outside.ts`, ichi `vendor/floorcery` ning faqat ko'rish rejimi
+- jadvallar va material miqdori: `shared/house-lists.ts`
+
+Katalogdagi 3D rasmlarni telefon shu modeldan chizadi, AI rasmi ishlatilmaydi. Uy javoblari faqat telefonda saqlanadi, bazaga yozilmaydi. Poydevor, armatura, tom konstruksiyasi, gaz va elektr hisoblanmaydi: ularni muhandis qiladi va ilova buni yozib turadi.
+
+**Hammom.** Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
 
 ## Bo'limlar
 
-- **Bosh sahifa**: mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi) va katalog tuzishning ikki yo'li.
+- **Bosh sahifa**: "Boshlash", mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi).
+- **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer yoki bitta bo'lim.
+- **Uyim** (`/house`): reja, 3D, tashqi ko'rinish, yer, material miqdori, katalog. Hammom kataloglari ham shu yerda.
 - **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
 - **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
-- **Kataloglar**, **Xom ashyo** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
+- **Narxlar** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
 - **Boshqaruv**: arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
 
 Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "Ko'rinadi" qiladi, shundan keyin chiqadi. Rasmlar bazada, videolar Telegram'da turadi (20 MB gacha).
@@ -62,14 +74,15 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 ## Ekranlar qoidasi
 
 - Bitta ekranda bitta savol yoki bitta mavzu, pastda bitta asosiy tugma (`Page` ning `action` qismi).
-- Ilovaning maqsadi bitta gap: hammom ta'miriga nima kerak va qancha turishini oldindan bilish. Asosiy yo'l: o'lcham, ko'rinish, PDF katalog. Yangi narsa shu yo'lni uzaytirsa, uni alohida bo'limga qo'ying.
+- Ilovaning maqsadi bitta gap: uyni yerdan pardozgacha oldindan ko'rish va hisoblash. Asosiy yo'l: yer o'lchami, uy, ko'rinish, PDF katalog. Yangi narsa shu yo'lni uzaytirsa, uni alohida bo'limga qo'ying.
 - Bitta narsaning nomi hamma joyda bir xil. Gemini kaliti bo'lmasa, "AI" emas, "Dastur" deb yozing (`config.aiEnabled`).
 - Ma'lum narsani so'ramang (shahar oldindan tanlangan). Xato yozuvi maydonning tagida chiqadi.
+- Chizma va 3D da o'lcham yozilsin va u uy modelidan olinsin, qo'lda yozilmasin.
 - Boshqadan olingan qism ham shu qoidalarga bo'ysunadi: nomli tugmalar, bizning ranglar, yorug' va qorong'i rejim.
 - O'zi tuzadigan mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), 3D ustaxona, keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
 - Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
 - Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.
-- Ranglar brandbookdan (`src/styles.css` boshida). Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
+- Ko'rinish oq-qora (`src/styles.css` boshida). Rang faqat chizma, 3D va ogohlantirishda. Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
 - AI chizgan rasm katta ko'rinsa, ustida shu yozilgan bo'lsin. Umumiy qismlar `src/components/ui.tsx` da.
 
 ## 3D ko'rinish

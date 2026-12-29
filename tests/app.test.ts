@@ -612,4 +612,16 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     expect(pdf.length).toBeGreaterThan(20_000);
   });
+  it('sends the catalog of a whole house, and refuses one that does not fit', async () => {
+    const token = await signIn(77);
+    const house = { plotLength: 30, plotWidth: 20, storeys: 2, bedrooms: 4, front: 'milliy' };
+    expect((await call('POST', '/houses/pdf', undefined, { house })).status).toBe(401);
+    expect((await call('POST', '/houses/pdf', token, { house: { ...house, plotLength: 9, plotWidth: 9 } })).status).toBe(400);
+    expect((await call('POST', '/houses/pdf', token, { house: { ...house, front: 'x' } })).status).toBe(400);
+    calls.length = 0;
+    expect((await call('POST', '/houses/pdf', token, { house })).status).toBe(200);
+    const sent = calls.find((c) => c.method === 'sendDocument');
+    expect(sent?.payload.chat_id).toBe(77);
+    expect(String(sent?.payload.caption)).toContain('4 yotoqxona');
+  }, 20_000);
 });

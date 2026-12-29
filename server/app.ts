@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   aiDesignInput,
   labourInput,
+  housePdfInput,
   pdfInput,
   storyInput,
   storyPhotoInput,
@@ -65,6 +66,8 @@ import {
   ownStories,
   setStoryStatus,
 } from './services/stories.js';
+import { makeHouse } from '../shared/house-maker.js';
+import { renderHousePdf } from './pdf/house.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
 
@@ -262,6 +265,17 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     }
     const { picture } = c.req.valid('json');
     await bot.sendCatalog(c.get('userId'), toProject(row), picture);
+    return c.json({ ok: true });
+  });
+
+  app.post('/houses/pdf', auth, check('json', housePdfInput), async (c) => {
+    const { house: answers, outside, inside } = c.req.valid('json');
+    const house = makeHouse(answers);
+    if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
+    if (!(await takeQuota(db, c.get('userId'), 'pdf', PDFS_PER_DAY))) {
+      throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
+    }
+    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, { outside, inside }));
     return c.json({ ok: true });
   });
 
