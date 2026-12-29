@@ -9,9 +9,11 @@
   },
   "scripts": {
     "dev:web": "vite",
+    "dev:plan": "npm run dev --prefix vendor/floorcery",
     "dev:api": "tsx watch --env-file-if-exists=.env scripts/dev-server.ts",
-    "build": "vite build",
-    "vercel:build": "vite build && tsx scripts/vercel-prepare.ts",
+    "build": "vite build && npm run build:plan",
+    "build:plan": "npm ci --prefix vendor/floorcery --ignore-scripts --no-audit --no-fund && npm run build --prefix vendor/floorcery",
+    "vercel:build": "npm run build && tsx scripts/vercel-prepare.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",

@@ -1,4 +1,15 @@
-import { Boxes, Calculator, Images, Lightbulb, LifeBuoy, Palette, Settings, Sparkles, type LucideIcon } from 'lucide-react';
+import {
+  Boxes,
+  Calculator,
+  House,
+  Images,
+  Lightbulb,
+  LifeBuoy,
+  Palette,
+  Settings,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { STYLES } from '../../shared/domain.js';
 import { GUIDES } from '../../shared/guides.js';
@@ -8,6 +19,7 @@ import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 const TOOLS: [string, LucideIcon, string, string][] = [
+  ['/tools/plan', House, 'Uy rejasi va 3D', 'Butun uyni chizing va jihozlang'],
   ['/new', Boxes, '3D ustaxona', 'Hammomni o‘zingiz tuzing'],
   ['/ai', Sparkles, 'AI dizayner', 'Istagingiz bo‘yicha tuzadi'],
   ['/tools/calc', Calculator, 'Kalkulyatorlar', 'Plitka, bo‘yoq, beton va boshqa'],
