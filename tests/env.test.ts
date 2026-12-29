@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from '../server/env.js';
+import { loadEnv, withDefaults } from '../server/env.js';
 
 const vercel = {
   DATABASE_URL: 'postgres://x',
