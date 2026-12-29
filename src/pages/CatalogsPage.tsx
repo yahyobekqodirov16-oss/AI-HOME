@@ -8,9 +8,11 @@ import { Button } from '../components/Button.js';
 import { StylePhoto } from '../components/StylePhoto.js';
 import { Empty, Failed, Group, Loading, NavRow, Page } from '../components/ui.js';
 import { useAsync } from '../hooks/useAsync.js';
+import { useSession } from '../lib/session.js';
 
 export function CatalogsPage() {
   const navigate = useNavigate();
+  const { config } = useSession();
   const { data, error, reload } = useAsync(api.projects, 'projects');
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -18,7 +20,7 @@ export function CatalogsPage() {
     <Page title="Kataloglarim" tabs>
       {data.length === 0 ? (
         <Empty icon={<BookOpen size={28} aria-hidden="true" />} title="Hali katalog yo‘q">
-          O‘zingiz tuzing yoki AI tuzib bersin. Ikkalasida ham o‘lcham, material, narx va ish tartibi bo‘ladi.
+          Ikki yo‘ldan birini tanlang. Ikkalasida ham o‘lcham, material, narx va ish tartibi bo‘ladi.
         </Empty>
       ) : (
         <Group>
@@ -36,7 +38,7 @@ export function CatalogsPage() {
           })}
         </Group>
       )}
-      <Button onClick={() => navigate('/ai')}>AI tuzib bersin</Button>
+      <Button onClick={() => navigate('/ai')}>{config.aiEnabled ? 'AI tuzib bersin' : 'Dastur tuzib bersin'}</Button>
       <Button mode="soft" onClick={() => navigate('/new')}>
         O‘zim tuzaman
       </Button>

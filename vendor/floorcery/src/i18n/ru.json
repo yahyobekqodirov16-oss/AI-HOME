@@ -2100,5 +2100,15 @@
   "ui.aihome.name.wc": "Туалет",
   "ui.aihome.name.ground.floor": "1-й этаж",
   "ui.aihome.name.first.floor": "2-й этаж",
-  "ui.aihome.name.front.door": "Входная дверь"
+  "ui.aihome.name.front.door": "Входная дверь",
+  "ui.simple.tools": "Простые инструменты",
+  "ui.simple.furniture": "Мебель, двери",
+  "ui.simple.wall": "Стена",
+  "ui.simple.all": "Все",
+  "ui.simple.back": "Простой вид",
+  "ui.simple.change": "Изменить",
+  "ui.simple.copy": "Копия",
+  "ui.simple.delete": "Удалить",
+  "ui.simple.outline": "Контур",
+  "ui.simple.size": "Размер дома"
 }

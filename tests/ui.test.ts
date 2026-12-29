@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatShort } from '../shared/format.js';
 import { parentOf } from '../src/lib/back.js';
+import { usualCity } from '../src/lib/city.js';
 import { toMetres } from '../src/lib/sizes.js';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
@@ -26,6 +27,12 @@ describe('app helpers', () => {
     expect(toMetres('25')).toBe(25);
     expect(toMetres('')).toBeNaN();
     expect(toMetres('abc')).toBeNaN();
+  });
+  it('starts with a city that has real shops', () => {
+    const demo = { name: 'Namuna shahar', isDemo: true };
+    expect(usualCity([demo, { name: 'Farg‘ona', isDemo: false }])).toBe('Farg‘ona');
+    expect(usualCity([demo])).toBe('Namuna shahar');
+    expect(usualCity([])).toBe('');
   });
   it('shortens millions and keeps small sums exact', () => {
     expect(plain(formatShort({ min: 21_297_000, max: 27_913_000 }))).toBe('21,3 – 27,9 mln so‘m');

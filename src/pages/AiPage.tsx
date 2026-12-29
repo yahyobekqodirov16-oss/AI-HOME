@@ -9,7 +9,7 @@ import { Progress, SizeCard, firstProblem, type SizeProblem } from '../component
 import { Page, Problem } from '../components/ui.js';
 import { smallPhoto } from '../lib/photo.js';
 import { useSession } from '../lib/session.js';
-import { emptyDraft, readDraft, saveDraft, savedDraft } from '../lib/sizes.js';
+import { emptyDraft, isSize, readDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 const IDEAS = [
   'Vanna kerak',
@@ -94,7 +94,7 @@ export function AiPage() {
         about={step === 1 ? 'Devordan devorgacha, metrda.' : 'O‘z so‘zingiz bilan yozing.'}
         action={
           <>
-            <Problem text={error?.text ?? null} />
+            <Problem text={isSize(error?.key) ? null : (error?.text ?? null)} />
             <Button type="submit" loading={busy}>
               {step === 1 ? 'Davom etish' : busy ? 'Katalog tuzilmoqda…' : 'Katalog tuzish'}
             </Button>

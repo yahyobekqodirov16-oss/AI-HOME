@@ -6,6 +6,7 @@
       levelState.levels.length < 2 && (viewState.readOnly ? 'hidden' : '@max-md/stage:hidden'),
     ]"
     data-level-switcher
+    :data-levels="levelState.levels.length > 1 ? 'many' : 'one'"
   >
     <ToolButton
       icon="chevron-down"

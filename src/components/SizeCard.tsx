@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { formatNumber } from '../../shared/format.js';
 import type { ProjectInput } from '../../shared/domain.js';
+import { rememberCity } from '../lib/city.js';
 import { useSession } from '../lib/session.js';
 import { OTHER_SIZES, ROOM_SIZES, isSize, type Draft, type SizeKey } from '../lib/sizes.js';
 import { RoomDrawing } from './RoomDrawing.js';
@@ -42,6 +43,11 @@ export function SizeCard({
 }) {
   const { config } = useSession();
   const [open, setOpen] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  // The field can be under the closed "height and door" part, so wait until it is drawn.
+  useEffect(() => {
+    if (problem?.key) card.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [problem]);
   // A mistake must never stay under the closed part.
   const more = open || OTHER_SIZES.some((k) => k === problem?.key);
   const field = (key: SizeKey) => (
@@ -53,7 +59,7 @@ export function SizeCard({
           autoComplete="off"
           value={draft[key]}
           aria-invalid={problem?.key === key}
-          placeholder={key === 'length' ? '2,5' : key === 'width' ? '1,7' : ''}
+          placeholder={key === 'length' ? 'masalan 2,5' : key === 'width' ? 'masalan 1,7' : ''}
           onChange={(e) => {
             if (more) setOpen(true);
             onChange(key, e.target.value);
@@ -61,16 +67,24 @@ export function SizeCard({
         />
         <span aria-hidden="true">m</span>
       </span>
+      {problem?.key === key && <span className="error">{problem.text}</span>}
     </label>
   );
   return (
     <>
-      <div className="card stack">
+      <div ref={card} className="card stack">
         <div className="fields">{ROOM_SIZES.map(field)}</div>
         {(config.cities.length !== 1 || draft.city !== config.cities[0]?.name) && (
           <label className="field">
-            Shahar
-            <select value={draft.city} aria-invalid={problem?.key === 'city'} onChange={(e) => onChange('city', e.target.value)}>
+            Qaysi shahar narxlari
+            <select
+              value={draft.city}
+              aria-invalid={problem?.key === 'city'}
+              onChange={(e) => {
+                rememberCity(e.target.value);
+                onChange('city', e.target.value);
+              }}
+            >
               <option value="">Tanlang</option>
               {draft.city && !config.cities.some((c) => c.name === draft.city) && (
                 <option value={draft.city}>{draft.city}</option>

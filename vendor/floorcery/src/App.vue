@@ -7,6 +7,7 @@
       viewProject && 'grid-cols-[0_minmax(0,1fr)_0]! grid-rows-[auto_minmax(0,1fr)_0]!',
       {
         'style-hand-drawn': editorPreferences.renderStyle === 'handDrawn',
+        simple: !viewProject && simple,
         'hide-lib': !viewProject && sidebarState.hideLib,
         'hide-panel': !viewProject && sidebarState.hidePanel,
       },
@@ -21,6 +22,7 @@
     <FloorPlannerView />
     <PropertiesPanel v-show="!viewProject" />
     <EditorStatusBar v-show="!viewProject" />
+    <SimpleBar v-if="!viewProject && simple" />
     <RotateFurnitureDialog />
     <GuidedHelp v-if="!viewProject" />
     <DesignStudio v-if="!viewProject" />
@@ -34,6 +36,8 @@
 import EditorToolbar from './components/EditorToolbar.vue';
 import FurnitureLibrary from './components/FurnitureLibrary.vue';
 import PropertiesPanel from './components/PropertiesPanel.vue';
+import SimpleBar from './components/SimpleBar.vue';
+import { simple } from './stores/simpleMode.ts';
 import EditorStatusBar from './components/EditorStatusBar.vue';
 import RotateFurnitureDialog from './components/RotateFurnitureDialog.vue';
 import GuidedHelp from './components/GuidedHelp.vue';

@@ -1,0 +1,188 @@
+/* Added for AI HOME: the dark colours of the Mini App, and the simple view for phones. */
+:root {
+  color-scheme: light;
+  --veil: rgb(18 40 45 / 0.4);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #0c1719;
+  --color-paper: #152528;
+  --color-sheet: #20353a;
+  --color-ink: #e9f2f2;
+  --color-graphite: #c9d6d8;
+  --color-line: #2c4349;
+  --color-rule: #3f5a61;
+  --color-mute: #9fb4b9;
+  --color-faint: #8ba2a8;
+  --color-accent-50: #17383f;
+  --color-accent-100: #235560;
+  --color-accent-600: #45b5c6;
+  --color-accent-700: #6cc8d6;
+  --color-sage-50: #143526;
+  --color-sage-100: #1d4a35;
+  --color-sage-600: #6dd39f;
+  --color-sage-700: #8fdfb6;
+  --color-red-50: #41191d;
+  --color-red-600: #ff8d92;
+  --color-red-700: #ffa9ad;
+  --color-amber-50: #3d2811;
+  --color-amber-700: #ffbe7a;
+  --bg: #0c1719;
+  --paper: #0c1719;
+  --panel: #152528;
+  --line: #2c4349;
+  --ink: #e9f2f2;
+  --muted: #9fb4b9;
+  --accent: #45b5c6;
+  --accent-soft: #235560;
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --veil: rgb(0 0 0 / 0.6);
+}
+/* A veil made of the text colour would turn white in the dark. */
+[class~='bg-ink/40'],
+[class~='bg-ink/30'] {
+  background-color: var(--veil);
+}
+/* The main button is the brand colour, as everywhere in the app. */
+.btn.primary {
+  background-color: var(--color-accent-600) !important;
+  border-color: var(--color-accent-600) !important;
+  color: #fff !important;
+}
+[data-theme='dark'] .btn.primary {
+  color: #06262c !important;
+}
+#plan {
+  background-image: radial-gradient(var(--color-rule) 0.9px, transparent 0.9px);
+}
+/* On the dark sheet, walls and sizes are light lines. Only the screen changes, not the drawing itself. */
+[data-theme='dark'] #plan {
+  .wall[fill='#5c5750'] {
+    fill: #d3dddf;
+  }
+  .wall[fill='#8a8378'] {
+    fill: #a3b4b8;
+  }
+  #gDims line {
+    stroke: #8ba2a8;
+  }
+  #gDims text {
+    fill: #b7c7ca;
+  }
+}
+
+/* Simple view */
+.simple-bar {
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px;
+}
+.simple-bar button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 52px;
+  border-radius: 12px;
+  color: var(--color-graphite);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.simple-bar button[aria-pressed='true'] {
+  background: var(--color-accent-50);
+  color: var(--color-accent-700);
+}
+.app.simple {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+  grid-template-rows: 52px minmax(0, 1fr) auto;
+
+  > footer,
+  aside[data-collapsed='true'],
+  .office-ribbon > :nth-child(3),
+  .studio-panel,
+  #tools,
+  #scalebar,
+  #canvasDock,
+  .stage-cluster,
+  #houseSettings,
+  #subtitle,
+  .only3d,
+  #stage [data-level-switcher] {
+    display: none !important;
+  }
+  /* Two storeys need the way between them. */
+  #stage [data-level-switcher][data-levels='many'] {
+    display: flex !important;
+  }
+  aside[data-collapsed='false'] {
+    width: min(380px, 100vw);
+  }
+  /* Names next to the two views and under the buttons for the chosen thing. */
+  #viewSeg .btn {
+    width: auto !important;
+    padding-inline: 12px !important;
+  }
+  #viewSeg .ribbon-button-text {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+  }
+  #viewSeg .app-icon {
+    display: none;
+  }
+  /* Search and the list are enough to add a thing. */
+  .library-search + button,
+  .lib [aria-haspopup='listbox'],
+  .f5-manager-btn {
+    display: none;
+  }
+  #fab {
+    bottom: 12px;
+    gap: 0;
+  }
+  #fab [data-a] {
+    flex-direction: column;
+    gap: 2px;
+    width: auto;
+    height: auto;
+    min-width: 52px;
+    min-height: 48px;
+    padding: 4px 6px;
+  }
+  #fab [data-a='rotL'],
+  #fab .sep {
+    display: none;
+  }
+  #fab .fab-text {
+    display: block;
+  }
+}
+.fab-text {
+  display: none;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.back-to-simple {
+  flex-shrink: 0;
+  min-height: 28px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent-700);
+}
+/* The small drawings keep their paper colour, or their dark walls would disappear. */
+[data-theme='dark'] [data-template] .bg-sheet:has(svg:not(.app-icon)) {
+  background: #f4efe8;
+}
+dialog::backdrop {
+  background: var(--veil) !important;
+}
+/* Messages stay clear of the buttons for the chosen thing. */
+body:has(.app.simple) #toast {
+  top: 64px;
+  bottom: auto;
+}

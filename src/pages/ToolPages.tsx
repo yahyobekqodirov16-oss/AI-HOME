@@ -20,8 +20,6 @@ import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 const TOOLS: [string, LucideIcon, string, string][] = [
   ['/tools/plan', House, 'Uy rejasi va 3D', 'Butun uyni chizing va jihozlang'],
-  ['/new', Boxes, '3D ustaxona', 'Hammomni o‘zingiz tuzing'],
-  ['/ai', Sparkles, 'AI dizayner', 'Istagingiz bo‘yicha tuzadi'],
   ['/tools/calc', Calculator, 'Kalkulyatorlar', 'Plitka, bo‘yoq, beton va boshqa'],
   ['/tools/styles', Palette, 'Uslublar', 'Tayyor ko‘rinishlar'],
   ['/tools/guides', Lightbulb, 'Maslahatlar', 'O‘lchash, usta, xarid'],
@@ -30,9 +28,20 @@ const TOOLS: [string, LucideIcon, string, string][] = [
 
 export function ToolsPage() {
   const navigate = useNavigate();
-  const { user } = useSession();
+  const { user, config } = useSession();
   return (
     <Page title="Bo‘limlar" about="Hamma asboblar bitta joyda" tabs>
+      {/* The same two names as on the first screen. */}
+      <Group title="Katalog tuzish">
+        <NavRow
+          to="/ai"
+          icon={<Sparkles size={22} aria-hidden="true" />}
+          title={config.aiEnabled ? 'AI tuzib bersin' : 'Dastur tuzib bersin'}
+          about="Istagingiz bo‘yicha"
+        />
+        <NavRow to="/new" icon={<Boxes size={22} aria-hidden="true" />} title="O‘zim tuzaman" about="3D ustaxonada" />
+      </Group>
+      <h2 className="inset">Asboblar</h2>
       <div className="grid">
         {TOOLS.map(([to, Icon, name, about]) => (
           <button key={to} type="button" className="tile" onClick={() => navigate(to)}>

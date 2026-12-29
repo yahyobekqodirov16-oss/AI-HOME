@@ -62,7 +62,11 @@ export function RawMaterialsPage() {
         </Empty>
       )}
       {MATERIAL_GROUPS.map((g) => {
-        const list = found.filter((m) => materialInfo(m).group === g.id);
+        // Those with a price first: a list that opens with "no price" looks empty.
+        const priced = (id: string) => data.offers.some((o) => o.materialId === id);
+        const list = found
+          .filter((m) => materialInfo(m).group === g.id)
+          .sort((a, b) => Number(priced(b.id)) - Number(priced(a.id)));
         if (list.length === 0) return null;
         return (
           <Group key={g.id} title={g.name}>

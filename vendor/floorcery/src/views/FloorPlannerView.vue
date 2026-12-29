@@ -104,7 +104,7 @@
         <div
           v-show="!viewState.readOnly"
           ref="cluster"
-          class="pointer-events-auto flex shrink-0 items-center gap-0.5 p-1"
+          class="stage-cluster pointer-events-auto flex shrink-0 items-center gap-0.5 p-1"
           :class="floatingClass"
         >
           <div class="only2d flex items-center gap-0.5 in-[body.m3d]:hidden!">

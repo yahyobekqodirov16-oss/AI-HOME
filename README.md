@@ -62,6 +62,10 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 ## Ekranlar qoidasi
 
 - Bitta ekranda bitta savol yoki bitta mavzu, pastda bitta asosiy tugma (`Page` ning `action` qismi).
+- Ilovaning maqsadi bitta gap: hammom ta'miriga nima kerak va qancha turishini oldindan bilish. Asosiy yo'l: o'lcham, ko'rinish, PDF katalog. Yangi narsa shu yo'lni uzaytirsa, uni alohida bo'limga qo'ying.
+- Bitta narsaning nomi hamma joyda bir xil. Gemini kaliti bo'lmasa, "AI" emas, "Dastur" deb yozing (`config.aiEnabled`).
+- Ma'lum narsani so'ramang (shahar oldindan tanlangan). Xato yozuvi maydonning tagida chiqadi.
+- Boshqadan olingan qism ham shu qoidalarga bo'ysunadi: nomli tugmalar, bizning ranglar, yorug' va qorong'i rejim.
 - O'zi tuzadigan mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), 3D ustaxona, keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
 - Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
 - Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.

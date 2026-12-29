@@ -76,15 +76,18 @@ export function ShopsPage() {
       action={<Button onClick={() => navigate('/admin/shops/new')}>Do‘kon qo‘shish</Button>}
     >
       <Group>
-        {data.shops.map((s) => (
-          <NavRow
-            key={s.id}
-            to={s.id}
-            title={s.name}
-            about={s.city + (s.active ? '' : ', yashirilgan')}
-            value={priceCount(data.offers.filter((o) => o.shopId === s.id).length)}
-          />
-        ))}
+        {/* Sample shops last. */}
+        {[...data.shops]
+          .sort((a, b) => Number(a.isDemo) - Number(b.isDemo))
+          .map((s) => (
+            <NavRow
+              key={s.id}
+              to={s.id}
+              title={s.name}
+              about={s.city + (s.active ? '' : ', yashirilgan')}
+              value={priceCount(data.offers.filter((o) => o.shopId === s.id).length)}
+            />
+          ))}
       </Group>
     </Page>
   );

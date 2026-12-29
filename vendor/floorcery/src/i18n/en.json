@@ -2100,5 +2100,15 @@
   "ui.aihome.name.wc": "WC",
   "ui.aihome.name.ground.floor": "Ground floor",
   "ui.aihome.name.first.floor": "First floor",
-  "ui.aihome.name.front.door": "Front door"
+  "ui.aihome.name.front.door": "Front door",
+  "ui.simple.tools": "Simple tools",
+  "ui.simple.furniture": "Furniture, doors",
+  "ui.simple.wall": "Wall",
+  "ui.simple.all": "All tools",
+  "ui.simple.back": "Simple view",
+  "ui.simple.change": "Change",
+  "ui.simple.copy": "Copy",
+  "ui.simple.delete": "Delete",
+  "ui.simple.outline": "Outline",
+  "ui.simple.size": "House size"
 }

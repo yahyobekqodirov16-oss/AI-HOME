@@ -1,5 +1,5 @@
 import { Button } from '../components/Button.js';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BATH_LENGTH, STYLES, bathFits, projectInput } from '../../shared/domain.js';
 import { formatNumber } from '../../shared/format.js';
@@ -11,7 +11,7 @@ import { Progress, SizeCard, firstProblem, type SizeProblem } from '../component
 import { StylePhoto } from '../components/StylePhoto.js';
 import { Failed, Loading, Notice, Page, Problem } from '../components/ui.js';
 import { useSession } from '../lib/session.js';
-import { SIZES, emptyDraft, readDraft, saveDraft, savedDraft, sizeText, type Draft, type SizeKey } from '../lib/sizes.js';
+import { SIZES, emptyDraft, isSize, readDraft, saveDraft, savedDraft, sizeText, type Draft, type SizeKey } from '../lib/sizes.js';
 
 const STEPS = [
   { title: 'Xona o‘lchami qancha?', about: 'Devordan devorgacha, metrda.' },
@@ -32,7 +32,6 @@ export function WizardPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -45,10 +44,6 @@ export function WizardPage() {
       })
       .catch((e: unknown) => setLoadError(errorText(e)));
   }, [id, round]);
-  // The field with the mistake can be under the closed "height and door" part, so wait until it is drawn.
-  useEffect(() => {
-    if (error?.key) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [error]);
 
   if (loadError) return <Failed text={loadError} onRetry={() => setRound(round + 1)} />;
   if (!draft) return <Loading />;
@@ -95,13 +90,13 @@ export function WizardPage() {
   const about = STEPS[step - 1] ?? STEPS[0];
 
   return (
-    <form ref={form} onSubmit={next} noValidate>
+    <form onSubmit={next} noValidate>
       <Page
         title={about.title}
         about={about.about}
         action={
           <>
-            <Problem text={error?.text ?? null} />
+            <Problem text={isSize(error?.key) ? null : (error?.text ?? null)} />
             <Button type="submit" loading={busy}>
               {step < 3 ? 'Davom etish' : id ? 'Saqlash' : '3D ustaxonaga o‘tish'}
             </Button>
