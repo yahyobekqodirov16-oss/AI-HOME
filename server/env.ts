@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 
 const emptyToUndefined = (v: unknown) => (v === '' ? undefined : v);
@@ -31,8 +32,24 @@ export const envSchema = z.object({
 });
 export type Env = z.infer<typeof envSchema>;
 
+/**
+ * Fills in what the deployment already knows, so that only the bot token has to be entered by hand.
+ * The two secrets are derived one-way from the token: as private as the token, and changed together with it.
+ */
+export function withDefaults(source: Record<string, string | undefined>): Record<string, string | undefined> {
+  const { BOT_TOKEN: token } = source;
+  const derive = (name: string) => (token ? createHmac('sha256', token).update(`ai-home:${name}`).digest('hex') : undefined);
+  const host = source.VERCEL_ENV === 'production' ? source.VERCEL_PROJECT_PRODUCTION_URL : source.VERCEL_BRANCH_URL;
+  return {
+    ...source,
+    APP_URL: source.APP_URL || (host ? `https://${host}` : undefined),
+    JWT_SECRET: source.JWT_SECRET || derive('jwt'),
+    TELEGRAM_WEBHOOK_SECRET: source.TELEGRAM_WEBHOOK_SECRET || derive('webhook'),
+  };
+}
+
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+  const parsed = envSchema.safeParse(withDefaults(source));
   if (!parsed.success) {
     const names = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid environment: ${names.join('; ')}`);
