@@ -196,7 +196,7 @@ export function HouseFrontPage() {
           to="/house/catalog"
           icon={icon(BookOpen)}
           title="Katalogni olish"
-          about="Hamma chizma va jadvallar bitta PDF da"
+          about="Hamma tafsilot bitta PDF da"
         />
       </Group>
     </Page>

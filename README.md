@@ -7,8 +7,11 @@ Telegram bot va Mini App: uyning rejasi, tashqi ko'rinishi va xonalari. Mijoz bu
 - 2D chizmalar: `shared/drawing.ts` (reja, fasadlar, kesim, yer), ekranda `SheetSvg`, PDF'da `server/pdf/house.ts`
 - 3D: tashqarisi `src/three/house-outside.ts`, ichi `vendor/floorcery` ning faqat ko'rish rejimi
 - jadvallar va material miqdori: `shared/house-lists.ts`
+- qurilish bosqichlari (yer, xandaq, poydevor, devor, yopma, tom): o'lcham va miqdor `shared/house-stages.ts`, chizmalar `shared/stage-drawings.ts`, 3D rasmlar `src/three/house-stages.ts`
 
-Katalogdagi 3D rasmlarni telefon shu modeldan chizadi, AI rasmi ishlatilmaydi. Uy javoblari faqat telefonda saqlanadi, bazaga yozilmaydi. Poydevor, armatura, tom konstruksiyasi, gaz va elektr hisoblanmaydi: ularni muhandis qiladi va ilova buni yozib turadi.
+**Uy katalogi.** Ilova umumiy ko'rinishni beradi, hamma tafsilot PDF'da: mundarija, 6 bosqich, har xona, fasadlar, jamlanma. Butun uy, faqat interyer yoki faqat eksteryer olinadi. Mundarijadagi har yozuv aniq bitta bet, buni test tekshiradi. Har o'lcham yonida manbasi turadi: `aniq` (uy modelidan), `me'yor` (ShNQ 2.01.03-26, Qo'qon 8 ball), `odatiy` (boshlang'ich qiymat, muhandis tasdiqlaydi). Mustahkamlik hisoblanmaydi.
+
+Katalogdagi 3D rasmlarni telefon shu modeldan chizadi, AI rasmi ishlatilmaydi. Uy javoblari faqat telefonda saqlanadi, bazaga yozilmaydi. Poydevor, armatura va tom o'lchamlari odatiy boshlang'ich qiymat, ularni muhandis tasdiqlaydi. Gaz, suv va elektr hali yo'q. Ilova buni yozib turadi.
 
 **Hammom.** Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
 

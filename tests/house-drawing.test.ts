@@ -67,10 +67,10 @@ describe('house tables', () => {
     const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' });
     if (!house) throw new Error('No house');
     const row = roomRows(house).find((r) => r.name === 'Yotoqxona 1');
-    // 3,50 × 4,00, height 2,70, one door 0,9 × 2,05 and one window.
+    // 3,50 × 4,00, height 2,70, one door 0,9 × 2,10 and one window.
     const window = house.floors[0]?.gaps.find((g) => g.id === 'yotoq1-deraza');
     expect(row?.floor).toBeCloseTo(14, 5);
-    expect(row?.walls).toBeCloseTo(2 * 7.5 * 2.7 - 0.9 * 2.05 - ((window?.width ?? 0) * 1.5) / 1000, 5);
+    expect(row?.walls).toBeCloseTo(2 * 7.5 * 2.7 - 0.9 * 2.1 - ((window?.width ?? 0) * 1.5) / 1000, 5);
     const outside =
       house.floors[0]?.gaps.filter((g) => g.kind !== 'door').reduce((a, g) => a + (g.width * g.height) / 1e6, 0) ?? 0;
     const ring = (2 * (house.outerW + house.outerD - 2 * 380)) / 1000;

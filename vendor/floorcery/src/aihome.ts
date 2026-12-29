@@ -54,6 +54,8 @@ export type AiHomeViewer = {
   level: (id: string) => void;
   /** The whole floor with room names and sizes, for the catalog. */
   picture: (level: string) => Promise<string>;
+  /** One room close up. The floor has to be shown already by picture(). */
+  roomPicture: (room: string) => Promise<string>;
 };
 declare global {
   interface Window {
@@ -85,6 +87,11 @@ export async function startViewer(): Promise<void> {
       await settled(1500);
       await host.frameCapture();
       await settled(150);
+      return host.capture();
+    },
+    roomPicture: async (roomId) => {
+      if (!(await host.frameCapture({ roomId }))) throw new Error(`No room: ${roomId}`);
+      await settled(60);
       return host.capture();
     },
   };
