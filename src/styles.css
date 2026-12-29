@@ -70,6 +70,7 @@ body {
   min-width: 0;
 }
 .field input,
+.field textarea,
 .field select {
   box-sizing: border-box;
   width: 100%;
@@ -84,6 +85,7 @@ body {
 }
 .field input:focus-visible,
 .field select:focus-visible,
+.field textarea:focus-visible,
 .choice:focus-visible,
 .style:focus-visible {
   outline: 2px solid var(--tgui--link_color);
@@ -210,4 +212,33 @@ ul.steps {
 .room3d.loading {
   display: grid;
   place-items: center;
+}
+.stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.stats th,
+.stats td {
+  padding: 8px 0;
+  text-align: right;
+  font-weight: 400;
+}
+.stats th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.stats thead th {
+  color: var(--tgui--hint_color);
+  font-size: 13px;
+}
+
+.field textarea {
+  resize: vertical;
+  height: auto;
+  padding: 12px;
+}
+.app a {
+  color: var(--tgui--link_color);
 }

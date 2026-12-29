@@ -1,7 +1,7 @@
 import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
-import { styleById, type AiNotes, type Project } from '../../shared/domain.js';
-import { formatRange } from '../../shared/format.js';
+import { LEVEL_NAMES, styleById, type AiNotes, type Project } from '../../shared/domain.js';
+import { formatNumber, formatRange } from '../../shared/format.js';
 import type { Database } from '../db/client.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
@@ -14,6 +14,8 @@ export interface AppBot {
   aiEnabled: boolean;
   handle(update: Update): Promise<void>;
   sendCatalog(chatId: number, project: Project): Promise<void>;
+  /** Tells every admin that a customer asked for a call. */
+  notifyLead(project: Project, lead: { phone: string; note: string }): Promise<void>;
 }
 interface Deps {
   env: Env;
@@ -103,6 +105,8 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       { reply_markup: openButton() },
     );
   });
+  // The number an admin needs for ADMIN_TELEGRAM_IDS.
+  chat.command('id', (ctx) => ctx.reply(`Telegram ID raqamingiz: ${ctx.from.id}`));
   chat.command('maxfiylik', async (ctx) => {
     const user = await upsertUser(db, ctx.from);
     const status = user.aiConsent ? 'yoqilgan' : 'o‘chirilgan';
@@ -113,7 +117,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
         .row();
     keyboard.text('Barcha ma’lumotlarimni o‘chirish', 'wipe:ask');
     await ctx.reply(
-      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari va rasmlarga havola.\n\nRasm tahlili (Google Gemini): ${status}.`,
+      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, rasmlarga havola va ariza qoldirgan bo‘lsangiz telefon raqamingiz.\n\nRasm tahlili (Google Gemini): ${status}.`,
       { reply_markup: keyboard },
     );
   });
@@ -208,6 +212,16 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
   return {
     aiEnabled: analyse !== null,
     handle: (update) => bot.handleUpdate(update),
+    async notifyLead({ input, result }, lead) {
+      const text =
+        `Yangi ariza\n\nTelefon: ${lead.phone}\n` +
+        `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
+        `Taxminiy jami: ${formatRange(result.levels[input.level].total)}` +
+        (lead.note ? `\n\nIzoh: ${lead.note}` : '');
+      const sent = await Promise.allSettled(env.ADMIN_TELEGRAM_IDS.map((id) => bot.api.sendMessage(id, text)));
+      const failed = sent.filter((r) => r.status === 'rejected').length;
+      if (failed > 0) throw new Error(`${failed} of ${sent.length} admins could not be reached`);
+    },
     async sendCatalog(chatId, project) {
       const pdf = await renderPdf(project);
       const level = project.result.levels[project.input.level];

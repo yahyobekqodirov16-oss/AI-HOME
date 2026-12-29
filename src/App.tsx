@@ -5,6 +5,7 @@ import { api } from './api/client.js';
 import { useAsync } from './hooks/useAsync.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
+import { AdminOverview } from './pages/AdminOverview.js';
 import { AdminPage } from './pages/AdminPage.js';
 import { HomePage } from './pages/HomePage.js';
 import { ProjectPage } from './pages/ProjectPage.js';
@@ -55,6 +56,7 @@ function Screens() {
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/projects/:id/edit" element={<WizardPage />} />
           {session.user.isAdmin && <Route path="/admin" element={<AdminPage />} />}
+          {session.user.isAdmin && <Route path="/admin/overview" element={<AdminOverview />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>

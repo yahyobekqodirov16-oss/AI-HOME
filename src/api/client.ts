@@ -1,4 +1,17 @@
-import type { AdminData, AppConfig, LabourRole, Project, ProjectInput, SessionUser, ShopInput } from '../../shared/domain.js';
+import type {
+  AdminData,
+  AdminStats,
+  AppConfig,
+  Lead,
+  LeadInput,
+  LeadStatus,
+  PriceImport,
+  LabourRole,
+  Project,
+  ProjectInput,
+  SessionUser,
+  ShopInput,
+} from '../../shared/domain.js';
 
 export class ApiClientError extends Error {
   constructor(
@@ -45,6 +58,11 @@ export const api = {
   updateProject: (id: string, input: ProjectInput) => request<Project>('PUT', `/projects/${id}`, input),
   deleteProject: (id: string) => request<void>('DELETE', `/projects/${id}`),
   sendPdf: (id: string) => request<void>('POST', `/projects/${id}/pdf`),
+  sendLead: (id: string, lead: LeadInput) => request<void>('POST', `/projects/${id}/lead`, lead),
+  adminStats: () => request<AdminStats>('GET', '/admin/stats'),
+  adminLeads: () => request<Lead[]>('GET', '/admin/leads'),
+  setLeadStatus: (id: string, status: LeadStatus) => request<void>('PUT', `/admin/leads/${id}`, { status }),
+  importPrices: (data: PriceImport) => request<{ saved: number }>('POST', '/admin/prices/import', data),
   adminData: () => request<AdminData>('GET', '/admin/data'),
   addShop: (shop: ShopInput) => request<void>('POST', '/admin/shops', shop),
   updateShop: (id: string, shop: ShopInput) => request<void>('PUT', `/admin/shops/${id}`, shop),

@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
@@ -8,10 +8,13 @@ import type { Update } from 'grammy/types';
 import { z } from 'zod';
 import {
   labourInput,
+  leadInput,
+  priceImport,
   priceInput,
   projectInput,
   shopInput,
   LABOUR_ROLES,
+  LEAD_STATUSES,
   type AdminData,
   type AppConfig,
   type SessionUser,
@@ -24,7 +27,9 @@ import { labourRates, materials, prices, shops } from './db/schema.js';
 import type { Env } from './env.js';
 import { ApiError, errorResponse } from './errors.js';
 import { listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
+import { createLead, listLeads, setLeadStatus } from './services/leads.js';
 import { createProject, deleteProject, findProject, listProjects, toProject, updateProject } from './services/projects.js';
+import { adminStats } from './services/stats.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
 
@@ -39,6 +44,7 @@ type Bindings = { Variables: { userId: number } };
 
 const RECALCULATIONS_PER_DAY = 30;
 const PDFS_PER_DAY = 10;
+const LEADS_PER_DAY = 3;
 
 function sameSecret(a: string | undefined, b: string): boolean {
   const x = Buffer.from(a ?? '');
@@ -87,7 +93,10 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     await next();
   });
 
-  app.get('/health', (c) => c.json({ ok: true }));
+  app.get('/health', async (c) => {
+    await db.execute(sql`select 1`);
+    return c.json({ ok: true });
+  });
 
   app.post('/telegram', async (c) => {
     if (!sameSecret(c.req.header('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET)) {
@@ -160,7 +169,50 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     return c.json({ ok: true });
   });
 
+  app.post('/projects/:id/lead', auth, check('param', idParam), check('json', leadInput), async (c) => {
+    const userId = c.get('userId');
+    const row = await findProject(db, c.req.valid('param').id, userId);
+    if (!row) throw ApiError.notFound('Bunday loyiha topilmadi');
+    if (!(await takeQuota(db, userId, 'lead', LEADS_PER_DAY))) {
+      throw new ApiError(429, 'daily_limit', 'Arizangiz qabul qilingan. Tez orada bog‘lanamiz.');
+    }
+    const input = c.req.valid('json');
+    await createLead(db, userId, row.id, input);
+    // The request is saved already, so a Telegram failure must not be shown to the customer.
+    defer(bot.notifyLead(toProject(row), input).catch((error: unknown) => console.error('Lead notice failed:', error)));
+    return c.json({ ok: true }, 201);
+  });
+
   app.use('/admin/*', auth, admin);
+  app.get('/admin/stats', async (c) => c.json(await adminStats(db)));
+  app.get('/admin/leads', async (c) => c.json(await listLeads(db)));
+  app.put('/admin/leads/:id', check('param', idParam), check('json', z.object({ status: z.enum(LEAD_STATUSES) })), async (c) => {
+    if (!(await setLeadStatus(db, c.req.valid('param').id, c.req.valid('json').status)))
+      throw ApiError.notFound('Ariza topilmadi');
+    return c.json({ ok: true });
+  });
+  app.post('/admin/prices/import', check('json', priceImport), async (c) => {
+    const { shopId, rows } = c.req.valid('json');
+    // The last row wins when a material is listed twice.
+    const wanted = new Map(rows.map((r) => [r.materialId, r.price]));
+    const ids = [...wanted.keys()];
+    const [known, [shop]] = await Promise.all([
+      db.select({ id: materials.id }).from(materials).where(inArray(materials.id, ids)),
+      db.select({ isDemo: shops.isDemo }).from(shops).where(eq(shops.id, shopId)),
+    ]);
+    if (!shop) throw ApiError.notFound('Do‘kon topilmadi');
+    if (known.length !== ids.length) throw ApiError.badRequest('unknown_material', 'Jadvalda noma’lum material bor');
+    await db
+      .insert(prices)
+      .values(
+        [...wanted].map(([materialId, price]) => ({ materialId, shopId, price, isDemo: shop.isDemo, updatedAt: new Date() })),
+      )
+      .onConflictDoUpdate({
+        target: [prices.materialId, prices.shopId],
+        set: { price: sql`excluded.price`, isDemo: sql`excluded.is_demo`, updatedAt: sql`excluded.updated_at` },
+      });
+    return c.json({ saved: wanted.size });
+  });
   app.get('/admin/data', async (c) => {
     const [mats, shopRows, offers, labour] = await Promise.all([
       listMaterials(db),

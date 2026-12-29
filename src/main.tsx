@@ -3,6 +3,7 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
+import { Crash } from './components/Crash.js';
 import { webApp } from './lib/telegram.js';
 
 // Telegram passes launch data in the address hash, which the router also uses.
@@ -15,6 +16,8 @@ const root = document.getElementById('root');
 if (root)
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <Crash>
+        <App />
+      </Crash>
     </StrictMode>,
   );

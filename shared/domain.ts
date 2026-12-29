@@ -267,6 +267,53 @@ export const priceInput = z.object({
 export const labourInput = z
   .object({ min: som, max: som })
   .refine((v) => v.min <= v.max, { message: 'Eng kam narx eng ko‘pidan katta bo‘lmasin' });
+export const priceImport = z.object({
+  shopId: z.uuid(),
+  rows: z
+    .array(z.object({ materialId: z.string().min(1).max(80), price: som.min(1) }))
+    .min(1, 'Jadvalda narx topilmadi')
+    .max(500, 'Bir martada ko‘pi bilan 500 qator'),
+});
+export type PriceImport = z.infer<typeof priceImport>;
+
+export const LEAD_STATUSES = ['yangi', 'boglanildi', 'yopildi'] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+export const LEAD_STATUS_NAMES: Record<LeadStatus, string> = {
+  yangi: 'Yangi',
+  boglanildi: 'Bog‘lanildi',
+  yopildi: 'Yopildi',
+};
+export const leadInput = z.object({
+  phone: z
+    .string()
+    .trim()
+    .transform((s) => s.replace(/[\s()-]/g, ''))
+    // Nine digits is how people write a local number; keep one form in the database.
+    .transform((s) => (/^\d{9}$/.test(s) ? `+998${s}` : /^998\d{9}$/.test(s) ? `+${s}` : s))
+    .pipe(z.string().regex(/^\+\d{9,15}$/, 'Telefon raqamini to‘liq yozing, masalan 90 123 45 67')),
+  note: z.string().trim().max(500, 'Izoh juda uzun').default(''),
+});
+export type LeadInput = z.input<typeof leadInput>;
+export interface Lead {
+  id: string;
+  firstName: string;
+  username: string | null;
+  phone: string;
+  note: string;
+  status: LeadStatus;
+  /** null when the customer deleted the catalog. */
+  project: { input: ProjectInput; total: Range } | null;
+  createdAt: string;
+}
+export interface AdminStats {
+  users: { total: number; week: number };
+  projects: { total: number; week: number };
+  pdfs: { total: number; week: number };
+  leads: { total: number; week: number; waiting: number };
+  /** Prices of visible shops that are older than 30 days. */
+  stalePrices: number;
+  sources: { source: string | null; users: number; projects: number; leads: number }[];
+}
 export interface AdminData {
   materials: Material[];
   shops: Shop[];

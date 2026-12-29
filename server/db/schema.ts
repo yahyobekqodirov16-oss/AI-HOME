@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
   LABOUR_ROLES,
+  LEAD_STATUSES,
   LEVELS,
   ROLES,
   type AiNotes,
@@ -26,7 +27,8 @@ import {
 export const levelEnum = pgEnum('level', LEVELS);
 export const roleEnum = pgEnum('material_role', ROLES);
 export const labourEnum = pgEnum('labour_role', LABOUR_ROLES);
-export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai']);
+export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai', 'lead']);
+export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
@@ -62,6 +64,23 @@ export const projects = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [index('projects_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** Customers who asked to be called back. */
+export const leads = pgTable(
+  'leads',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.telegramId, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    phone: text('phone').notNull(),
+    note: text('note').notNull().default(''),
+    status: leadStatusEnum('status').notNull().default('yangi'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('leads_created_idx').on(t.createdAt), index('leads_user_idx').on(t.userId)],
 );
 
 export const shops = pgTable('shops', {
