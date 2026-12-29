@@ -38,11 +38,16 @@ function BackButton() {
     window.scrollTo(0, 0);
     const button = webApp()?.BackButton;
     if (!button) return;
-    if (MAIN_SCREENS.includes(pathname)) return button.hide();
+    if (MAIN_SCREENS.includes(pathname)) {
+      button.hide();
+      return;
+    }
     const back = () => navigate(parentOf(pathname, search), { replace: true });
     button.onClick(back);
     button.show();
-    return () => button.offClick(back);
+    return () => {
+      button.offClick(back);
+    };
   }, [pathname, search, navigate]);
   return null;
 }

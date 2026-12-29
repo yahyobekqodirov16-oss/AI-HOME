@@ -10,7 +10,8 @@ interface WebApp {
   setBackgroundColor?(color: string): void;
   onEvent(event: 'themeChanged', handler: () => void): void;
   offEvent(event: 'themeChanged', handler: () => void): void;
-  BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
+  /** These return the button itself. "unknown" stops an effect from returning it: React would call it as a clean-up and crash. */
+  BackButton: { show(): unknown; hide(): unknown; onClick(cb: () => void): unknown; offClick(cb: () => void): unknown };
 }
 declare global {
   interface Window {
