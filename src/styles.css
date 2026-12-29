@@ -182,8 +182,16 @@ body {
 .offer a {
   color: var(--tgui--link_color);
 }
+.line.shop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.line.shop a {
+  white-space: nowrap;
+}
 .stale {
-  color: #b3471b;
+  color: var(--tgui--destructive_text_color);
 }
 ol.steps,
 ul.steps {

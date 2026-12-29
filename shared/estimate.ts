@@ -151,6 +151,16 @@ export function isStale(updatedAt: string, now: Date): boolean {
   return now.getTime() - new Date(updatedAt).getTime() > RULES.staleDays * 86_400_000;
 }
 
+/** Too old, or of unknown age: either way the customer has to ask the shop. */
+export function isOfferStale(offer: Pick<Offer, 'updatedAt' | 'undated'>, now: Date): boolean {
+  return offer.undated === true || isStale(offer.updatedAt, now);
+}
+
+/** A sum with unpriced materials is not the total, and must not be called one. */
+export function totalName(level: Pick<LevelEstimate, 'missingPrices'>): string {
+  return level.missingPrices > 0 ? 'Narxi topilgan qismi' : 'Taxminiy jami';
+}
+
 const add = (a: Range, b: Range): Range => ({ min: a.min + b.min, max: a.max + b.max });
 const ZERO: Range = { min: 0, max: 0 };
 
@@ -203,7 +213,7 @@ export function estimate(
         quantity: round(quantity),
         packs,
         cost: low && high ? { min: packs * low.price, max: packs * high.price } : null,
-        stale: offers.some((o) => isStale(o.updatedAt, now)),
+        stale: offers.some((o) => isOfferStale(o, now)),
         offers,
       });
     }
@@ -229,6 +239,7 @@ export function estimate(
     levels: Object.fromEntries(LEVELS.map((l) => [l, forLevel(l)])) as Record<Level, LevelEstimate>,
     labourLines,
     warnings,
-    isDemo: catalog.offers.some((o) => o.isDemo) || catalog.labour.some((l) => l.isDemo),
+    isDemo: catalog.offers.some((o) => o.isDemo),
+    labourIsDemo: catalog.labour.some((l) => l.isDemo),
   };
 }

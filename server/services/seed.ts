@@ -1,3 +1,4 @@
+import fargona from '../../data/fargona.json' with { type: 'json' };
 import type { Database } from '../db/client.js';
 import { labourRates, materials, prices, shops } from '../db/schema.js';
 import { DEMO_LABOUR, DEMO_MATERIALS, DEMO_SHOPS } from '../../shared/demo-data.js';
@@ -29,5 +30,48 @@ export async function seed(db: Database): Promise<void> {
         })),
       );
     }
+  });
+}
+
+export interface PriceCollection {
+  /** Day the pages were looked at; stands in where a page shows no date. */
+  checkedAt: string;
+  sellers: { key: string; name: string; city: string; phone: string }[];
+  localShops: { name: string; city: string; phone: string; address: string; sells: string }[];
+  offers: {
+    materialId: string;
+    seller: string;
+    price: number;
+    priceFrom: boolean;
+    product: string;
+    note: string;
+    url: string;
+    sourceDate: string | null;
+  }[];
+}
+
+/**
+ * Adds real shops and the prices found on their pages. Each shop is added once, together with its prices,
+ * so that a price an admin changed or removed later is never brought back.
+ */
+export async function loadCollection(db: Database, data: PriceCollection = fargona): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(shops)
+      .values(data.localShops.map((s) => ({ ...s, key: `${s.city}/${s.name}` })))
+      .onConflictDoNothing({ target: shops.key });
+    const added = await tx
+      .insert(shops)
+      .values(data.sellers.map((s) => ({ ...s, national: true })))
+      .onConflictDoNothing({ target: shops.key })
+      .returning({ id: shops.id, key: shops.key });
+    const idOf = new Map(added.map((s) => [s.key, s.id]));
+    const rows = data.offers.flatMap(({ seller, url, sourceDate, ...offer }) => {
+      const shopId = idOf.get(seller);
+      return shopId
+        ? [{ ...offer, shopId, sourceUrl: url, undated: !sourceDate, updatedAt: new Date(sourceDate ?? data.checkedAt) }]
+        : [];
+    });
+    if (rows.length > 0) await tx.insert(prices).values(rows);
   });
 }

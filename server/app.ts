@@ -61,6 +61,12 @@ const check = <T extends z.ZodType, K extends 'json' | 'param'>(target: K, schem
   });
 const idParam = z.object({ id: z.uuid('Bunday loyiha topilmadi') });
 
+/** Sample cities are only for trying the app out, so they go away once a real one exists. */
+const customerCities = (cities: AppConfig['cities']) =>
+  cities.some((x) => !x.isDemo) ? cities.filter((x) => !x.isDemo) : cities;
+/** A price typed in by an admin no longer is the one from the web page. */
+const NO_SOURCE = { product: '', note: '', sourceUrl: '', priceFrom: false, undated: false };
+
 export function createApp({ env, db, bot, defer }: AppDeps) {
   const app = new Hono<Bindings>().basePath('/api');
   const isAdmin = (id: number) => env.ADMIN_TELEGRAM_IDS.includes(id);
@@ -120,7 +126,7 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
 
   app.get('/config', auth, async (c) => {
     const config: AppConfig = {
-      cities: await listCities(db),
+      cities: customerCities(await listCities(db)),
       aiEnabled: bot.aiEnabled,
       botUsername: env.BOT_USERNAME,
     };
@@ -205,11 +211,24 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     await db
       .insert(prices)
       .values(
-        [...wanted].map(([materialId, price]) => ({ materialId, shopId, price, isDemo: shop.isDemo, updatedAt: new Date() })),
+        [...wanted].map(([materialId, price]) => ({
+          materialId,
+          shopId,
+          price,
+          isDemo: shop.isDemo,
+          updatedAt: new Date(),
+        })),
       )
       .onConflictDoUpdate({
         target: [prices.materialId, prices.shopId],
-        set: { price: sql`excluded.price`, isDemo: sql`excluded.is_demo`, updatedAt: sql`excluded.updated_at` },
+        set: {
+          ...NO_SOURCE,
+          price: sql`excluded.price`,
+          isDemo: sql`excluded.is_demo`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+        // The copied table repeats collected prices; one that was not changed keeps its source and date.
+        setWhere: sql`${prices.sourceUrl} = '' or ${prices.price} <> excluded.price`,
       });
     return c.json({ saved: wanted.size });
   });
@@ -253,7 +272,7 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     ]);
     if (!material || !shop) throw ApiError.notFound('Material yoki do‘kon topilmadi');
     // A price typed into a sample shop is still a sample price.
-    const values = { price, isDemo: shop.isDemo, updatedAt: new Date() };
+    const values = { ...NO_SOURCE, price, isDemo: shop.isDemo, updatedAt: new Date() };
     await db
       .insert(prices)
       .values({ materialId, shopId, ...values })

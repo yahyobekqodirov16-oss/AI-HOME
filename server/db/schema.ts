@@ -85,9 +85,16 @@ export const leads = pgTable(
 
 export const shops = pgTable('shops', {
   id: uuid('id').primaryKey().defaultRandom(),
+  /** Set for shops that came with a price collection, so that loading it again changes nothing. */
+  key: text('key').unique(),
   name: text('name').notNull(),
   city: text('city').notNull(),
+  /** Empty when the shop publishes no number. */
   phone: text('phone').notNull(),
+  address: text('address').notNull().default(''),
+  sells: text('sells').notNull().default(''),
+  /** Sells to the whole country: its prices are used in every city. */
+  national: boolean('national').notNull().default(false),
   isDemo: boolean('is_demo').notNull().default(false),
   active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
@@ -116,6 +123,14 @@ export const prices = pgTable(
       .references(() => shops.id, { onDelete: 'cascade' }),
     /** So‘m for one pack. */
     price: integer('price').notNull(),
+    /** What exactly is sold at this price, when it was taken from a web page. */
+    product: text('product').notNull().default(''),
+    note: text('note').notNull().default(''),
+    sourceUrl: text('source_url').notNull().default(''),
+    /** "From" price: the real one can be higher. */
+    priceFrom: boolean('price_from').notNull().default(false),
+    /** The page shows no date, so the age of the price is unknown. */
+    undated: boolean('undated').notNull().default(false),
     isDemo: boolean('is_demo').notNull().default(false),
     updatedAt: updatedAt(),
   },

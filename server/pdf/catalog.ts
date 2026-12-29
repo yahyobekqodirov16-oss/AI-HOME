@@ -159,6 +159,18 @@ function List({ items, numbered = false }: { items: string[]; numbered?: boolean
   );
 }
 
+/** Shop, price and how far that price can be trusted, in one line. */
+const offerText = (o: Offer): string =>
+  [
+    o.national && o.shopCity ? `${o.shopName} (${o.shopCity})` : o.shopName,
+    formatSom(o.price) + (o.priceFrom ? ' dan' : ''),
+    o.undated ? 'sahifada sana yo‘q' : formatDate(o.updatedAt),
+    o.product,
+    o.note && `diqqat: ${o.note}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+const LABOUR_DEMO = 'Ish haqi NAMUNA raqam, hali haqiqiy ustalardan olinmagan. Ustadan so‘rang.';
 const cheapest = (line: EstimateLine): Offer | undefined => line.offers[0];
 
 function Catalog({ project }: { project: Project }) {
@@ -169,6 +181,9 @@ function Catalog({ project }: { project: Project }) {
   const shops = new Map<string, Offer>();
   for (const line of level.lines) for (const o of line.offers) if (!shops.has(o.shopId)) shops.set(o.shopId, o);
   const stale = level.lines.some((l) => l.stale);
+  const national = [...shops.values()].some((o) => o.national);
+  const localShops = result.localShops ?? [];
+  const missing = level.lines.filter((l) => !l.cost).map((l) => l.name);
 
   return h(
     Document,
@@ -194,6 +209,7 @@ function Catalog({ project }: { project: Project }) {
       ),
       result.isDemo &&
         h(Text, { style: s.demo }, 'NAMUNA: narxlar, do‘konlar va telefonlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.'),
+      !result.isDemo && result.labourIsDemo && h(Text, { style: s.demo }, LABOUR_DEMO),
       h(
         View,
         { style: [s.row, { marginTop: 16, gap: 20 }] },
@@ -260,9 +276,17 @@ function Catalog({ project }: { project: Project }) {
       h(
         Text,
         { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
-        'Oraliq shu shahardagi eng arzon va eng qimmat do‘kon narxidan olingan. Yakuniy narxni usta joyida o‘lchab aytadi.',
-        level.missingPrices > 0 ? ` ${level.missingPrices} ta material narxi hali yo‘q va jamiga kirmagan.` : '',
+        national
+          ? 'Oraliq eng arzon va eng qimmat topilgan narxdan olingan. Ko‘p narxlar Toshkentdagi sotuvchilarniki, yetkazib berish kirmagan. '
+          : 'Oraliq shu shahardagi eng arzon va eng qimmat do‘kon narxidan olingan. ',
+        'Yakuniy narxni usta joyida o‘lchab aytadi.',
       ),
+      missing.length > 0 &&
+        h(
+          Text,
+          { style: { color: warn, fontSize: 8, marginTop: 4 } },
+          `Jami to‘liq emas. ${missing.length} ta material narxi topilmagan va jamiga kirmagan: ${missing.join('; ')}.`,
+        ),
       h(
         View,
         { break: true },
@@ -285,17 +309,7 @@ function Catalog({ project }: { project: Project }) {
             View,
             { style: { flex: 3.6 } },
             h(Text, null, line.name),
-            low &&
-              h(
-                Text,
-                { style: [s.muted, { fontSize: 7.5 }] },
-                'Eng arzoni: ',
-                low.shopName,
-                ', ',
-                formatSom(low.price),
-                ', ',
-                formatDate(low.updatedAt),
-              ),
+            low && h(Text, { style: [s.muted, { fontSize: 7.5 }] }, 'Eng arzoni: ', offerText(low)),
           ),
           h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
           h(Text, { style: [s.num, { flex: 1.6 }] }, line.packs, ' × ', line.packName),
@@ -311,7 +325,7 @@ function Catalog({ project }: { project: Project }) {
         h(
           Text,
           { style: { color: warn, fontSize: 8, marginTop: 4 } },
-          '“Narx eskirgan” degani: 30 kundan beri yangilanmagan, do‘kondan so‘rang.',
+          '“Narx eskirgan” degani: 30 kundan beri yangilanmagan yoki sanasi noma’lum, do‘kondan so‘rang.',
         ),
       h(
         View,
@@ -330,11 +344,35 @@ function Catalog({ project }: { project: Project }) {
       h(
         View,
         { wrap: false },
-        h(Text, { style: s.h2 }, 'Do‘konlar'),
+        h(Text, { style: s.h2 }, national ? 'Narxi olingan sotuvchilar' : 'Do‘konlar'),
         [...shops.values()].map((o) =>
-          h(View, { key: o.shopId, style: s.cellRow }, h(Text, { style: { flex: 1 } }, o.shopName), h(Text, null, o.shopPhone)),
+          h(
+            View,
+            { key: o.shopId, style: s.cellRow },
+            h(Text, { style: { flex: 1 } }, o.national && o.shopCity ? `${o.shopName}, ${o.shopCity}` : o.shopName),
+            h(Text, null, o.shopPhone || 'telefoni topilmadi'),
+          ),
         ),
       ),
+      localShops.length > 0 &&
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, `${input.city}dagi do‘konlar`),
+          h(
+            Text,
+            { style: [s.muted, { marginBottom: 4 }] },
+            'Narxni telefon qilib so‘rang, ular narxini internetda e’lon qilmagan.',
+          ),
+          localShops.map((x) =>
+            h(
+              View,
+              { key: x.name, style: s.cellRow },
+              h(Text, { style: { flex: 1 } }, [x.name, x.sells, x.address].filter(Boolean).join(', ')),
+              h(Text, null, x.phone),
+            ),
+          ),
+        ),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
       h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
       h(
