@@ -189,6 +189,38 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect((await call('PUT', `/projects/${project.id}/level`, token, { level: 'oltin' })).status).toBe(400);
     expect((await call('PUT', `/projects/${project.id}/level`, await signIn(2), { level: 'premium' })).status).toBe(404);
   });
+  it('says when prices changed after the catalog was made, until it is calculated again', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    const outdated = async () => ((await (await call('GET', `/projects/${project.id}`, token)).json()) as Project).outdated;
+    expect(await outdated()).toBe(false);
+    const change = (by: number) =>
+      pool.query(
+        "update prices set price = price + $1 where material_id = 'yelim' and price = (select max(price) from prices where material_id = 'yelim')",
+        [by],
+      );
+    await change(5000);
+    expect(await outdated()).toBe(true);
+    await call('PUT', `/projects/${project.id}`, token, room);
+    expect(await outdated()).toBe(false);
+    await change(-5000);
+  });
+  it('refuses a bathtub in a room too small for it', async () => {
+    const res = await call('POST', '/projects', await signIn(5), { ...room, wet: 'vanna', length: 1.6, width: 1.5 });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('sig‘maydi');
+  });
+  it('puts photos into the catalog chosen for them, not the newest one', async () => {
+    const token = await signIn(5);
+    const older = await create(token);
+    const newer = await create(token);
+    expect((await call('POST', `/projects/${older.id}/photo-target`, await signIn(6))).status).toBe(404);
+    expect((await call('POST', `/projects/${older.id}/photo-target`, token)).status).toBe(200);
+    await photo(5, 'f1');
+    const count = async (id: string) => ((await (await call('GET', `/projects/${id}`, token)).json()) as Project).photoCount;
+    expect([await count(older.id), await count(newer.id)]).toEqual([1, 0]);
+    expect(texts().at(-1)).toContain('Marmar');
+  });
   it('keeps catalogs of different users apart', async () => {
     const project = await create(await signIn(5));
     const other = await signIn(6);
@@ -342,6 +374,11 @@ describe.skipIf(!url)('app with Postgres', () => {
     const leads = async () => (await (await call('GET', '/admin/leads', admin)).json()) as Lead[];
     const [first] = await leads();
     expect(first).toMatchObject({ phone: '+998901234567', note: 'Kechqurun', status: 'yangi', project: { input: room } });
+    expect((await call('GET', `/admin/leads/${first!.id}/project`, token)).status).toBe(403);
+    expect(await (await call('GET', `/admin/leads/${first!.id}/project`, admin)).json()).toMatchObject({
+      id: project.id,
+      input: room,
+    });
     expect((await call('PUT', `/admin/leads/${first!.id}`, admin, { status: 'yopildi' })).status).toBe(200);
     // The request stays when the customer only deletes the catalog.
     await call('DELETE', `/projects/${project.id}`, token);

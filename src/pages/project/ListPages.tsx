@@ -1,10 +1,12 @@
 import { Button } from '@telegram-apps/telegram-ui';
+import { useState } from 'react';
 import type { EstimateLine, Offer } from '../../../shared/domain.js';
 import { seasonAdvice } from '../../../shared/advice.js';
 import { isOfferStale, isStale } from '../../../shared/estimate.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../../shared/format.js';
 import { masterChecks, workOrder } from '../../../shared/work-plan.js';
-import { Group, Page } from '../../components/ui.js';
+import { api, errorText } from '../../api/client.js';
+import { Group, Page, Problem } from '../../components/ui.js';
 import { useSession } from '../../lib/session.js';
 import { webApp } from '../../lib/telegram.js';
 import { useProject } from './data.js';
@@ -166,15 +168,28 @@ export function PlanPage() {
 
 export function PhotosPage() {
   const { config } = useSession();
-  const { aiNotes, photoCount } = useProject().project;
+  const { id, aiNotes, photoCount } = useProject().project;
+  const [error, setError] = useState<string | null>(null);
+  async function toBot() {
+    try {
+      // The bot puts the next photos into the catalog chosen here.
+      await api.choosePhotoProject(id);
+      webApp()?.close();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
   return (
     <Page
       title="Hammom rasmi"
       about={photoCount > 0 ? `${photoCount} ta rasm biriktirilgan` : 'Majburiy emas'}
       action={
-        <Button size="l" stretched onClick={() => webApp()?.close()}>
-          Botga qaytib rasm yuborish
-        </Button>
+        <>
+          <Problem text={error} />
+          <Button size="l" stretched onClick={toBot}>
+            Botga qaytib rasm yuborish
+          </Button>
+        </>
       }
     >
       {aiNotes ? (
@@ -193,7 +208,7 @@ export function PhotosPage() {
       ) : (
         <div className="card">
           <p>
-            Botga 1–3 ta rasm yuboring, ular eng oxirgi katalogingizga biriktiriladi.
+            Pastdagi tugmani bosing va botga 1–3 ta rasm yuboring. Ular shu katalogga biriktiriladi.
             {config.aiEnabled && ' Xohlasangiz, sun’iy intellekt qisqa izoh yozadi.'}
           </p>
         </div>

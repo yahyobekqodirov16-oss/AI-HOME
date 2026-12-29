@@ -1,8 +1,9 @@
 import { desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
-import type { Lead, LeadStatus, leadInput } from '../../shared/domain.js';
+import type { Lead, LeadStatus, leadInput, Project } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
 import { leads, projects, users } from '../db/schema.js';
+import { toProject } from './projects.js';
 
 export async function createLead(
   db: Database,
@@ -31,6 +32,15 @@ export async function listLeads(db: Database): Promise<Lead[]> {
     project: input && result ? { input, total: result.levels[input.level].total } : null,
     createdAt: lead.createdAt.toISOString(),
   }));
+}
+
+export async function leadProject(db: Database, leadId: string): Promise<Project | null> {
+  const [row] = await db
+    .select({ project: projects })
+    .from(leads)
+    .innerJoin(projects, eq(leads.projectId, projects.id))
+    .where(eq(leads.id, leadId));
+  return row ? toProject(row.project) : null;
 }
 
 export async function setLeadStatus(db: Database, id: string, status: LeadStatus): Promise<boolean> {

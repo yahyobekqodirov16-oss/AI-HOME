@@ -77,6 +77,10 @@ const metres = (label: string, min: number, max: number) =>
     .min(min, `${label} kamida ${min} m bo‘lishi kerak`)
     .max(max, `${label} ko‘pi bilan ${max} m bo‘lishi mumkin`);
 
+/** Length of the bathtub in the catalog, in metres. */
+export const BATH_LENGTH = 1.7;
+export const bathFits = (room: { length: number; width: number }): boolean => Math.max(room.length, room.width) >= BATH_LENGTH;
+
 export const projectInput = z
   .object({
     city: z.string().trim().min(1, 'Shaharni tanlang').max(80),
@@ -96,6 +100,10 @@ export const projectInput = z
   .refine((v) => v.doorWidth < Math.max(v.length, v.width), {
     path: ['doorWidth'],
     message: 'Eshik devordan keng bo‘lolmaydi',
+  })
+  .refine((v) => v.wet === 'dush' || bathFits(v), {
+    path: ['wet'],
+    message: 'Vanna bu xonaga sig‘maydi, dush tanlang',
   });
 export type ProjectInput = z.infer<typeof projectInput>;
 
@@ -253,6 +261,8 @@ export interface Project {
   result: EstimateResult;
   photoCount: number;
   aiNotes: AiNotes | null;
+  /** Prices changed after this catalog was calculated. Set only when one catalog is opened. */
+  outdated?: boolean;
   createdAt: string;
   updatedAt: string;
 }

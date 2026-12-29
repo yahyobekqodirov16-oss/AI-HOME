@@ -6,7 +6,7 @@ import { formatNumber, formatRange } from '../../shared/format.js';
 import type { Database } from '../db/client.js';
 import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
-import { addPhoto, clearPhotos, findProject, latestProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
+import { addPhoto, clearPhotos, findProject, photoProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
 import { takeQuota } from '../services/usage.js';
 import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
 import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vision.js';
@@ -65,6 +65,8 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
       return { mimeType: 'image/jpeg', base64: Buffer.from(await res.arrayBuffer()).toString('base64') };
     });
 
+  const named = ({ input }: Pick<Project, 'input'>) =>
+    `“${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}”`;
   const consentButtons = (projectId: string) =>
     new InlineKeyboard().text('Roziman', `ai:yes:${projectId}`).text('Yo‘q, kerak emas', `ai:no:${projectId}`);
 
@@ -125,7 +127,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
 
   chat.on('message:photo', async (ctx) => {
     const user = await upsertUser(db, ctx.from);
-    const project = await latestProject(db, ctx.from.id);
+    const project = await photoProject(db, ctx.from.id);
     if (!project) {
       await ctx.reply('Avval xona o‘lchamlarini kiriting, keyin rasm yuboring.', { reply_markup: openButton() });
       return;
@@ -133,23 +135,29 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
     const best = ctx.message.photo.at(-1);
     const total = best ? await addPhoto(db, project.id, best.file_id) : null;
     if (total === null) {
-      await ctx.reply(`Bitta loyihaga ${MAX_PHOTOS} ta rasm yetarli.`, {
+      await ctx.reply(`${named(project)} katalogiga ${MAX_PHOTOS} ta rasm yetarli.`, {
         reply_markup: new InlineKeyboard().text('Rasmlarni almashtirish', `photos:clear:${project.id}`),
       });
       return;
     }
     if (!analyse) {
-      await ctx.reply(`Rasm loyihaga biriktirildi (${total}/${MAX_PHOTOS}).`);
+      await ctx.reply(`Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}).`);
     } else if (user.aiConsent === null) {
       // An album arrives as separate messages; ask only on its first photo.
-      if (total === 1) await ctx.reply(CONSENT_TEXT, { reply_markup: consentButtons(project.id) });
+      if (total === 1)
+        await ctx.reply(`Rasm ${named(project)} katalogiga biriktirildi.\n\n${CONSENT_TEXT}`, {
+          reply_markup: consentButtons(project.id),
+        });
     } else if (user.aiConsent) {
-      await ctx.reply(`Rasm saqlandi (${total}/${MAX_PHOTOS}). Yana yuborishingiz yoki tahlilni boshlashingiz mumkin.`, {
-        reply_markup: new InlineKeyboard().text('Tahlil qilish', `ai:run:${project.id}`),
-      });
+      await ctx.reply(
+        `Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}). Yana yuborishingiz yoki tahlilni boshlashingiz mumkin.`,
+        {
+          reply_markup: new InlineKeyboard().text('Tahlil qilish', `ai:run:${project.id}`),
+        },
+      );
     } else {
       await ctx.reply(
-        `Rasm loyihaga biriktirildi (${total}/${MAX_PHOTOS}). Tahlil o‘chirilgan, uni /maxfiylik orqali yoqish mumkin.`,
+        `Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}). Tahlil o‘chirilgan, uni /maxfiylik orqali yoqish mumkin.`,
       );
     }
   });
@@ -174,7 +182,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, configur
     await ctx.answerCallbackQuery();
     await upsertUser(db, ctx.from);
     if (ctx.match[1] === 'on') {
-      const project = await latestProject(db, ctx.from.id);
+      const project = await photoProject(db, ctx.from.id);
       if (project) {
         await ctx.reply(CONSENT_TEXT, { reply_markup: consentButtons(project.id) });
       } else {

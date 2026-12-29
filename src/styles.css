@@ -384,6 +384,10 @@ details[open] > summary .chevron {
 .option[aria-pressed='true'] {
   border-color: var(--tgui--button_color);
 }
+.option:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .option b {
   font-weight: 600;
 }

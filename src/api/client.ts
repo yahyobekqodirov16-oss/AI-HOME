@@ -58,6 +58,7 @@ export const api = {
   createProject: (input: ProjectInput) => request<Project>('POST', '/projects', input),
   updateProject: (id: string, input: ProjectInput) => request<Project>('PUT', `/projects/${id}`, input),
   setLevel: (id: string, level: Level) => request<void>('PUT', `/projects/${id}/level`, { level }),
+  choosePhotoProject: (id: string) => request<void>('POST', `/projects/${id}/photo-target`),
   deleteProject: (id: string) => request<void>('DELETE', `/projects/${id}`),
   sendPdf: (id: string) => request<void>('POST', `/projects/${id}/pdf`),
   sendLead: (id: string, lead: LeadInput) => request<void>('POST', `/projects/${id}/lead`, lead),

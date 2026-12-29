@@ -28,11 +28,13 @@ import { labourRates, materials, prices, shops } from './db/schema.js';
 import type { Env } from './env.js';
 import { ApiError, errorResponse } from './errors.js';
 import { listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
-import { createLead, listLeads, setLeadStatus } from './services/leads.js';
+import { createLead, leadProject, listLeads, setLeadStatus } from './services/leads.js';
 import {
+  choosePhotoProject,
   createProject,
   deleteProject,
   findProject,
+  isOutdated,
   listProjects,
   setLevel,
   toProject,
@@ -164,7 +166,8 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
   app.get('/projects/:id', auth, check('param', idParam), async (c) => {
     const row = await findProject(db, c.req.valid('param').id, c.get('userId'));
     if (!row) throw ApiError.notFound('Bunday loyiha topilmadi');
-    return c.json(toProject(row));
+    const project = toProject(row);
+    return c.json({ ...project, outdated: await isOutdated(db, project) });
   });
   app.put('/projects/:id', auth, check('param', idParam), check('json', projectInput), async (c) => {
     if (!(await takeQuota(db, c.get('userId'), 'recalculate', RECALCULATIONS_PER_DAY))) {
@@ -173,6 +176,11 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     const project = await updateProject(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json'));
     if (!project) throw ApiError.notFound('Bunday loyiha topilmadi');
     return c.json(project);
+  });
+  app.post('/projects/:id/photo-target', auth, check('param', idParam), async (c) => {
+    if (!(await choosePhotoProject(db, c.req.valid('param').id, c.get('userId'))))
+      throw ApiError.notFound('Bunday loyiha topilmadi');
+    return c.json({ ok: true });
   });
   app.put('/projects/:id/level', auth, check('param', idParam), check('json', z.object({ level: z.enum(LEVELS) })), async (c) => {
     if (!(await setLevel(db, c.req.valid('param').id, c.get('userId'), c.req.valid('json').level)))
@@ -210,6 +218,11 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
   app.use('/admin/*', auth, admin);
   app.get('/admin/stats', async (c) => c.json(await adminStats(db)));
   app.get('/admin/leads', async (c) => c.json(await listLeads(db)));
+  app.get('/admin/leads/:id/project', check('param', idParam), async (c) => {
+    const project = await leadProject(db, c.req.valid('param').id);
+    if (!project) throw ApiError.notFound('Mijoz bu katalogni o‘chirgan');
+    return c.json(project);
+  });
   app.put('/admin/leads/:id', check('param', idParam), check('json', z.object({ status: z.enum(LEAD_STATUSES) })), async (c) => {
     if (!(await setLeadStatus(db, c.req.valid('param').id, c.req.valid('json').status)))
       throw ApiError.notFound('Ariza topilmadi');

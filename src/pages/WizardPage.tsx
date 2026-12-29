@@ -1,7 +1,7 @@
 import { Button } from '@telegram-apps/telegram-ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { STYLES, projectInput } from '../../shared/domain.js';
+import { BATH_LENGTH, STYLES, bathFits, projectInput } from '../../shared/domain.js';
 import { formatNumber } from '../../shared/format.js';
 import { roomPlan } from '../../shared/room-plan.js';
 import { api, errorText } from '../api/client.js';
@@ -10,7 +10,18 @@ import { StylePreview } from '../components/StylePreview.js';
 import { WetPicture } from '../components/WetPicture.js';
 import { Failed, Loading, Page, Problem } from '../components/ui.js';
 import { useSession } from '../lib/session.js';
-import { OTHER_SIZES, ROOM_SIZES, SIZES, isSize, readDraft, sizeText, type Draft, type SizeKey } from '../lib/sizes.js';
+import {
+  OTHER_SIZES,
+  ROOM_SIZES,
+  SIZES,
+  isSize,
+  readDraft,
+  saveDraft,
+  savedDraft,
+  sizeText,
+  type Draft,
+  type SizeKey,
+} from '../lib/sizes.js';
 
 const SIZE_NAMES: Record<SizeKey, string> = {
   length: 'Uzunlik',
@@ -35,17 +46,20 @@ export function WizardPage() {
   const [draft, setDraft] = useState<Draft | null>(
     id
       ? null
-      : {
-          city: config.cities.length === 1 ? (config.cities[0]?.name ?? '') : '',
-          level: 'ortacha',
-          style: 'oq-minimal',
-          wet: 'dush',
-          length: '',
-          width: '',
-          height: '2,7',
-          doorWidth: '0,7',
-          doorHeight: '2',
-        },
+      : savedDraft(
+          {
+            city: config.cities.length === 1 ? (config.cities[0]?.name ?? '') : '',
+            level: 'ortacha',
+            style: 'oq-minimal',
+            wet: 'dush',
+            length: '',
+            width: '',
+            height: '2,7',
+            doorWidth: '0,7',
+            doorHeight: '2',
+          },
+          config.cities.map((c) => c.name),
+        ),
   );
   const [error, setError] = useState<{ key: SizeKey | 'city' | null; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -74,12 +88,18 @@ export function WizardPage() {
   if (!draft) return <Loading />;
 
   const path = id ? `/projects/${id}/edit` : '/new';
-  const parsed = projectInput.safeParse(readDraft(draft));
-  // After a reload the answers are gone, so a later step starts over.
+  const answers = readDraft(draft);
+  // The room can get too small for a bathtub that was chosen before.
+  const noBath = !bathFits(answers);
+  const wet = noBath ? 'dush' : draft.wet;
+  const parsed = projectInput.safeParse({ ...answers, wet });
+  // A later step makes sense only once the sizes are right.
   const asked = Math.min(3, Math.max(1, Math.trunc(Number(search.get('step') ?? 1)) || 1));
   const step = parsed.success ? asked : 1;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    setDraft({ ...draft, [key]: value });
+    const changed = { ...draft, [key]: value };
+    setDraft(changed);
+    if (!id) saveDraft(changed);
     setError(null);
   };
 
@@ -99,6 +119,7 @@ export function WizardPage() {
     setBusy(true);
     try {
       const project = id ? await api.updateProject(id, parsed.data) : await api.createProject(parsed.data);
+      if (!id) saveDraft(null);
       navigate(`/projects/${project.id}`, { replace: true });
     } catch (e) {
       setError({ key: null, text: errorText(e) });
@@ -193,7 +214,8 @@ export function WizardPage() {
                   key={kind}
                   type="button"
                   className="option"
-                  aria-pressed={draft.wet === kind}
+                  aria-pressed={wet === kind}
+                  disabled={kind === 'vanna' && noBath}
                   onClick={() => set('wet', kind)}
                 >
                   <WetPicture kind={kind} />
@@ -201,8 +223,13 @@ export function WizardPage() {
                 </button>
               ))}
             </div>
-            {parsed.success && !roomPlan(parsed.data).fits && (
-              <p className="notice">Bu o‘lchamda hamma jihoz sig‘masligi mumkin. Joylashuvni usta tekshirsin.</p>
+            {noBath ? (
+              <p className="notice">Vanna sig‘maydi: uning uchun kamida {formatNumber(BATH_LENGTH, 1)} m li devor kerak.</p>
+            ) : (
+              parsed.success &&
+              !roomPlan(parsed.data).fits && (
+                <p className="notice">Bu o‘lchamda hamma jihoz sig‘masligi mumkin. Joylashuvni usta tekshirsin.</p>
+              )
             )}
           </>
         )}

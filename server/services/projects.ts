@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { AiNotes, Level, Project, ProjectInput } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
 import { projects } from '../db/schema.js';
+import { sameSums } from '../../shared/estimate.js';
 import { calculate } from './catalog.js';
 
 type Row = typeof projects.$inferSelect;
@@ -27,8 +28,22 @@ export async function listProjects(db: Database, userId: number): Promise<Projec
 export async function findProject(db: Database, id: string, userId: number): Promise<Row | undefined> {
   return db.query.projects.findFirst({ where: own(id, userId) });
 }
-export async function latestProject(db: Database, userId: number): Promise<Row | undefined> {
-  return db.query.projects.findFirst({ where: eq(projects.userId, userId), orderBy: desc(projects.createdAt) });
+/** The catalog that photos sent to the bot belong to: the one chosen, changed or made last. */
+export async function photoProject(db: Database, userId: number): Promise<Row | undefined> {
+  return db.query.projects.findFirst({ where: eq(projects.userId, userId), orderBy: desc(projects.updatedAt) });
+}
+export async function choosePhotoProject(db: Database, id: string, userId: number): Promise<boolean> {
+  const rows = await db.update(projects).set({ updatedAt: new Date() }).where(own(id, userId)).returning({ id: projects.id });
+  return rows.length > 0;
+}
+/** Whether calculating the same room today would give other sums. */
+export async function isOutdated(db: Database, project: Pick<Project, 'input' | 'result'>): Promise<boolean> {
+  try {
+    return !sameSums(project.result, await calculate(db, project.input));
+  } catch {
+    // The city has no prices any more: the old ones are all there is to show.
+    return false;
+  }
 }
 export async function createProject(db: Database, userId: number, input: ProjectInput): Promise<Project> {
   const [row] = await db

@@ -2,7 +2,7 @@ import { Button, Spinner } from '@telegram-apps/telegram-ui';
 import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LEVELS, LEVEL_NAMES, styleById } from '../../../shared/domain.js';
-import { totalName } from '../../../shared/estimate.js';
+import { missingNames, totalName } from '../../../shared/estimate.js';
 import { formatNumber, formatShort } from '../../../shared/format.js';
 import { api, errorText } from '../../api/client.js';
 import { RoomDrawing } from '../../components/RoomDrawing.js';
@@ -35,6 +35,7 @@ export function ProjectPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const { id, input, result } = project;
   const estimate = result.levels[level];
+  const missing = missingNames(estimate);
   const national = estimate.lines.some((l) => l.offers.some((o) => o.national));
 
   async function sendPdf() {
@@ -75,7 +76,10 @@ export function ProjectPage() {
           <p className="muted">{totalName(estimate)}</p>
           <h1 className="total">{formatShort(estimate.total)}</h1>
           {estimate.missingPrices > 0 && (
-            <p className="muted">{estimate.missingPrices} ta material narxi topilmagan, jamiga kirmagan.</p>
+            <p className="muted">
+              Haqiqiy jami bundan baland bo‘ladi. Narxi topilmagan: {missing.slice(0, 3).join(', ')}
+              {missing.length > 3 && ` va yana ${missing.length - 3} ta`}.
+            </p>
           )}
         </div>
         <Segments
