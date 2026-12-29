@@ -37,11 +37,13 @@ export type Env = z.infer<typeof envSchema>;
  * The two secrets are derived one-way from the token: as private as the token, and changed together with it.
  */
 export function withDefaults(source: Record<string, string | undefined>): Record<string, string | undefined> {
-  const { BOT_TOKEN: token } = source;
+  // A pasted line break would still reach Telegram but break every signature check.
+  const token = source.BOT_TOKEN?.trim();
   const derive = (name: string) => (token ? createHmac('sha256', token).update(`ai-home:${name}`).digest('hex') : undefined);
   const host = source.VERCEL_ENV === 'production' ? source.VERCEL_PROJECT_PRODUCTION_URL : source.VERCEL_BRANCH_URL;
   return {
     ...source,
+    BOT_TOKEN: token,
     APP_URL: source.APP_URL || (host ? `https://${host}` : undefined),
     JWT_SECRET: source.JWT_SECRET || derive('jwt'),
     TELEGRAM_WEBHOOK_SECRET: source.TELEGRAM_WEBHOOK_SECRET || derive('webhook'),

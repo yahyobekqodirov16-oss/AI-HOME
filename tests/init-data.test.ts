@@ -11,7 +11,7 @@ const BOT_TOKEN = '7654321:AAFakeBotTokenForTestsOnly_0123456789';
  */
 function signInitData(fields: Record<string, string>, token: string = BOT_TOKEN): string {
   const dataCheckString = Object.keys(fields)
-    .filter((key) => key !== 'hash' && key !== 'signature')
+    .filter((key) => key !== 'hash')
     .sort()
     .map((key) => `${key}=${fields[key]}`)
     .join('\n');
@@ -121,7 +121,15 @@ describe('validateInitData', () => {
     expect(result.error.code).toBe('malformed');
   });
 
-  it('ignores the signature field in the HMAC check', () => {
+  // Computed with aiogram's check_webapp_signature rules, not with the helper above.
+  it('accepts initData shaped like a real client sends it, with a signature', () => {
+    const initData =
+      'query_id=AAEjdf83hf&user=%7B%22id%22%3A706626062%2C%22first_name%22%3A%22Ivan%22%2C%22last_name%22%3A%22%22%2C%22language_code%22%3A%22uz%22%2C%22allows_write_to_pm%22%3Atrue%2C%22photo_url%22%3A%22https%3A%5C%2F%5C%2Ft.me%5C%2Fi%5C%2Fuserpic%5C%2F320%5C%2Fx.svg%22%7D&auth_date=1781870340&signature=c2lnbmF0dXJl_-x&hash=43065f5465ecb06d4a992a282957f48154d2f18208bd1f843c5fb905acaef391';
+    expect(validateInitData(initData, BOT_TOKEN, { now }).ok).toBe(true);
+    expect(validateInitData(initData.replace('c2lnbmF0dXJl', 'b3RoZXI'), BOT_TOKEN, { now }).ok).toBe(false);
+  });
+
+  it('includes the signature field in the HMAC check', () => {
     const fields = { ...makeFields(recent), signature: 'ed25519-third-party-signature' };
     const result = validateInitData(signInitData(fields), BOT_TOKEN, { now });
 
