@@ -127,7 +127,11 @@ export function createApp({ env, db, bot, defer }: AppDeps) {
     const result = validateInitData(c.req.valid('json').initData, env.BOT_TOKEN, {
       maxAgeSeconds: env.INITDATA_MAX_AGE_SECONDS,
     });
-    if (!result.ok || !result.data.user) throw ApiError.unauthorized('Ilovani Telegram ichidan qayta oching');
+    if (!result.ok || !result.data.user) {
+      // Only the reason: the data itself is personal.
+      console.warn('Sign-in rejected:', result.ok ? 'no-user' : result.error.code);
+      throw ApiError.unauthorized('Ilovani Telegram ichidan qayta oching');
+    }
     const row = await upsertUser(db, result.data.user, result.data.startParam);
     const user: SessionUser = { telegramId: row.telegramId, firstName: row.firstName, isAdmin: isAdmin(row.telegramId) };
     return c.json({ token: await signSession(row.telegramId, env.JWT_SECRET, env.JWT_TTL_SECONDS), user });

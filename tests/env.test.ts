@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from '../server/env.js';
+import { loadEnv, withDefaults } from '../server/env.js';
 
 const vercel = {
   DATABASE_URL: 'postgres://x',
@@ -25,5 +25,10 @@ describe('settings on Vercel', () => {
   });
   it('still refuses to start without a bot token', () => {
     expect(() => loadEnv({ ...vercel, BOT_TOKEN: undefined })).toThrow(/BOT_TOKEN/);
+  });
+
+  it('ignores a line break pasted after the token', () => {
+    const clean = withDefaults({ BOT_TOKEN: '1:abc' });
+    expect(withDefaults({ BOT_TOKEN: ' 1:abc\n' })).toEqual(clean);
   });
 });
