@@ -1,3 +1,4 @@
+/* Colours come from the customer's Telegram theme. Cards sit on the page colour; blue marks only what can be pressed. */
 html,
 body {
   margin: 0;
@@ -14,49 +15,284 @@ body {
     sans-serif;
 }
 .app {
-  display: flow-root;
-  min-height: 100vh;
+  --card: var(--tgui--section_bg_color);
+  --field: var(--tgui--secondary_bg_color);
+  --line: var(--tgui--divider);
+  --hint: var(--tgui--subtitle_text_color);
+  --accent: var(--tgui--link_color);
+  --bad: var(--tgui--destructive_text_color);
+  --screen: var(--tg-viewport-stable-height, 100vh);
+  min-height: var(--screen);
   background: var(--tgui--secondary_bg_color);
   color: var(--tgui--text_color);
+  font-size: 16px;
+  line-height: 1.4;
 }
+.app *,
+.app *::before {
+  box-sizing: border-box;
+}
+.app :is(h1, h2, p) {
+  margin: 0;
+}
+.app h1 {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.app h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.app a {
+  color: var(--accent);
+}
+/* No weight of its own, so that the UI kit's buttons keep their colours. */
+:where(.app button) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.app :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Screen */
 .page {
-  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  min-height: var(--screen);
   margin: 0 auto;
-  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 16px 24px;
+}
+.title {
+  display: grid;
+  gap: 4px;
+  padding: 0 4px;
+}
+.action {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--tgui--secondary_bg_color);
 }
 .center {
   display: grid;
   place-items: center;
-  min-height: 100vh;
+  min-height: var(--screen, 100vh);
+  padding: 24px;
 }
-.block {
-  padding: 12px 20px;
+.narrow {
+  max-width: 320px;
+  text-align: center;
+}
+.card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--card);
 }
 .stack {
   display: grid;
   gap: 12px;
 }
-.muted {
-  color: var(--tgui--hint_color);
-  font-size: 14px;
-  line-height: 1.4;
+.group {
+  display: grid;
+  gap: 8px;
 }
-.demo {
-  margin: 12px 16px 0;
-  padding: 12px 14px;
-  border-radius: 12px;
+.group > h2,
+.group > p,
+.inset {
+  padding: 0 4px;
+}
+.between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.muted {
+  color: var(--hint);
+  font-size: 14px;
+}
+.centered {
+  text-align: center;
+}
+.number {
+  font-variant-numeric: tabular-nums;
+}
+.bad {
+  color: var(--bad);
+}
+.error {
+  color: var(--bad);
+  font-size: 14px;
+}
+.notice {
+  padding: 10px 12px;
+  border-radius: 10px;
   background: #fdeee4;
   color: #8a3310;
   font-size: 14px;
-  line-height: 1.4;
-}
-.error {
-  margin: 0;
-  color: var(--tgui--destructive_text_color);
-  font-size: 14px;
-  line-height: 1.4;
 }
 
+/* Rows */
+.rows {
+  padding: 0;
+  overflow: hidden;
+}
+.rows > * + * {
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  text-align: left;
+}
+button.row {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.rows > button.row + button.row,
+.rows > * + button.row {
+  border-top: 1px solid var(--line);
+}
+.rows .row:focus-visible {
+  outline-offset: -2px;
+}
+.row:is(button, summary):active {
+  background: var(--field);
+}
+.row-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.value {
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.row-icon svg {
+  display: block;
+  width: 58px;
+  border-radius: 8px;
+}
+.chevron {
+  flex-shrink: 0;
+  width: 8px;
+  height: 14px;
+  fill: none;
+  stroke: var(--hint);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.badge {
+  display: inline-block;
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: var(--tgui--button_color);
+  color: var(--tgui--button_text_color);
+  text-align: center;
+}
+summary.row {
+  list-style: none;
+  cursor: pointer;
+}
+summary.row::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+.offers {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.offer {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.offer .between {
+  align-items: baseline;
+}
+.offer .between > :last-child {
+  flex-shrink: 0;
+}
+.offer .muted {
+  font-size: 13px;
+}
+.ask > span {
+  flex: 1;
+}
+
+/* Controls */
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--field);
+}
+.segments button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font-size: 15px;
+}
+.segments button[aria-pressed='true'] {
+  background: var(--card);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+}
+.plain-button {
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field, #f0f2f4);
+}
+.link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--accent);
+  font-size: 14px;
+}
 .fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -65,154 +301,136 @@ body {
 .field {
   display: grid;
   gap: 6px;
-  font-size: 14px;
-  color: var(--tgui--hint_color);
   min-width: 0;
+  color: var(--hint);
+  font-size: 14px;
 }
-.field input,
-.field textarea,
-.field select {
-  box-sizing: border-box;
+.field :is(input, textarea, select) {
   width: 100%;
-  height: 48px;
-  padding: 0 12px;
-  border-radius: 10px;
-  font: inherit;
-  font-size: 17px;
+  height: 52px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--field);
   color: var(--tgui--text_color);
-  background: var(--tgui--secondary_bg_color);
-  border: 1px solid var(--tgui--outline);
+  font: inherit;
+  font-size: 18px;
 }
-.field input:focus-visible,
-.field select:focus-visible,
-.field textarea:focus-visible,
-.choice:focus-visible,
-.style:focus-visible {
-  outline: 2px solid var(--tgui--link_color);
-  outline-offset: 1px;
+.field textarea {
+  height: auto;
+  padding: 12px 14px;
+  resize: vertical;
+  font-size: 16px;
 }
-.choices {
+.field [aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.unit {
+  position: relative;
+}
+.unit > span {
+  position: absolute;
+  right: 14px;
+  top: 0;
+  line-height: 52px;
+  font-size: 16px;
+  pointer-events: none;
+}
+.check input {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--tgui--button_color);
+}
+.price-row .field {
+  flex: 0 0 132px;
+}
+.price-row .field input {
+  height: 44px;
+  font-size: 16px;
+  text-align: right;
+}
+
+/* Questions */
+.progress {
+  order: -1;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 8px;
+  gap: 6px;
 }
-.choice,
-.style {
-  font: inherit;
-  font-size: 15px;
-  color: var(--tgui--text_color);
-  background: var(--tgui--secondary_bg_color);
-  border: 2px solid transparent;
-  border-radius: 12px;
-  min-height: 48px;
-  padding: 8px;
-  cursor: pointer;
+.progress i {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
 }
-.choice[aria-pressed='true'],
-.style[aria-pressed='true'] {
-  border-color: var(--tgui--link_color);
+.progress .done {
+  background: var(--tgui--button_color);
 }
-.styles {
+.options {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
-.style {
+.option {
   display: grid;
-  gap: 6px;
-  text-align: left;
-  align-content: start;
+  gap: 8px;
+  padding: 8px 8px 12px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--card);
+  text-align: center;
 }
-.style svg {
-  width: 100%;
-  height: auto;
-  border-radius: 8px;
-  display: block;
+.option[aria-pressed='true'] {
+  border-color: var(--tgui--button_color);
 }
-.style b {
+.option b {
   font-weight: 600;
 }
+.option svg {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+}
+.wet {
+  padding: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wet .fill {
+  fill: var(--field);
+}
+.welcome {
+  display: grid;
+  gap: 10px;
+  margin: auto 0;
+  text-align: center;
+}
+.welcome svg {
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto 14px;
+  border-radius: 20px;
+}
 
+/* Catalog */
+.app .total {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
 .plan {
   display: block;
   width: 100%;
-  max-height: 340px;
+  max-height: 240px;
 }
-.total {
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-.line {
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--tgui--divider);
-  display: grid;
-  gap: 4px;
-}
-.line:last-child {
-  border-bottom: 0;
-}
-.line-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: baseline;
-}
-.line-top > :last-child {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-.line details {
-  font-size: 14px;
-}
-.line summary {
-  color: var(--tgui--link_color);
-  cursor: pointer;
-  padding: 6px 0;
-}
-.offer {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-}
-.offer a {
-  color: var(--tgui--link_color);
-}
-.line.shop {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-.line.shop a {
-  white-space: nowrap;
-}
-.stale {
-  color: var(--tgui--destructive_text_color);
-}
-ol.steps,
-ul.steps {
-  margin: 0;
-  padding: 12px 20px 12px 42px;
-  display: grid;
-  gap: 8px;
-  line-height: 1.4;
-}
-.price-row {
-  display: grid;
-  grid-template-columns: 1fr 150px;
-  gap: 12px;
-  align-items: center;
-}
-
 .room3d {
-  height: 340px;
+  height: 300px;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--tgui--secondary_bg_color);
+  background: var(--field);
 }
 .room3d canvas {
   display: block;
@@ -221,14 +439,24 @@ ul.steps {
   display: grid;
   place-items: center;
 }
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 0 24px;
+}
+.phone {
+  display: inline-block;
+  padding: 8px 0;
+  font-size: 20px;
+  font-weight: 600;
+}
 .stats {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.stats th,
-.stats td {
+.stats :is(th, td) {
   padding: 8px 0;
   text-align: right;
   font-weight: 400;
@@ -238,15 +466,6 @@ ul.steps {
   overflow-wrap: anywhere;
 }
 .stats thead th {
-  color: var(--tgui--hint_color);
+  color: var(--hint);
   font-size: 13px;
-}
-
-.field textarea {
-  resize: vertical;
-  height: auto;
-  padding: 12px;
-}
-.app a {
-  color: var(--tgui--link_color);
 }

@@ -48,6 +48,14 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 - **Arizalar va statistika** (admin): mijoz arizalari, ularning holati va qaysi havoladan qancha mijoz kelgani. Har bir videoga alohida havola bering: `t.me/bot_nomi?start=video1`.
 - **Narxlarni jadvaldan yuklash** (admin): jadvalni nusxalang, Excel yoki Google Sheets'da "narx" ustunini to'ldiring va qaytarib qo'ying.
 
+## Ekranlar qoidasi
+
+- Bitta ekranda bitta savol yoki bitta mavzu, pastda bitta asosiy tugma (`Page` ning `action` qismi).
+- Mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
+- Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
+- Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.
+- Ranglar mijozning Telegram mavzusidan olinadi. Umumiy qismlar `src/components/ui.tsx` da.
+
 ## 3D ko'rinish
 
 Katalog sahifasidagi "3D ko'rinish" tugmasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat tugma bosilganda yuklanadi.
