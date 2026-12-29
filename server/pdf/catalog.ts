@@ -1,56 +1,11 @@
-import { Document, Font, Image, Line, Page, Rect, StyleSheet, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { fileURLToPath } from 'node:url';
+import { Document, Image, Line, Page, Rect, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { createElement as h } from 'react';
 import { LEVELS, LEVEL_NAMES, PICKS, lookOf, type EstimateLine, type Offer, type Project } from '../../shared/domain.js';
 import { formatDate, formatNumber, formatRange, formatSom } from '../../shared/format.js';
 import { roomPlan } from '../../shared/room-plan.js';
 import { seasonAdvice } from '../../shared/advice.js';
 import { TOOLS_NEEDED, TOOLS_NOTE, buyingOrder, masterChecks, totalDays, workDays, workOrder } from '../../shared/work-plan.js';
-
-// Plain createElement: the Vercel builder does not follow imports into .tsx files.
-Font.register({
-  family: 'Noto Sans',
-  fonts: [
-    { src: fileURLToPath(new URL('./fonts/NotoSans-Regular.ttf', import.meta.url)) },
-    { src: fileURLToPath(new URL('./fonts/NotoSans-Bold.ttf', import.meta.url)), fontWeight: 700 },
-  ],
-});
-// Uzbek has no hyphenation rules here; break only between words.
-Font.registerHyphenationCallback((word) => [word]);
-
-const ink = '#1f2a30';
-const muted = '#5f6b72';
-const rule = '#d9dee1';
-const warn = '#9a3b12';
-const s = StyleSheet.create({
-  page: {
-    fontFamily: 'Noto Sans',
-    fontSize: 9,
-    color: ink,
-    paddingTop: 36,
-    paddingBottom: 48,
-    paddingHorizontal: 36,
-    lineHeight: 1.4,
-  },
-  title: { fontSize: 22, fontWeight: 700, lineHeight: 1.2 },
-  h2: { fontSize: 13, fontWeight: 700, marginTop: 15, marginBottom: 5 },
-  muted: { color: muted },
-  row: { flexDirection: 'row' },
-  cellRow: { flexDirection: 'row', borderBottomWidth: 0.5, borderBottomColor: rule, paddingVertical: 3 },
-  head: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: ink, paddingBottom: 3, fontWeight: 700 },
-  num: { textAlign: 'right' },
-  demo: { backgroundColor: '#fdeee4', color: warn, padding: 8, marginTop: 12, fontWeight: 700 },
-  footer: {
-    position: 'absolute',
-    bottom: 22,
-    left: 36,
-    right: 36,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    fontSize: 7.5,
-    color: muted,
-  },
-});
+import { ink, muted, rule, s, warn } from './look.js';
 
 function RoomDrawing({ project }: { project: Project }) {
   const plan = roomPlan(project.input);
@@ -200,266 +155,280 @@ function Catalog({ project, picture }: { project: Project; picture?: string | un
         h(Text, null, 'AI HOME. Hisob sanasi: ', formatDate(result.calculatedAt), result.isDemo ? '. NAMUNA NARXLAR' : ''),
         h(Text, { render: ({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}` }),
       ),
-      h(Text, { style: s.title }, 'Hammom ta’miri katalogi'),
-      h(
-        Text,
-        { style: [s.muted, { marginTop: 4 }] },
-        input.city,
-        ', ',
-        LEVEL_NAMES[input.level].toLowerCase(),
-        ' daraja, ',
-        input.wet === 'dush' ? 'dush bilan' : 'vanna bilan',
-      ),
-      result.isDemo &&
-        h(Text, { style: s.demo }, 'NAMUNA: narxlar, do‘konlar va telefonlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.'),
-      !result.isDemo && result.labourIsDemo && h(Text, { style: s.demo }, LABOUR_DEMO),
       h(
         View,
-        { style: [s.row, { marginTop: 16, gap: 20 }] },
-        h(RoomDrawing, { project: project }),
+        { style: s.body },
+        h(Text, { style: s.title }, 'Hammom ta’miri katalogi'),
         h(
-          View,
-          { style: { flex: 1 } },
-          h(Text, { style: { fontWeight: 700, fontSize: 11 } }, style.name),
-          h(Text, { style: s.muted }, style.about),
-          h(
-            View,
-            { style: [s.row, { marginTop: 8, gap: 4 }] },
-            [style.wall, style.accent, style.floor, style.metal].map((color) =>
-              h(View, {
-                key: color,
-                style: { width: 34, height: 34, backgroundColor: color, borderWidth: 0.5, borderColor: rule },
-              }),
-            ),
-          ),
-          h(
-            View,
-            { style: { marginTop: 12 } },
-            [
-              ['Pol', `${formatNumber(result.measures.floorArea, 2)} m²`],
-              ['Devor', `${formatNumber(result.measures.wallArea, 2)} m²`],
-              ['Gidroizolyatsiya', `${formatNumber(result.measures.waterproofArea, 2)} m²`],
-              ['Balandlik', `${formatNumber(input.height, 2)} m`],
-            ].map(([k, v]) =>
-              h(View, { key: k, style: s.cellRow }, h(Text, { style: [s.muted, { flex: 1 }] }, k), h(Text, null, v)),
-            ),
-          ),
+          Text,
+          { style: [s.muted, { marginTop: 4 }] },
+          input.city,
+          ', ',
+          LEVEL_NAMES[input.level].toLowerCase(),
+          ' daraja, ',
+          input.wet === 'dush' ? 'dush bilan' : 'vanna bilan',
         ),
-      ),
-      h(
-        Text,
-        { style: [s.muted, { fontSize: 8 }] },
-        'Chizma tepadan ko‘rinish. ',
-        plan.fits
-          ? 'Jihozlar joyi taxminiy, quvurlarga qarab o‘zgarishi mumkin.'
-          : 'Barcha jihozlar bu o‘lchamga erkin sig‘madi, joylashuvni usta belgilaydi.',
-      ),
-      picture && h(Image, { src: picture, style: { marginTop: 10, width: '100%', height: 195, objectFit: 'contain' } }),
-      picture && h(Text, { style: [s.muted, { fontSize: 8 }] }, '3D ko‘rinish. Jihozlar shakli va plitka naqshi namuna.'),
-      aiDesign &&
-        h(
-          View,
-          { wrap: false },
-          h(Text, { style: s.h2 }, 'Nega shunday tanlandi'),
-          h(Text, { style: [s.muted, { marginBottom: 4 }] }, `Istagingiz: “${aiDesign.wish}”`),
-          h(List, { items: aiDesign.reasons }),
+        result.isDemo &&
           h(
             Text,
-            { style: [s.muted, { fontSize: 8 }] },
-            aiDesign.by === 'gemini'
-              ? 'Tanlovni sun’iy intellekt qildi, narx va miqdorni dastur hisobladi.'
-              : 'Tanlovni dasturning oddiy qoidalari qildi, narx va miqdorni ham dastur hisobladi.',
+            { style: s.demo },
+            'NAMUNA: narxlar, do‘konlar va telefonlar o‘ylab topilgan. Shu hisob bo‘yicha xarid qilmang.',
+          ),
+        !result.isDemo && result.labourIsDemo && h(Text, { style: s.demo }, LABOUR_DEMO),
+        h(
+          View,
+          { style: [s.row, { marginTop: 16, gap: 20 }] },
+          h(RoomDrawing, { project: project }),
+          h(
+            View,
+            { style: { flex: 1 } },
+            h(Text, { style: { fontWeight: 700, fontSize: 11 } }, style.name),
+            h(Text, { style: s.muted }, style.about),
+            h(
+              View,
+              { style: [s.row, { marginTop: 8, gap: 4 }] },
+              [style.wall, style.accent, style.floor, style.metal].map((color) =>
+                h(View, {
+                  key: color,
+                  style: { width: 34, height: 34, backgroundColor: color, borderWidth: 0.5, borderColor: rule },
+                }),
+              ),
+            ),
+            h(
+              View,
+              { style: { marginTop: 12 } },
+              [
+                ['Pol', `${formatNumber(result.measures.floorArea, 2)} m²`],
+                ['Devor', `${formatNumber(result.measures.wallArea, 2)} m²`],
+                ['Gidroizolyatsiya', `${formatNumber(result.measures.waterproofArea, 2)} m²`],
+                ['Balandlik', `${formatNumber(input.height, 2)} m`],
+              ].map(([k, v]) =>
+                h(View, { key: k, style: s.cellRow }, h(Text, { style: [s.muted, { flex: 1 }] }, k), h(Text, null, v)),
+              ),
+            ),
           ),
         ),
-      result.warnings.map((w) => h(Text, { key: w, style: { color: warn, marginTop: 4 } }, w)),
-      h(Text, { style: s.h2 }, 'Taxminiy smeta, uch darajada'),
-      h(
-        View,
-        { style: s.head },
-        h(Text, { style: { flex: 1 } }, 'Daraja'),
-        h(Text, { style: [s.num, { flex: 1.5 }] }, 'Materiallar'),
-        h(Text, { style: [s.num, { flex: 1.5 }] }, 'Ish haqi'),
-        h(Text, { style: [s.num, { flex: 1.7 }] }, 'Jami'),
-      ),
-      LEVELS.map((id) => {
-        const e = result.levels[id];
-        const bold = id === input.level ? { fontWeight: 700 } : {};
-        return h(
-          View,
-          { key: id, style: [s.cellRow, bold] },
-          h(Text, { style: { flex: 1 } }, LEVEL_NAMES[id]),
-          h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.materials)),
-          h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.labour)),
-          h(Text, { style: [s.num, { flex: 1.7 }] }, formatRange(e.total)),
-        );
-      }),
-      h(
-        Text,
-        { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
-        national
-          ? 'Oraliq eng arzon va eng qimmat topilgan narxdan olingan. Ko‘p narxlar Toshkentdagi sotuvchilarniki, yetkazib berish kirmagan. '
-          : 'Oraliq shu shahardagi eng arzon va eng qimmat do‘kon narxidan olingan. ',
-        'Yakuniy narxni usta joyida o‘lchab aytadi.',
-      ),
-      missing.length > 0 &&
         h(
           Text,
-          { style: { color: warn, fontSize: 8, marginTop: 4 } },
-          `Jami to‘liq emas. ${missing.length} ta material narxi topilmagan va jamiga kirmagan: ${missing.join('; ')}.`,
+          { style: [s.muted, { fontSize: 8 }] },
+          'Chizma tepadan ko‘rinish. ',
+          plan.fits
+            ? 'Jihozlar joyi taxminiy, quvurlarga qarab o‘zgarishi mumkin.'
+            : 'Barcha jihozlar bu o‘lchamga erkin sig‘madi, joylashuvni usta belgilaydi.',
         ),
-      picks.length > 0 &&
-        h(
-          Text,
-          { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
-          `Alohida tanlangan: ${picks.map(([role, name]) => `${name.toLowerCase()} (${LEVEL_NAMES[input.picks?.[role] ?? input.level].toLowerCase()})`).join(', ')}. Bu uch darajaning hammasiga kirgan.`,
-        ),
-      h(
-        Text,
-        { style: { marginTop: 6 } },
-        `Ish muddati: taxminan ${days.min}–${days.max} kun. Kutilmagan ishlarga summaning 10–15 foizini zaxira qiling.`,
-      ),
-      h(
-        View,
-        { break: true },
-        h(Text, { style: [s.h2, { marginTop: 0 }] }, 'Materiallar ro‘yxati, ', LEVEL_NAMES[input.level].toLowerCase(), ' daraja'),
+        picture && h(Image, { src: picture, style: { marginTop: 10, width: '100%', height: 195, objectFit: 'contain' } }),
+        picture && h(Text, { style: [s.muted, { fontSize: 8 }] }, '3D ko‘rinish. Jihozlar shakli va plitka naqshi namuna.'),
+        aiDesign &&
+          h(
+            View,
+            { wrap: false },
+            h(Text, { style: s.h2 }, 'Nega shunday tanlandi'),
+            h(Text, { style: [s.muted, { marginBottom: 4 }] }, `Istagingiz: “${aiDesign.wish}”`),
+            h(List, { items: aiDesign.reasons }),
+            h(
+              Text,
+              { style: [s.muted, { fontSize: 8 }] },
+              aiDesign.by === 'gemini'
+                ? 'Tanlovni sun’iy intellekt qildi, narx va miqdorni dastur hisobladi.'
+                : 'Tanlovni dasturning oddiy qoidalari qildi, narx va miqdorni ham dastur hisobladi.',
+            ),
+          ),
+        result.warnings.map((w) => h(Text, { key: w, style: { color: warn, marginTop: 4 } }, w)),
+        h(Text, { style: s.h2 }, 'Taxminiy smeta, uch darajada'),
         h(
           View,
           { style: s.head },
-          h(Text, { style: { flex: 3.6 } }, 'Material'),
-          h(Text, { style: [s.num, { flex: 1 }] }, 'Kerak'),
-          h(Text, { style: [s.num, { flex: 1.6 }] }, 'Olish'),
-          h(Text, { style: [s.num, { flex: 2.1 }] }, 'Taxminiy narx'),
+          h(Text, { style: { flex: 1 } }, 'Daraja'),
+          h(Text, { style: [s.num, { flex: 1.5 }] }, 'Materiallar'),
+          h(Text, { style: [s.num, { flex: 1.5 }] }, 'Ish haqi'),
+          h(Text, { style: [s.num, { flex: 1.7 }] }, 'Jami'),
         ),
-      ),
-      level.lines.map((line) => {
-        const low = cheapest(line);
-        return h(
-          View,
-          { key: line.materialId, style: s.cellRow, wrap: false },
-          h(
+        LEVELS.map((id) => {
+          const e = result.levels[id];
+          const bold = id === input.level ? { fontWeight: 700 } : {};
+          return h(
             View,
-            { style: { flex: 3.6 } },
-            h(Text, null, line.name),
-            low && h(Text, { style: [s.muted, { fontSize: 7.5 }] }, 'Eng arzoni: ', offerText(low)),
-          ),
-          h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
-          h(Text, { style: [s.num, { flex: 1.6 }] }, line.packs, ' × ', line.packName),
-          h(
-            View,
-            { style: { flex: 2.1 } },
-            h(Text, { style: s.num }, line.cost ? formatRange(line.cost) : 'narx yo‘q'),
-            line.stale && h(Text, { style: [s.num, { color: warn, fontSize: 7.5 }] }, 'narx eskirgan'),
-          ),
-        );
-      }),
-      stale &&
-        h(
-          Text,
-          { style: { color: warn, fontSize: 8, marginTop: 4 } },
-          '“Narx eskirgan” degani: 30 kundan beri yangilanmagan yoki sanasi noma’lum, do‘kondan so‘rang.',
-        ),
-      h(
-        View,
-        { wrap: false },
-        h(Text, { style: s.h2 }, 'Ish haqi'),
-        result.labourLines.map((line) =>
-          h(
-            View,
-            { key: line.id, style: s.cellRow },
-            h(Text, { style: { flex: 3.6 } }, line.name),
-            h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
-            h(Text, { style: [s.num, { flex: 2.1 }] }, formatRange(line.cost)),
-          ),
-        ),
-      ),
-      h(
-        View,
-        { wrap: false },
-        h(Text, { style: s.h2 }, national ? 'Narxi olingan sotuvchilar' : 'Do‘konlar'),
-        [...shops.values()].map((o) =>
-          h(
-            View,
-            { key: o.shopId, style: s.cellRow },
-            h(Text, { style: { flex: 1 } }, o.national && o.shopCity ? `${o.shopName}, ${o.shopCity}` : o.shopName),
-            h(Text, null, o.shopPhone || 'telefoni topilmadi'),
-          ),
-        ),
-      ),
-      localShops.length > 0 &&
-        h(
-          View,
-          { wrap: false },
-          h(Text, { style: s.h2 }, `${input.city}dagi do‘konlar`),
-          h(
-            Text,
-            { style: [s.muted, { marginBottom: 4 }] },
-            'Narxni telefon qilib so‘rang, ular narxini internetda e’lon qilmagan.',
-          ),
-          localShops.map((x) =>
-            h(
-              View,
-              { key: x.name, style: s.cellRow },
-              h(Text, { style: { flex: 1 } }, [x.name, x.sells, x.address].filter(Boolean).join(', ')),
-              h(Text, null, x.phone),
-            ),
-          ),
-        ),
-      h(
-        View,
-        null,
-        h(Text, { style: s.h2, minPresenceAhead: 60 }, 'Nimani qachon sotib olish kerak'),
-        buyingOrder(level.lines).map((step) =>
-          h(
-            View,
-            { key: step.title, style: { marginBottom: 6 }, wrap: false },
-            h(Text, { style: { fontWeight: 700 } }, step.title),
-            h(Text, { style: s.muted }, step.why),
-            h(Text, null, step.lines.map((l) => `${l.name}: ${l.packs} × ${l.packName}`).join('; ')),
-          ),
-        ),
-      ),
-      h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
-      h(
-        View,
-        { wrap: false },
-        h(Text, { style: s.h2 }, 'Ish kunlari, taxminan'),
-        stages.map((x) =>
-          h(
-            View,
-            { key: x.name, style: s.cellRow },
-            h(Text, { style: { flex: 1 } }, x.name),
-            h(Text, null, x.days.min === x.days.max ? `${x.days.min} kun` : `${x.days.min}–${x.days.max} kun`),
-          ),
-        ),
+            { key: id, style: [s.cellRow, bold] },
+            h(Text, { style: { flex: 1 } }, LEVEL_NAMES[id]),
+            h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.materials)),
+            h(Text, { style: [s.num, { flex: 1.5 }] }, formatRange(e.labour)),
+            h(Text, { style: [s.num, { flex: 1.7 }] }, formatRange(e.total)),
+          );
+        }),
         h(
           Text,
           { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
-          'Bitta usta va yordamchi uchun taxmin. Qurish vaqti qadoqda yozilgan, aniq muddatni usta aytadi.',
+          national
+            ? 'Oraliq eng arzon va eng qimmat topilgan narxdan olingan. Ko‘p narxlar Toshkentdagi sotuvchilarniki, yetkazib berish kirmagan. '
+            : 'Oraliq shu shahardagi eng arzon va eng qimmat do‘kon narxidan olingan. ',
+          'Yakuniy narxni usta joyida o‘lchab aytadi.',
         ),
-      ),
-      h(
-        View,
-        { wrap: false },
-        h(Text, { style: s.h2 }, 'Kerakli asboblar'),
-        h(Text, { style: [s.muted, { marginBottom: 4 }] }, TOOLS_NOTE),
-        h(List, { items: TOOLS_NEEDED }),
-      ),
-      h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
-      h(
-        View,
-        { wrap: false },
-        h(Text, { style: s.h2 }, 'Fasl va hududga oid maslahat'),
-        h(List, { items: seasonAdvice(input.city, new Date()) }),
-      ),
-      aiNotes &&
+        missing.length > 0 &&
+          h(
+            Text,
+            { style: { color: warn, fontSize: 8, marginTop: 4 } },
+            `Jami to‘liq emas. ${missing.length} ta material narxi topilmagan va jamiga kirmagan: ${missing.join('; ')}.`,
+          ),
+        picks.length > 0 &&
+          h(
+            Text,
+            { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
+            `Alohida tanlangan: ${picks.map(([role, name]) => `${name.toLowerCase()} (${LEVEL_NAMES[input.picks?.[role] ?? input.level].toLowerCase()})`).join(', ')}. Bu uch darajaning hammasiga kirgan.`,
+          ),
+        h(
+          Text,
+          { style: { marginTop: 6 } },
+          `Ish muddati: taxminan ${days.min}–${days.max} kun. Kutilmagan ishlarga summaning 10–15 foizini zaxira qiling.`,
+        ),
+        h(
+          View,
+          { break: true },
+          h(
+            Text,
+            { style: [s.h2, { marginTop: 0 }] },
+            'Materiallar ro‘yxati, ',
+            LEVEL_NAMES[input.level].toLowerCase(),
+            ' daraja',
+          ),
+          h(
+            View,
+            { style: s.head },
+            h(Text, { style: { flex: 3.6 } }, 'Material'),
+            h(Text, { style: [s.num, { flex: 1 }] }, 'Kerak'),
+            h(Text, { style: [s.num, { flex: 1.6 }] }, 'Olish'),
+            h(Text, { style: [s.num, { flex: 2.1 }] }, 'Taxminiy narx'),
+          ),
+        ),
+        level.lines.map((line) => {
+          const low = cheapest(line);
+          return h(
+            View,
+            { key: line.materialId, style: s.cellRow, wrap: false },
+            h(
+              View,
+              { style: { flex: 3.6 } },
+              h(Text, null, line.name),
+              low && h(Text, { style: [s.muted, { fontSize: 7.5 }] }, 'Eng arzoni: ', offerText(low)),
+            ),
+            h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
+            h(Text, { style: [s.num, { flex: 1.6 }] }, line.packs, ' × ', line.packName),
+            h(
+              View,
+              { style: { flex: 2.1 } },
+              h(Text, { style: s.num }, line.cost ? formatRange(line.cost) : 'narx yo‘q'),
+              line.stale && h(Text, { style: [s.num, { color: warn, fontSize: 7.5 }] }, 'narx eskirgan'),
+            ),
+          );
+        }),
+        stale &&
+          h(
+            Text,
+            { style: { color: warn, fontSize: 8, marginTop: 4 } },
+            '“Narx eskirgan” degani: 30 kundan beri yangilanmagan yoki sanasi noma’lum, do‘kondan so‘rang.',
+          ),
         h(
           View,
           { wrap: false },
-          h(Text, { style: s.h2 }, 'Rasm bo‘yicha izoh'),
-          h(Text, { style: [s.muted, { marginBottom: 4 }] }, 'Buni sun’iy intellekt yozgan, xato bo‘lishi mumkin.'),
-          h(Text, { style: { marginBottom: 4 } }, aiNotes.summary),
-          h(List, { items: [...aiNotes.observations, ...aiNotes.askMaster.map((x) => `Usta tekshirsin: ${x}`)] }),
+          h(Text, { style: s.h2 }, 'Ish haqi'),
+          result.labourLines.map((line) =>
+            h(
+              View,
+              { key: line.id, style: s.cellRow },
+              h(Text, { style: { flex: 3.6 } }, line.name),
+              h(Text, { style: [s.num, { flex: 1 }] }, formatNumber(line.quantity, 1), ' ', line.unit),
+              h(Text, { style: [s.num, { flex: 2.1 }] }, formatRange(line.cost)),
+            ),
+          ),
         ),
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, national ? 'Narxi olingan sotuvchilar' : 'Do‘konlar'),
+          [...shops.values()].map((o) =>
+            h(
+              View,
+              { key: o.shopId, style: s.cellRow },
+              h(Text, { style: { flex: 1 } }, o.national && o.shopCity ? `${o.shopName}, ${o.shopCity}` : o.shopName),
+              h(Text, null, o.shopPhone || 'telefoni topilmadi'),
+            ),
+          ),
+        ),
+        localShops.length > 0 &&
+          h(
+            View,
+            { wrap: false },
+            h(Text, { style: s.h2 }, `${input.city}dagi do‘konlar`),
+            h(
+              Text,
+              { style: [s.muted, { marginBottom: 4 }] },
+              'Narxni telefon qilib so‘rang, ular narxini internetda e’lon qilmagan.',
+            ),
+            localShops.map((x) =>
+              h(
+                View,
+                { key: x.name, style: s.cellRow },
+                h(Text, { style: { flex: 1 } }, [x.name, x.sells, x.address].filter(Boolean).join(', ')),
+                h(Text, null, x.phone),
+              ),
+            ),
+          ),
+        h(
+          View,
+          null,
+          h(Text, { style: s.h2, minPresenceAhead: 60 }, 'Nimani qachon sotib olish kerak'),
+          buyingOrder(level.lines).map((step) =>
+            h(
+              View,
+              { key: step.title, style: { marginBottom: 6 }, wrap: false },
+              h(Text, { style: { fontWeight: 700 } }, step.title),
+              h(Text, { style: s.muted }, step.why),
+              h(Text, null, step.lines.map((l) => `${l.name}: ${l.packs} × ${l.packName}`).join('; ')),
+            ),
+          ),
+        ),
+        h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Ish tartibi'), h(List, { items: workOrder(input), numbered: true })),
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, 'Ish kunlari, taxminan'),
+          stages.map((x) =>
+            h(
+              View,
+              { key: x.name, style: s.cellRow },
+              h(Text, { style: { flex: 1 } }, x.name),
+              h(Text, null, x.days.min === x.days.max ? `${x.days.min} kun` : `${x.days.min}–${x.days.max} kun`),
+            ),
+          ),
+          h(
+            Text,
+            { style: [s.muted, { fontSize: 8, marginTop: 4 }] },
+            'Bitta usta va yordamchi uchun taxmin. Qurish vaqti qadoqda yozilgan, aniq muddatni usta aytadi.',
+          ),
+        ),
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, 'Kerakli asboblar'),
+          h(Text, { style: [s.muted, { marginBottom: 4 }] }, TOOLS_NOTE),
+          h(List, { items: TOOLS_NEEDED }),
+        ),
+        h(View, { wrap: false }, h(Text, { style: s.h2 }, 'Usta albatta tekshirsin'), h(List, { items: masterChecks(input) })),
+        h(
+          View,
+          { wrap: false },
+          h(Text, { style: s.h2 }, 'Fasl va hududga oid maslahat'),
+          h(List, { items: seasonAdvice(input.city, new Date()) }),
+        ),
+        aiNotes &&
+          h(
+            View,
+            { wrap: false },
+            h(Text, { style: s.h2 }, 'Rasm bo‘yicha izoh'),
+            h(Text, { style: [s.muted, { marginBottom: 4 }] }, 'Buni sun’iy intellekt yozgan, xato bo‘lishi mumkin.'),
+            h(Text, { style: { marginBottom: 4 } }, aiNotes.summary),
+            h(List, { items: [...aiNotes.observations, ...aiNotes.askMaster.map((x) => `Usta tekshirsin: ${x}`)] }),
+          ),
+      ),
     ),
   );
 }

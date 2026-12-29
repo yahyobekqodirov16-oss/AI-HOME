@@ -1,23 +1,30 @@
 /* Added for AI HOME: the dark colours of the Mini App, and the simple view for phones. */
+/* Black and white, as in the Mini App. */
 :root {
+  --color-accent-50: #eeeeee;
+  --color-accent-100: #dddddd;
+  --color-accent-600: #0a0a0a;
+  --color-accent-700: #0a0a0a;
+  --accent: #0a0a0a;
+  --accent-soft: #dddddd;
   color-scheme: light;
-  --veil: rgb(18 40 45 / 0.4);
+  --veil: rgb(0 0 0 / 0.4);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --color-canvas: #0c1719;
-  --color-paper: #152528;
-  --color-sheet: #20353a;
-  --color-ink: #e9f2f2;
-  --color-graphite: #c9d6d8;
-  --color-line: #2c4349;
-  --color-rule: #3f5a61;
-  --color-mute: #9fb4b9;
-  --color-faint: #8ba2a8;
-  --color-accent-50: #17383f;
-  --color-accent-100: #235560;
-  --color-accent-600: #45b5c6;
-  --color-accent-700: #6cc8d6;
+  --color-canvas: #000000;
+  --color-paper: #1a1a1a;
+  --color-sheet: #2b2b2b;
+  --color-ink: #f7f7f7;
+  --color-graphite: #d6d6d6;
+  --color-line: #333333;
+  --color-rule: #4a4a4a;
+  --color-mute: #b0b0b0;
+  --color-faint: #a0a0a0;
+  --color-accent-50: #303030;
+  --color-accent-100: #444444;
+  --color-accent-600: #f7f7f7;
+  --color-accent-700: #ffffff;
   --color-sage-50: #143526;
   --color-sage-100: #1d4a35;
   --color-sage-600: #6dd39f;
@@ -27,14 +34,14 @@
   --color-red-700: #ffa9ad;
   --color-amber-50: #3d2811;
   --color-amber-700: #ffbe7a;
-  --bg: #0c1719;
-  --paper: #0c1719;
-  --panel: #152528;
-  --line: #2c4349;
-  --ink: #e9f2f2;
-  --muted: #9fb4b9;
-  --accent: #45b5c6;
-  --accent-soft: #235560;
+  --bg: #000000;
+  --paper: #000000;
+  --panel: #1a1a1a;
+  --line: #333333;
+  --ink: #f7f7f7;
+  --muted: #b0b0b0;
+  --accent: #f7f7f7;
+  --accent-soft: #444444;
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -12px rgb(0 0 0 / 0.6);
   --veil: rgb(0 0 0 / 0.6);
 }
@@ -50,7 +57,7 @@
   color: #fff !important;
 }
 [data-theme='dark'] .btn.primary {
-  color: #06262c !important;
+  color: #000000 !important;
 }
 #plan {
   background-image: radial-gradient(var(--color-rule) 0.9px, transparent 0.9px);
@@ -58,16 +65,16 @@
 /* On the dark sheet, walls and sizes are light lines. Only the screen changes, not the drawing itself. */
 [data-theme='dark'] #plan {
   .wall[fill='#5c5750'] {
-    fill: #d3dddf;
+    fill: #e0e0e0;
   }
   .wall[fill='#8a8378'] {
-    fill: #a3b4b8;
+    fill: #ababab;
   }
   #gDims line {
-    stroke: #8ba2a8;
+    stroke: #a0a0a0;
   }
   #gDims text {
-    fill: #b7c7ca;
+    fill: #c8c8c8;
   }
 }
 
@@ -185,4 +192,10 @@ dialog::backdrop {
 body:has(.app.simple) #toast {
   top: 64px;
   bottom: auto;
+}
+
+/* A house made by the Mini App is only looked at: its buttons are around the frame. */
+[data-aihome-view] #pane3d .only3d > div,
+[data-aihome-view] [data-level-switcher] {
+  display: none !important;
 }

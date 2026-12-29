@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, House, Info, LayoutGrid, Package, TriangleAlert } from 'lucide-react';
+import { ChevronRight, House, Info, LayoutGrid, Search, Tag, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Button, Spinner } from './Button.js';
@@ -36,10 +36,10 @@ export function Page({
 }
 
 const TABS = [
-  ['/', 'Bosh sahifa', House],
-  ['/catalogs', 'Kataloglar', BookOpen],
-  ['/materials', 'Xom ashyo', Package],
-  ['/tools', 'Bo‘limlar', LayoutGrid],
+  ['/', 'Bosh sahifa', Search],
+  ['/house', 'Uyim', House],
+  ['/materials', 'Narxlar', Tag],
+  ['/tools', 'Yana', LayoutGrid],
 ] as const;
 function Tabs() {
   return (

@@ -28,9 +28,22 @@ import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/S
 import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
 import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
 import { HousePlanPage } from './pages/HousePlanPage.js';
+import { HouseCatalogPage } from './pages/house/CatalogPage.js';
+import { HouseData } from './pages/house/data.js';
+import {
+  HouseFrontPage,
+  HouseInsidePage,
+  HouseListsPage,
+  HouseMaterialsPage,
+  HousePage,
+  HouseSchemePage,
+  PlotPage,
+} from './pages/house/HousePages.js';
+import { HouseQuestionsPage } from './pages/house/QuestionsPage.js';
+import { InteriorPage, StartPage } from './pages/StartPages.js';
 import { WizardPage } from './pages/WizardPage.js';
 
-const MAIN_SCREENS = ['/', '/catalogs', '/materials', '/tools'];
+const MAIN_SCREENS = ['/', '/house', '/materials', '/tools'];
 
 function BackButton() {
   const navigate = useNavigate();
@@ -77,6 +90,20 @@ function Screens() {
       <BackButton />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/start" element={<StartPage />} />
+        <Route path="/start/interior" element={<InteriorPage />} />
+        <Route path="/house/new" element={<HouseQuestionsPage />} />
+        <Route path="/house/edit" element={<HouseQuestionsPage />} />
+        <Route path="/house" element={<HouseData />}>
+          <Route index element={<HousePage />} />
+          <Route path="plan" element={<HouseSchemePage />} />
+          <Route path="front" element={<HouseFrontPage />} />
+          <Route path="inside" element={<HouseInsidePage />} />
+          <Route path="plot" element={<PlotPage />} />
+          <Route path="materials/rooms" element={<HouseListsPage />} />
+          <Route path="materials" element={<HouseMaterialsPage />} />
+          <Route path="catalog" element={<HouseCatalogPage />} />
+        </Route>
         <Route path="/catalogs" element={<CatalogsPage />} />
         <Route path="/materials" element={<RawMaterialsPage />} />
         <Route path="/materials/:id" element={<MaterialPage />} />
@@ -141,7 +168,7 @@ function Screens() {
 function applyTheme() {
   const dark = webApp()?.colorScheme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const color = dark ? '#0C1719' : '#EEF3F3';
+  const color = dark ? '#000000' : '#ffffff';
   webApp()?.setHeaderColor?.(color);
   webApp()?.setBackgroundColor?.(color);
 }

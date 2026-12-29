@@ -5,6 +5,7 @@ import { projectRooms } from './insights/geometry.ts';
 import { furnitureInRoom, inferRoomUse } from './insights/roomUse.ts';
 import { getEditorHost } from './services/editorHost.ts';
 import { flushPlan } from './services/planSession.ts';
+import type { Project } from './types/project.ts';
 import { translateName } from './i18n/index.ts';
 
 /** Millimetres everywhere, as in the plan. The same shape is described in the Mini App's shared/house-plan.ts. */
@@ -47,10 +48,46 @@ async function rooms(): Promise<AiHomeRoom[]> {
 }
 
 export type AiHomePlan = { rooms: () => Promise<AiHomeRoom[]>; save: () => Promise<boolean> };
+/** Only looks: nothing here is saved, so a house made by the Mini App never touches the customer's own plans. */
+export type AiHomeViewer = {
+  view: (way: 'orbit' | 'top' | 'walk') => void;
+  level: (id: string) => void;
+  /** The whole floor with room names and sizes, for the catalog. */
+  picture: (level: string) => Promise<string>;
+};
 declare global {
   interface Window {
     aiHomePlan?: AiHomePlan;
+    aiHomeViewer?: AiHomeViewer;
+    /** Set by the Mini App around this frame, in the project format of the editor. */
+    aiHomeHouse?: Project;
   }
+}
+/** The house to show when the frame was opened with ?korish. */
+export const houseToShow = (): Project | undefined =>
+  new URLSearchParams(location.search).has('korish') ? window.parent.aiHomeHouse : undefined;
+
+export async function startViewer(): Promise<void> {
+  const host = await getEditorHost();
+  await host.setView('3d');
+  const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
+  const settled = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  window.aiHomeViewer = {
+    view: (way) => {
+      press(`#modes3d [data-mode="${way === 'walk' ? 'walk' : 'orbit'}"]`);
+      if (way !== 'walk') press(way === 'top' ? '#vTop' : '#vIso');
+    },
+    level: (id) => void host.setActiveLevel(id, { silent: true }),
+    picture: async (level) => {
+      press('#modes3d [data-mode="orbit"]');
+      host.setActiveLevel(level, { silent: true });
+      // Furniture models of the floor load after it is shown.
+      await settled(1500);
+      await host.frameCapture();
+      await settled(150);
+      return host.capture();
+    },
+  };
 }
 /** Appears only when the editor works: the Mini App waits for it. */
 export async function startAiHome(): Promise<void> {

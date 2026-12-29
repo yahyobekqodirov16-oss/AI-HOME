@@ -19,7 +19,7 @@ import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 const TOOLS: [string, LucideIcon, string, string][] = [
-  ['/tools/plan', House, 'Uy rejasi va 3D', 'Butun uyni chizing va jihozlang'],
+  ['/tools/plan', House, 'Rejani o‘zim chizaman', 'Devor, mebel va 3D'],
   ['/tools/calc', Calculator, 'Kalkulyatorlar', 'Plitka, bo‘yoq, beton va boshqa'],
   ['/tools/styles', Palette, 'Uslublar', 'Tayyor ko‘rinishlar'],
   ['/tools/guides', Lightbulb, 'Maslahatlar', 'O‘lchash, usta, xarid'],
@@ -30,9 +30,9 @@ export function ToolsPage() {
   const navigate = useNavigate();
   const { user, config } = useSession();
   return (
-    <Page title="Bo‘limlar" about="Hamma asboblar bitta joyda" tabs>
+    <Page title="Yana" about="Hamma asboblar bitta joyda" tabs>
       {/* The same two names as on the first screen. */}
-      <Group title="Katalog tuzish">
+      <Group title="Hammom katalogi">
         <NavRow
           to="/ai"
           icon={<Sparkles size={22} aria-hidden="true" />}

@@ -15,6 +15,10 @@ Changed for AI HOME:
 - Dark mode (`src/theme.ts`, `src/styles/aihome.css`): follows `data-theme` of the Mini App around the editor, in the 3D view too.
 - In 3D, room names that would cover each other are not shown; the bigger room keeps its name.
 - `NewPlanDialog.vue` tells the Mini App when it is open, and does not open the keyboard on a phone.
-- A close button in the pop-up library on touch screens. Colours and font follow the AI HOME brandbook.
+- A close button in the pop-up library on touch screens. The font follows the AI HOME brandbook.
+- Viewer mode (`?korish`, `startViewer` in `src/aihome.ts`): shows the house the Mini App made (`window.parent.aiHomeHouse`), read-only, nothing saved. `window.aiHomeViewer` turns the camera, changes the storey and gives pictures for the catalog; `planEditor.ts` allows `frameCapture` and `capture` there.
+- 3D labels show the clear size of a room ("3,50 × 4,00 m") in place of the area; names at the edge move in, and names that touch on a picture move apart so no size is lost.
+- In viewer mode a walk starts in the emptiest corner of the largest room and looks across it.
+- Black and white like the Mini App.
 
 To update: copy `src` and `public/catalog` from a newer version and repeat these changes.
