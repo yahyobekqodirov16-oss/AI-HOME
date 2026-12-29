@@ -1,4 +1,4 @@
-import { Boxes, Sparkles } from 'lucide-react';
+import { Boxes, House, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { formatNumber } from '../../shared/format.js';
 import { api } from '../api/client.js';
@@ -78,6 +78,12 @@ export function HomePage() {
         </div>
       </section>
       <Group>
+        <NavRow
+          to="/tools/plan"
+          icon={<House size={22} aria-hidden="true" />}
+          title="Uy rejasi va 3D"
+          about="Butun uyni chizing, jihozlang va ichida yuring"
+        />
         {stories.length > 0 ? (
           <NavRow to="/stories" title="Hamma uylar va fikrlar" about="Rasm, video va mijozlar so‘zi" />
         ) : (

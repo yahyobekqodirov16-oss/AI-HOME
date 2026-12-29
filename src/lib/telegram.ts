@@ -8,6 +8,9 @@ interface WebApp {
   close(): void;
   setHeaderColor?(color: string): void;
   setBackgroundColor?(color: string): void;
+  /** Bot API 7.7 and newer. */
+  disableVerticalSwipes?(): void;
+  enableVerticalSwipes?(): void;
   onEvent(event: 'themeChanged', handler: () => void): void;
   offEvent(event: 'themeChanged', handler: () => void): void;
   /** These return the button itself. "unknown" stops an effect from returning it: React would call it as a clean-up and crash. */

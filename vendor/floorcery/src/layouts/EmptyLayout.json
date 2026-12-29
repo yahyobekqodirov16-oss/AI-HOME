@@ -1,0 +1,39 @@
+{
+  "layoutType": "empty",
+  "furniture": [],
+  "rooms": {
+    "space": {
+      "name": "Open Space",
+      "mat": "tile800"
+    }
+  },
+  "architecture": {
+    "version": 2,
+    "walls": [
+      [0, -180, 8000, 0, "e"],
+      [-180, -180, 0, 6180, "e"],
+      [8000, -180, 8180, 6180, "e"],
+      [0, 6000, 8000, 6180, "e"]
+    ],
+    "windows": [],
+    "doors": [],
+    "slides": [],
+    "rooms": [
+      {
+        "id": "space",
+        "name": "Open Space",
+        "poly": [
+          [0, 0],
+          [8000, 0],
+          [8000, 6000],
+          [0, 6000]
+        ],
+        "mat": "tile800",
+        "at": [4000, 3000]
+      }
+    ]
+  },
+  "demolished": [],
+  "measures": [],
+  "archVersion": 0
+}

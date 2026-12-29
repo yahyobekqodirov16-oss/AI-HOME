@@ -1,4 +1,4 @@
-import { STYLES, type ProjectInput } from '../../shared/domain.js';
+import { STYLES, projectInput, type ProjectInput } from '../../shared/domain.js';
 
 export const ROOM_SIZES = ['length', 'width'] as const;
 export const OTHER_SIZES = ['height', 'doorWidth', 'doorHeight'] as const;
@@ -40,6 +40,11 @@ export function savedDraft(empty: Draft, cities: string[]): Draft {
     }
     if (wet === 'dush' || wet === 'vanna') draft.wet = wet;
     draft.style = STYLES.find((s) => s.id === style)?.id ?? empty.style;
+    // Places that came from the house plan.
+    const layout = projectInput.shape.layout.safeParse(sizes.layout).data;
+    const doorAt = projectInput.shape.doorAt.safeParse(sizes.doorAt).data;
+    if (layout) draft.layout = layout;
+    if (doorAt !== undefined) draft.doorAt = doorAt;
     draft.city = cities.find((name) => name === city) ?? empty.city;
     return draft;
   } catch {

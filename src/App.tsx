@@ -27,6 +27,7 @@ import { StudioPage } from './pages/project/StudioPage.js';
 import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/StoryPages.js';
 import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
 import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
+import { HousePlanPage } from './pages/HousePlanPage.js';
 import { WizardPage } from './pages/WizardPage.js';
 
 const MAIN_SCREENS = ['/', '/catalogs', '/materials', '/tools'];
@@ -80,6 +81,7 @@ function Screens() {
         <Route path="/materials" element={<RawMaterialsPage />} />
         <Route path="/materials/:id" element={<MaterialPage />} />
         <Route path="/tools" element={<ToolsPage />} />
+        <Route path="/tools/plan" element={<HousePlanPage />} />
         <Route path="/tools/calc" element={<CalculatorsPage />} />
         <Route path="/tools/calc/:id" element={<CalculatorPage />} />
         <Route path="/tools/styles" element={<StylesPage />} />

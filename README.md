@@ -43,6 +43,7 @@ Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay bos
 ```bash
 npm run dev:api      # API, 3001-port
 npm run dev:web      # Mini App, /api so'rovlari 3001-portga o'tadi
+npm run dev:plan     # uy rejasi muharriri (vendor/floorcery), 5174-port
 npm run typecheck
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/aihome_test npm test
 ```

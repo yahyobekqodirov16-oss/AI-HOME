@@ -1,0 +1,16 @@
+# Floorcery in AI HOME
+
+Source: [kafk3d/floorcery](https://github.com/kafk3d/floorcery) 2.0.0, commit `a471b9b` (29 December 2026), MIT, see `LICENSE`.
+Not taken: its tests, docs, MCP server, agent pages and scripts.
+
+Changed for AI HOME:
+
+- `src/aihome.ts` (new) and one call in `src/main.ts`: `window.aiHomePlan` gives the Mini App the drawn rooms, doors and fixtures. The other side is `shared/house-plan.ts` and `src/pages/HousePlanPage.tsx`.
+- `src/i18n`: Uzbek added (`uz.json`) and made the default; text without an Uzbek translation is shown in Russian. Only Uzbek, Russian and English are kept.
+- Built under `/uy-rejasi/` into the Mini App's `dist`.
+- Not shown: Floorcery logo and link, agent connection, file export and print (downloads do not work reliably inside Telegram), home record, cost estimates, quotes and work plans (their prices are not from Uzbekistan).
+- `src/services/autoScaleEngine.ts` no longer loads OCR code from a CDN: the scale of a traced picture is set by hand.
+- The first visit opens the list of ready plans, and the guided tour starts only on request.
+- A close button in the pop-up library on touch screens. Colours and font follow the AI HOME brandbook.
+
+To update: copy `src` and `public/catalog` from a newer version and repeat these changes.
