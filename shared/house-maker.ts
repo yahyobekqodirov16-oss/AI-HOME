@@ -5,6 +5,7 @@
  * the usual one for brick, not a structural calculation.
  */
 import { WALL } from './wall.js';
+import { CAR_BODIES, CAR_COLOURS } from './car-shape.js';
 import { THING_KINDS } from './yard-things.js';
 import { z } from 'zod';
 import { FIXED, PIECES, lookInput, lookOf, modelOf, type ModelId } from './house-look.js';
@@ -113,7 +114,9 @@ export const yardInput = z.object({
   home: z.object({ x: onPlot, y: onPlot }).optional(),
   gate: z.enum(['chap', 'ong']).optional(),
   /** False: not wanted. Without a place the program finds one. */
-  things: z.partialRecord(z.enum(THING_KINDS), z.union([z.literal(false), z.object({ x: onPlot, y: onPlot, w: onPlot, d: onPlot }).partial()])).optional(),
+  things: z.partialRecord(z.enum(THING_KINDS), z.union([z.literal(false), z.object({ x: onPlot, y: onPlot, w: onPlot, d: onPlot, turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]) }).partial()])).optional(),
+  /** The cars of the family; without a word one white sedan stands there. */
+  cars: z.array(z.object({ body: z.enum(CAR_BODIES), colour: z.enum(CAR_COLOURS) })).max(3).optional(),
 });
 export type YardWish = z.infer<typeof yardInput>;
 /** A room by itself: the furniture needs the least, a smaller room is refused and not drawn wrongly. Millimetres. */

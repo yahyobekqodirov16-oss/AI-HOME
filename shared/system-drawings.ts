@@ -3,8 +3,11 @@ import { outline } from './house-shape.js';
 import { SMALL, box, chain, columns, fit, furniture, metres, opening, roomNumber, scaled, sizeText, type Ink, type Shape, type Sheet } from './drawing.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { PLACE, SIDE_NAME, electricPlan, heatPlan, northTurn, radiators, streetOf, sunDays, waterPlan, type Edge, type Line, type Socket } from './systems.js';
-import { isBuilding } from './yard-things.js';
-import { makeYard, type AreaKind, type PipeKind, type Yard } from './yard.js';
+import { CAR_FORMS, CAR_NAMES, CAR_PAINT, carOutline } from './car-shape.js';
+import { boundsOf } from './piece-blocks.js';
+import { blocksOfExtra } from './yard-shapes.js';
+import { THINGS, isBuilding } from './yard-things.js';
+import { makeYard, type AreaKind, type PipeKind, type Yard, type YardCar, type YardPiece } from './yard.js';
 
 const rad = Math.PI / 180;
 export const INK = { cold: '#1565c0', hot: '#d0342c', sewer: '#7a4f23', power: '#b36b00', air: '#2e7d5b', sun: '#d98a00' } as const satisfies Record<string, Ink>;
@@ -45,6 +48,32 @@ const LOOK: Record<AreaKind, Ink> = {
 const CROWN: Record<string, Ink> = { chinor: '#9fc08a', atirgul: '#d56a83' };
 
 const total = (yard: Yard) => yard.D + yard.street.garden + yard.street.walk + yard.street.ditch + yard.street.road;
+/** A thing of the yard seen from above: its larger parts, the higher ones over the lower. */
+function pieceFromAbove(s: YardPiece): Shape[] {
+  const [w, d] = s.turn % 180 ? [s.d, s.w] : [s.w, s.d];
+  const [cos, sin] = [Math.cos((s.turn * Math.PI) / 180), Math.sin((s.turn * Math.PI) / 180)];
+  const at = (x: number, z: number): [number, number] => [s.x + s.w / 2 + x * cos - z * sin, s.y + s.d / 2 + x * sin + z * cos];
+  const parts = blocksOfExtra(s.kind, w, d, THINGS[s.kind].h).map((b) => ({ b, k: boundsOf(b) }));
+  const large = parts.filter(({ k }) => (k.x[1] - k.x[0]) * (k.z[1] - k.z[0]) > (w * d) / 40).sort((a, b) => a.k.up[1] - b.k.up[1]);
+  return large.map(({ b, k }): Shape => {
+    const look: { fill: Ink; stroke: Ink; width: number } = { fill: ABOVE[b.paint] ?? 'paper', stroke: '#6d6a63', width: 14 };
+    const flat = (b.round || b.ball) && !b.lean && !b.roll && Math.abs(b.w - b.d) < 1;
+    if (flat) {
+      const [x, y] = at(b.x, b.z);
+      return { t: 'circle', x, y, r: Math.max(b.w, b.top ?? 0) / 2, ...look };
+    }
+    return { t: 'poly', points: [at(k.x[0], k.z[0]), at(k.x[1], k.z[0]), at(k.x[1], k.z[1]), at(k.x[0], k.z[1])], ...look };
+  });
+}
+const ABOVE: Record<string, Ink> = { soft: '#d9a58c', quiet: '#efe9dc', wood: '#d9bd97', metal: '#9a9da0', steel: '#d4d6d8', glass: '#e3f0f0', water: '#a9d3e6', stone: '#e2ddd2', red: '#d58f86', blue: '#9db8d1', green: '#a9c39c', sand: '#efe0b8', leaf: '#9fc08a', clay: '#cfa88f', screen: '#85888a' };
+function carFromAbove(c: YardCar): Shape[] {
+  const { body, glass } = carOutline(c.body);
+  const at = ([x, z]: [number, number]): [number, number] => [c.x + x, c.y + z];
+  return [
+    { t: 'poly', points: body.map(at), fill: 'paper', stroke: '#3c4043', width: 34 },
+    ...glass.map((p): Shape => ({ t: 'poly', points: p.map(at), fill: '#b9c6cc', stroke: '#3c4043', width: 14 })),
+  ];
+}
 /** Everything that stands on the plot, pale when pipes are drawn over it. */
 function ground(yard: Yard, pale: boolean): Shape[] {
   const { W, D } = yard;
@@ -68,6 +97,10 @@ function ground(yard: Yard, pale: boolean): Shape[] {
   for (const s of yard.sheds) {
     const closed = s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'tandir');
     shapes.push(box(s.x, s.y, s.w, s.d, { fill: s.kind === 'hovuz' ? light('#a9d3e6') : closed ? 'paper' : 'none' as Ink, stroke: closed ? 'ink' : 'soft', width: closed ? line * 2 : line }));
+  }
+  if (!pale) {
+    for (const s of yard.extras) shapes.push(...pieceFromAbove(s));
+    for (const c of yard.cars) shapes.push(...carFromAbove(c));
   }
   if (!pale)
     for (const p of yard.trees)
@@ -100,6 +133,8 @@ export function plotItems(house: House): { n: number; name: string; size: string
     if (a) items.push({ name, size: sizeText(a.w, a.d), x: a.x + a.w / 2, y: a.y + a.d * 0.72 });
   }
   for (const s of yard.sheds) items.push({ name: s.name, size: sizeText(s.w, s.d), x: s.x + s.w / 2, y: s.y + (s.kind === 'so‘ri' ? s.d * 0.75 : s.kind === 'ayvoncha' ? 350 : s.d * (s.kind === 'avto' ? 0.3 : 0.5)) });
+  const open = area('Mashina joyi');
+  if (open) items.push({ name: open.name, size: sizeText(open.w, open.d), x: open.x + open.w / 2, y: open.y + 500 });
   for (const kind of ['maysa', 'gulzor', 'ekin'] as const) {
     const list = yard.areas.filter((a) => a.kind === kind);
     const big = [...list].sort((a, b) => b.w * b.d - a.w * a.d)[0];
@@ -127,6 +162,23 @@ export function gardenSheet(house: House): Sheet {
   shapes.push(...chains(yard, size, [0, h.x, h.x + h.w, W], [0, h.y, h.y + h.d, D]));
   shapes.push(...compass(house, W - size * 3.4, total(yard) - size * 3.2, size * 1.5));
   return sheetOf('Hovli rejasi', yard, size, shapes);
+}
+const CAR_PLACE: Record<YardCar['place'], string> = { garaj: 'Garaj ichida', soyabon: 'Avto soyaboni ostida', 'ochiq joy': 'Ochiq mashina joyida', 'avto yo‘l': 'Avto yo‘lda, darvozadan keyin' };
+/** The cars and the smaller things have a drawing and numbers of their own: the plan of the plot has enough of them. */
+export function extraItems(house: House): { n: number; name: string; size: string; about: string; x: number; y: number }[] {
+  const yard = makeYard(house);
+  return [
+    ...yard.cars.map((c, i) => ({ name: `${i + 1}-mashina: ${CAR_NAMES[c.body].toLowerCase()}, ${CAR_PAINT[c.colour][0].toLowerCase()}`, size: sizeText(CAR_FORMS[c.body].w, CAR_FORMS[c.body].l), about: CAR_PLACE[c.place], x: c.x, y: c.y })),
+    ...yard.extras.map((s) => ({ name: s.name, size: s.turn % 180 ? sizeText(s.d, s.w) : sizeText(s.w, s.d), about: THINGS[s.kind].about, x: s.x + s.w / 2, y: s.y + s.d / 2 })),
+  ].map((x, i) => ({ n: i + 1, ...x }));
+}
+export function extrasSheet(house: House): Sheet {
+  const yard = makeYard(house);
+  const size = total(yard) / 62;
+  const h = yard.house;
+  const shapes = [...ground(yard, false), text(h.x + h.w / 2, h.y + h.d / 2, 'UY', size * 1.9, { bold: true })];
+  for (const i of extraItems(house)) shapes.push(...badge(i.x, i.y, i.n, size));
+  return sheetOf('Mashinalar va hovli jihozlari', yard, size, shapes);
 }
 const POINT: Record<Yard['points'][number]['kind'], string> = { 'suv-hisoblagich': 'Suv hisoblagichi', kuzatuv: 'Kuzatuv', septik: 'Septik', 'jo‘mrak': 'Jo‘mrak', chiroq: 'Chiroq', elektr: 'Elektr' };
 export function pipesSheet(house: House): Sheet {
