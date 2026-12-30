@@ -82,7 +82,8 @@ export type Job =
 /** The next thing for the drawing computer: the oldest order first, its first pictures first. */
 export async function nextJob(db: Database, { now = new Date(), restart = false } = {}): Promise<Job | null> {
   // The computer has just been switched on: what it had taken before is not being drawn by anyone.
-  if (restart) await db.update(catalogPictures).set({ takenAt: null }).where(waiting);
+  // What did not come out then gets another chance.
+  if (restart) await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(isNull(catalogPictures.data));
   const orders = await db.select().from(catalogOrders).where(inArray(catalogOrders.status, [...OPEN])).orderBy(asc(catalogOrders.createdAt)).limit(20);
   for (const order of orders) {
     const own = eq(catalogPictures.orderId, order.id);
@@ -127,13 +128,26 @@ export async function skipPicture(db: Database, order: string, name: string): Pr
 
 /** Making the PDF costs seconds of server time: an order that never arrives must not use up the month's share. */
 const MAX_TRIES = 4;
+/** A catalog may go without a picture or two, not without its pictures. */
+const MOST_MISSING = 0.1;
+/** again: too many pictures are missing, they are drawn once more. */
+export type Finish = 'sent' | 'again' | 'failed' | 'waiting';
 /** Makes the PDF of an order whose pictures are ready, gives it to `send`, and forgets the pictures. */
-export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer) => Promise<void>): Promise<boolean> {
+export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer) => Promise<void>): Promise<Finish> {
   const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), inArray(catalogOrders.status, [...OPEN])));
-  if (!order) return false;
+  if (!order) return 'waiting';
   const rows = await db.select().from(catalogPictures).where(eq(catalogPictures.orderId, id));
-  if (rows.some((r) => !r.data && !r.skipped)) return false;
+  if (rows.some((r) => !r.data && !r.skipped)) return 'waiting';
   await db.update(catalogOrders).set({ tries: order.tries + 1 }).where(eq(catalogOrders.id, id));
+  if (rows.filter((r) => !r.data).length > Math.max(1, rows.length * MOST_MISSING)) {
+    if (order.tries + 1 < MAX_TRIES) {
+      await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(and(eq(catalogPictures.orderId, id), isNull(catalogPictures.data)));
+      return 'again';
+    }
+    await setStatus(db, id, 'xato');
+    await db.delete(catalogPictures).where(eq(catalogPictures.orderId, id));
+    return 'failed';
+  }
   const house = houseOf(order);
   const [{ renderHousePdf }, { pictureMarks }] = await Promise.all([import('../pdf/house.js'), scenes()]);
   const files = Object.fromEntries(rows.flatMap((r) => (r.data ? [[r.name, r.data]] : [])));
@@ -141,11 +155,13 @@ export async function finishOrder(db: Database, id: string, send: (userId: numbe
   try {
     await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part));
   } catch (error) {
-    // The customer blocked the bot: asking again and again would not help. Anything else is tried again later, a few times.
-    if ((error as { code?: string }).code !== 'bot_blocked' && order.tries + 1 < MAX_TRIES) throw error;
+    // The customer blocked the bot, or the numbers do not agree: asking again would not help. Anything else is tried again later, a few times.
+    const { code } = error as { code?: string };
+    if (code === 'catalog_mistake') console.error('Catalog check failed:', id, (error as Error).message);
+    if (code !== 'bot_blocked' && code !== 'catalog_mistake' && order.tries + 1 < MAX_TRIES) throw error;
     status = 'xato';
   }
   await setStatus(db, id, status);
   await db.delete(catalogPictures).where(eq(catalogPictures.orderId, id));
-  return status === 'yuborildi';
+  return status === 'yuborildi' ? 'sent' : 'failed';
 }

@@ -10,6 +10,8 @@ Mijoz ilovada katalog buyurtma qiladi. Shu dastur kompyuterda ishlab, navbatdagi
 
 Kuniga bir marta yoqib, "Navbat bo'sh" degan yozuv chiqquncha qoldirish yetadi. Oynani yopsangiz, qolgan rasmlar keyingi safar davom etadi.
 
+Har safar avval bitta kichik sinov rasmi chiziladi. U chiqmasa, dastur buyurtmalarga tegmasdan to'xtaydi va sababini yozadi. Windows'da Microsoft Visual C++ qo'shimchasi yetishmasa, `boshlash.bat` uni Microsoft saytidan o'zi o'rnatadi (Windows ruxsat so'raydi).
+
 Videokarta drayveri yangi bo'lsin. Videokarta ishlamasa, dastur protsessorda chizadi, faqat sekinroq.
 
 ## Fayllar

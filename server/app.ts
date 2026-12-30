@@ -67,7 +67,7 @@ import {
   ownStories,
   setStoryStatus,
 } from './services/stories.js';
-import { makeHouse } from '../shared/house-maker.js';
+import { makeHouse, type House } from '../shared/house-maker.js';
 import { cancelOrder, createOrder, finishOrder, lastOrder, nextJob, savePicture, skipPicture } from './services/orders.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
@@ -271,11 +271,25 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     return c.json({ ok: true });
   });
 
+  /** The house is looked through before anything is drawn: nobody should wait a day for a catalog that cannot go out. */
+  const refuseMistakes = async (house: House) => {
+    const { mistakes } = await import('../shared/house-check.js');
+    const wrong = mistakes(house);
+    if (!wrong.length) return;
+    console.error('Catalog check failed:', JSON.stringify(house.input), wrong.join(' | '));
+    defer(
+      bot
+        .notifyAdmins(`Katalog tekshiruvdan o‘tmadi, mijozga yuborilmadi.\n${wrong.join('\n')}\n${JSON.stringify(house.input)}`)
+        .catch((error: unknown) => console.error('Check notice failed:', error)),
+    );
+    throw new ApiError(422, 'catalog_mistake', 'Bu uyning hisobida xato topildi, shuning uchun katalog chiqarilmadi. Xabar bizga yetdi, tuzatamiz.');
+  };
   /** Only the drawings, at once. */
   app.post('/houses/pdf', auth, check('json', houseCatalogInput), async (c) => {
     const { house: answers, part } = c.req.valid('json');
     const house = makeHouse(answers);
     if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
+    await refuseMistakes(house);
     if (!(await takeQuota(db, c.get('userId'), 'pdf', PDFS_PER_DAY))) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
     }
@@ -289,6 +303,7 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     const userId = c.get('userId');
     const house = makeHouse(answers);
     if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
+    await refuseMistakes(house);
     if (!(await takeQuota(db, userId, 'pdf', PDFS_PER_DAY))) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p buyurtma berildi. Ertaga davom eting.');
     }
@@ -335,9 +350,17 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     const { id, name } = c.req.valid('param');
     return c.json({ skipped: await skipPicture(db, id, name) });
   });
-  app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) =>
-    c.json({ sent: await finishOrder(db, c.req.valid('param').id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf)) }),
-  );
+  app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) => {
+    const { id } = c.req.valid('param');
+    const end = await finishOrder(db, id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf));
+    if (end === 'failed')
+      defer(
+        bot
+          .notifyAdmins(`Katalog buyurtmasi ${id.slice(0, 8)} mijozga yuborilmadi: rasmlari chiqmagan, hisobi mos kelmagan yoki mijoz botni to‘xtatgan.`)
+          .catch((error: unknown) => console.error('Order notice failed:', error)),
+      );
+    return c.json({ sent: end === 'sent', again: end === 'again' });
+  });
 
   app.post('/projects/:id/lead', auth, check('param', idParam), check('json', leadInput), async (c) => {
     const userId = c.get('userId');

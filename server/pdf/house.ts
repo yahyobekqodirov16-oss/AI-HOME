@@ -47,6 +47,7 @@ import {
 import type { StagePicture } from '../../shared/stage-pictures.js';
 import { INK, electricSheet, gardenSheet, heatSheet, pipesSheet, plotItems, raySheet, socketSign, sunSheet, waterSheet } from '../../shared/system-drawings.js';
 import { PLACE, SIDE_NAME, SYSTEM_RULES, heatRows, placements, streetOf, sunDays, systemRows } from '../../shared/systems.js';
+import { checkHouse, forEngineer, mistakes } from '../../shared/house-check.js';
 import { YARD_NORM, makeYard, yardAreas, yardList, yardRules } from '../../shared/yard.js';
 import type { PictureMark } from '../scene/catalog.js';
 import { detailSheets, legendSheet } from '../../shared/detail-drawings.js';
@@ -732,6 +733,54 @@ const PAPERS = [
   'Yopiladigan ishlar dalolatnomasi: xandaq tagi, armatura, belbog‘ va gidroizolyatsiya yopilishidan oldin yoziladi.',
 ];
 
+const RESULT = { mos: 'Mos', qarang: 'Muhandis ko‘radi', xato: 'Xato' } as const;
+/** Every amount worked out in full, what the program checked by itself, and what only a person can confirm. */
+function checkPages(house: House): CatalogPage[] {
+  const part = PART.sums;
+  const all = stages(house);
+  const sheet = (from: number, to: number) =>
+    h(
+      View,
+      null,
+      all.slice(from, to).map((stage, i) =>
+        h(
+          View,
+          { key: stage.id, style: { marginBottom: 6 } },
+          h(Heading, null, `${from + i + 1}. ${stage.name}`),
+          h(Table, {
+            tight: true,
+            columns: [['Nima', 1.3], ['Izohi', 2], ['Hisobi, metr va kilogrammda', 3.6], ['Natija', 0.7, 'num']],
+            rows: stage.amounts.map((a) => [a.name, a.how, a.calc, `${formatNumber(a.value, a.digits)} ${a.unit}`]),
+          }),
+        ),
+      ),
+      small('1 metr armatura: Ø6 0,222 kg, Ø8 0,395 kg, Ø10 0,617 kg, Ø12 0,888 kg. × 1,1 va × 1,05: ulash va zaxira. 0,26 × 0,075: choki bilan bitta g‘isht yuzi.'),
+    );
+  const note = 'Istalgan qatorni kalkulyatorda qayta hisoblab ko‘ring';
+  return [
+    { part, title: 'Hisob daftari: yer, xandaq, poydevor', note, body: sheet(0, 3) },
+    { part, title: 'Hisob daftari: devor va yopma', note, body: sheet(3, 5) },
+    { part, title: 'Hisob daftari: tom', note, body: sheet(5, 6) },
+    {
+      part,
+      title: 'Avtomatik tekshiruv',
+      note: 'Katalog yuborilishidan oldin dastur o‘zi tekshirgan',
+      body: h(
+        View,
+        null,
+        h(Table, { columns: [['Nima tekshirildi', 1.4], ['Nima bilan solishtirildi', 4], ['Natija', 0.9]], rows: checkHouse(house).map((c) => [c.name, c.how, RESULT[c.result]]) }),
+        h(Text, { style: { marginTop: 8, color: warn } }, 'Bu tekshiruv raqamlar va chizmalar bir-biriga mosligini ko‘rsatadi. Uyning mustahkamligini isbotlamaydi: buni konstruktor hisoblaydi.'),
+      ),
+    },
+    {
+      part,
+      title: 'Muhandis tasdiqlashi shart',
+      note: 'Bularsiz qurilish boshlanmaydi',
+      body: h(Table, { columns: [['Nima', 1.5], ['Katalogdagi boshlang‘ich qiymat', 3.4], ['Kim tasdiqlaydi', 1.2]], rows: forEngineer(house).map((a) => [a.what, a.here, a.who]) }),
+    },
+  ];
+}
+
 function sumPages(house: House, scope: CatalogPart): CatalogPage[] {
   const part = PART.sums;
   const group = (name: string, about: string, rows: string[][]) =>
@@ -793,6 +842,7 @@ function sumPages(house: House, scope: CatalogPart): CatalogPage[] {
           ),
         ),
       },
+      ...checkPages(house),
     );
   else pages.push({ part, title: 'Hamma material', note: 'Narxsiz: narx do‘kondan so‘raladi', body: h(View, null, finishes) });
   return pages;
@@ -854,7 +904,7 @@ function plotPages(house: House): CatalogPage[] {
           h(Table, {
             tight: true,
             columns: [['Qismi', 1.6], ['Maydoni', 1, 'num'], ['Ulushi', 0.8, 'num']],
-            rows: ([['Uy va ayvon', areas.house], ['Yo‘l va yo‘laklar', areas.paved], ['Ko‘kalam', areas.green]] as const).map(([n, a]) => [n, m2(a), `${formatNumber((a / areas.plot) * 100, 0)} %`]),
+            rows: ([['Uy va ayvon', areas.house], ['Yo‘l va yo‘laklar', areas.paved], ...(areas.sheds ? [['Qozonxona', areas.sheds] as const] : []), ['Ko‘kalam', areas.green]] as const).map(([n, a]) => [n, m2(a), `${formatNumber((a / areas.plot) * 100, 0)} %`]),
             total: ['Butun yer', m2(areas.plot), ''],
           }),
         ),
@@ -1224,7 +1274,13 @@ function Album({ house, pictures, scope }: { house: House; pictures: HousePictur
 export const catalogLength = (house: House, pictures: HousePictures = {}, scope: CatalogPart = 'uy'): number =>
   catalogPages(house, pictures, scope).length + 2;
 
+/** Numbers that do not agree with one another must not reach a customer. */
+export class CatalogMistake extends Error {
+  readonly code = 'catalog_mistake';
+}
 export async function renderHousePdf(house: House, pictures: HousePictures = {}, scope: CatalogPart = 'uy'): Promise<Buffer> {
+  const wrong = mistakes(house);
+  if (wrong.length) throw new CatalogMistake(wrong.join(' | '));
   // A picture that cannot be read must not cost the customer the catalog.
   return renderToBuffer(Album({ house, pictures, scope })).catch((error: unknown) => {
     console.error('House PDF picture failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown');

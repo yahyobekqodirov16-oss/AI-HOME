@@ -63,10 +63,18 @@ export interface Amount {
   value: number;
   unit: string;
   digits: number;
-  /** How the number came out, so that it can be checked with a pencil. */
+  /** How the number came out, in short. */
   how: string;
+  /** The same in full, to check with a pencil: house-check.ts works it out again. COUNTED when it is a count of a drawing. */
+  calc: string;
+  /** The answer goes up to a whole number of these. */
+  step: number;
 }
-const amount = (name: string, value: number, unit: string, how: string, digits = 1): Amount => ({ name, value, unit, digits, how });
+export const COUNTED = 'chizmadan sanalgan';
+const amount = (name: string, value: number, unit: string, how: string, calc: string, digits = 1, step = 0): Amount => ({ name, value, unit, digits, how, calc, step });
+/** A number inside a formula: millimetres and grams are kept. */
+const q = (x: number, digits = 3) => formatNumber(x, digits);
+const plus = (parts: string[]) => parts.filter(Boolean).join(' + ');
 const n = (x: number, digits = 1) => formatNumber(x, digits);
 
 /** Middle lines of the walls that carry: the outer ring and the walls of the corridor through the whole house. */
@@ -78,7 +86,9 @@ export function carriers(house: House) {
   const ring = 2 * (Lx + Ly);
   /** Area of a strip along all these lines, corners and crossings once. Square metres. */
   const strip = (outer: number, middle = outer) => m(ring) * m(outer) + lines.length * m(Lx - outer) * m(middle);
-  return { Lx, Ly, lines, ring, total: ring + lines.length * Lx, strip, diagonal: Math.round(Math.hypot(Lx, Ly)) };
+  const stripCalc = (outer: number, middle = outer) =>
+    plus([`${q(m(ring))} × ${q(m(outer))}`, lines.length ? `${lines.length} × ${q(m(Lx - outer))} × ${q(m(middle))}` : '']);
+  return { Lx, Ly, lines, ring, total: ring + lines.length * Lx, strip, stripCalc, diagonal: Math.round(Math.hypot(Lx, Ly)) };
 }
 
 /** Plain brick is allowed only to 12 m between cross walls and, of the usual quality, to one storey: else cores are needed. */
@@ -148,9 +158,13 @@ function cage(length: number, w: number, h: number, bar: number, ring: number, s
   const rings = Math.ceil(length / step) + 1;
   return {
     bars: 4 * m(length) * lap * barWeight(bar),
-    rings: rings * m(2 * (w - 60 + h - 60) + 150) * barWeight(ring),
+    rings: rings * ringLength(w, h) * barWeight(ring),
   };
 }
+
+const ringLength = (w: number, h: number) => m(2 * (w - 60 + h - 60) + 150);
+const cageCalc = (length: number, w: number, h: number, bar: number, ring: number, step: number, lap: number) =>
+  `4 × ${q(m(length))} × ${q(lap)} × ${q(barWeight(bar))} + ${Math.ceil(length / step) + 1} × ${q(ringLength(w, h))} × ${q(barWeight(ring))}`;
 
 export interface GroundStage {
   topsoilArea: number;
@@ -246,22 +260,37 @@ export interface MasonryFloor {
   rows: number;
   joints: number;
 }
-export function masonry(house: House): MasonryFloor[] {
+/** Walls of one thickness on one storey: their length and what is not brick in them, square metres. */
+function wallParts(house: House, floor: HouseFloor, thickness: number) {
   const posts = cores(house);
+
+  const walls = floor.walls.filter((x) => x.thickness === thickness);
+  const ids = new Set(walls.map((x) => x.id));
+  const gaps = floor.gaps.filter((g) => ids.has(g.wall));
+  return {
+    length: m(sum(walls.map((x) => Math.abs(x.x2 - x.x1) + Math.abs(x.y2 - x.y1)))),
+    gaps: sum(gaps.map((g) => m(g.width) * m(g.height))),
+    beams: sum(gaps.map((g) => m(g.width + 2 * (g.width > 1500 ? 350 : 250)) * m(LINTEL.height))),
+    // A core takes its place out of the wall it stands in.
+    cores: sum(
+      posts
+        .filter((c) => (thickness === WALL.outer) === (Math.max(c.w, c.d) === WALL.outer) && thickness !== WALL.part)
+        .map((c) => m(Math.min(c.w, c.d)) * m(CEILING)),
+    ),
+  };
+}
+/** Brick wall of one thickness in the whole house, in full. */
+function wallCalc(house: House, thickness: number): string {
+  const parts = house.floors.map((f) => wallParts(house, f, thickness));
+  const all = (key: 'length' | 'gaps' | 'beams' | 'cores') => sum(parts.map((p) => p[key]));
+  const less = [all('gaps'), all('beams'), all('cores')].filter((x) => x > 0).map((x) => ` − ${q(x, 2)}`);
+  return `${q(all('length'))} × ${q(m(CEILING))}${less.join('')}`;
+}
+export function masonry(house: House): MasonryFloor[] {
   return house.floors.map((floor) => {
     const net = (thickness: number) => {
-      const walls = floor.walls.filter((x) => x.thickness === thickness);
-      const ids = new Set(walls.map((x) => x.id));
-      const gaps = floor.gaps.filter((g) => ids.has(g.wall));
-      const length = sum(walls.map((x) => Math.abs(x.x2 - x.x1) + Math.abs(x.y2 - x.y1)));
-      const beams = sum(gaps.map((g) => m(g.width + 2 * (g.width > 1500 ? 350 : 250)) * m(LINTEL.height)));
-      // A core takes its place out of the wall it stands in.
-      const taken = sum(
-        posts
-          .filter((c) => (thickness === WALL.outer) === (Math.max(c.w, c.d) === WALL.outer) && thickness !== WALL.part)
-          .map((c) => m(Math.min(c.w, c.d)) * m(CEILING)),
-      );
-      return m(length) * m(CEILING) - sum(gaps.map((g) => m(g.width) * m(g.height))) - beams - taken;
+      const p = wallParts(house, floor, thickness);
+      return p.length * m(CEILING) - p.gaps - p.beams - p.cores;
     };
     const { lines } = carriers(house);
     return {
@@ -499,7 +528,30 @@ export function stages(house: House): Stage[] {
   const stemHeight = PLINTH + BASE.depth - BASE.bedding - BASE.padHeight;
   const all = (key: 'outer' | 'middle' | 'part') => sum(walls.map((x) => x[key]));
   const of = (key: keyof FrameStage) => sum(frames.map((x) => x[key]));
-  const lines = `${n(m(c.ring))} m tashqi va ${c.lines.length} × ${n(m(c.Lx))} m ichki`;
+  const P = columns(house).length;
+  const k = c.lines.length;
+  const [w, d] = [m(house.w), m(house.d)];
+  const total = q(m(c.total));
+  const inside = `${q(w)} × (${q(d)} − ${k} × ${q(m(BASE.stemMiddle))})`;
+  const dig = q(m(BASE.depth - BASE.topsoil));
+  const holes = P ? ` + ${P} × 0,9 × 0,9` : '';
+  const fill = BASE.topsoil + PLINTH - BASE.floorConcrete - BASE.floorGravel - BASE.floorFinish;
+  const under = m(stemHeight - PLINTH - BASE.topsoil);
+  const area = { outer: q(all('outer'), 2), middle: q(all('middle'), 2), part: q(all('part'), 2) };
+  const brick = (thickness: number) => `(${wallCalc(house, thickness)}) × ${BRICK_PER_M2[thickness]} × 1,05 ÷ (0,26 × 0,075)`;
+  const beams = lintels(house);
+  /** Lintels of each wall thickness: how many metres of them, how many rings. */
+  const beamKinds = [...new Set(beams.map((b) => b.thickness))].map((t) => {
+    const own = beams.filter((b) => b.thickness === t);
+    return { t, length: m(sum(own.map((b) => b.length * b.count))), rings: sum(own.map((b) => (Math.ceil(b.length / LINTEL.ringStep) + 1) * b.count)) };
+  });
+  /** Cores of one section. */
+  const postKinds = [...new Set(posts.map((p) => `${Math.max(p.w, p.d)}x${Math.min(p.w, p.d)}`))].map((key) => {
+    const [a, b] = key.split('x').map(Number) as [number, number];
+    return { a, b, count: posts.filter((p) => Math.max(p.w, p.d) === a && Math.min(p.w, p.d) === b).length };
+  });
+  const storeys = house.floors.length;
+  const plateHole = sum((house.floors[0] as HouseFloor).rooms.filter((r) => r.use === 'stairs').map((r) => m(r.w) * m(r.d)));
   const list: Stage[] = [
     {
       id: 'yer',
@@ -511,8 +563,8 @@ export function stages(house: House): Stage[] {
         size('Pol sathi hovlidan', `+${PLINTH} mm`, 'odatiy'),
       ],
       amounts: [
-        amount('Tozalanadigan joy', f.topsoilArea, 'm²', 'uy va har tomondan 1 m'),
-        amount('Olinadigan unumdor tuproq', f.topsoil, 'm³', `${n(f.topsoilArea)} m² × 0,2 m`),
+        amount('Tozalanadigan joy', f.topsoilArea, 'm²', 'uy va har tomondan 1 m', `(${q(m(house.outerW))} + 2) × (${q(m(house.outerD + house.porch))} + 2)`),
+        amount('Olinadigan unumdor tuproq', f.topsoil, 'm³', `${n(f.topsoilArea)} m² × 0,2 m`, `${q(f.topsoilArea, 2)} × ${q(m(BASE.topsoil))}`),
       ],
       steps: [
         'Tuproqni tekshirtiring: geolog uy ostidan kamida 2 joydan namuna oladi. Cho‘kadigan tuproq va yer osti suvi poydevorni o‘zgartiradi.',
@@ -530,11 +582,11 @@ export function stages(house: House): Stage[] {
         size('Devorlar uzunligi', `${n(f.length)} m`, 'aniq'),
       ],
       amounts: [
-        amount('Qaziladigan tuproq', f.trench, 'm³', `${n(c.strip(tw))} m² × ${metres(BASE.depth - BASE.topsoil)} m${house.porch ? ', ustunlar bilan' : ''}`),
-        amount('Qum-shag‘al yostiq', f.bedding, 'm³', `xandaq tagiga ${BASE.bedding} mm`),
-        amount('Xandaqqa qaytadigan tuproq', f.backfill, 'm³', 'beton o‘rni ayirilgan'),
-        amount('Pol ostiga to‘ldirish', f.floorFill, 'm³', `${BASE.topsoil + PLINTH - BASE.floorConcrete - BASE.floorGravel - BASE.floorFinish} mm qatlam`),
-        amount(f.away ? 'Olib ketiladigan tuproq' : 'Olib kelinadigan tuproq', f.away || f.floorFill + f.backfill - f.trench, 'm³', 'zich holatda, yumshagani 20–25% ko‘p'),
+        amount('Qaziladigan tuproq', f.trench, 'm³', P ? `(devor osti ${n(c.strip(tw))} m² + ${P} ustun osti ${n(P * 0.81)} m²) × ${dig} m` : `devor osti ${n(c.strip(tw))} m² × ${dig} m`, `(${c.stripCalc(tw)}${holes}) × ${dig}`),
+        amount('Qum-shag‘al yostiq', f.bedding, 'm³', `xandaq tagiga ${BASE.bedding} mm`, `(${c.stripCalc(tw)}${holes}) × ${q(m(BASE.bedding))}`),
+        amount('Xandaqqa qaytadigan tuproq', f.backfill, 'm³', 'qazilgani, minus yostiq va beton o‘rni', `${q(f.trench, 2)} − ${q(f.bedding, 2)} − ${q(f.pad, 2)}${P ? ` − ${P} × 0,36 × ${q(m(BASE.padHeight))}` : ''} − (${c.stripCalc(BASE.stemOuter, BASE.stemMiddle)}${P ? ` + ${P} × 0,09` : ''}) × ${q(under)}`),
+        amount('Pol ostiga to‘ldirish', f.floorFill, 'm³', `${fill} mm qatlam`, `${inside} × ${q(m(fill))}`),
+        amount(f.away ? 'Olib ketiladigan tuproq' : 'Olib kelinadigan tuproq', f.away || f.floorFill + f.backfill - f.trench, 'm³', 'zich holatda, yumshagani 20–25% ko‘p', f.away ? `${q(f.trench, 2)} − ${q(f.backfill, 2)} − ${q(f.floorFill, 2)}` : `${q(f.floorFill, 2)} + ${q(f.backfill, 2)} − ${q(f.trench, 2)}`),
       ],
       steps: [
         'Xandaq tagini tekislang, yumshoq joy qolsa shibbalang. Tagini muhandisga ko‘rsating.',
@@ -555,16 +607,16 @@ export function stages(house: House): Stage[] {
         size('Sement gidroizolyatsiya', '30 mm (111-band)', 'meyor'),
       ],
       amounts: [
-        amount('Tovon betoni', f.pad, 'm³', `${lines}, ${pw} × ${BASE.padHeight} mm`),
-        amount('Tasma betoni', f.stem, 'm³', `balandligi ${metres(stemHeight)} m`),
-        ...(house.porch ? [amount('Ayvon betoni', f.porch, 'm³', `${columns(house).length} ta ustun osti va 120 mm pol`)] : []),
-        amount('Pol osti betoni', f.floorConcrete, 'm³', `${BASE.floorConcrete} mm qatlam`),
-        amount('Pol osti shag‘ali', f.floorGravel, 'm³', `${BASE.floorGravel} mm qatlam`),
-        amount('Armatura Ø12', f.padLong + f.stemBars, 'kg', `${f.padBars + 4} ta × ${n(f.length)} m, 10% ulash`, 0),
-        amount('Armatura Ø10', f.padCross, 'kg', `har 200 mm, ${metres(pw - 80)} m dan`, 0),
-        amount('Armatura Ø8', f.stemRings, 'kg', 'tasma xomuti, har 300 mm', 0),
-        amount('Qolip', f.form, 'm²', 'tovon va tasmaning ikki yoni'),
-        amount('Gidroizolyatsiya', f.waterproof, 'm²', 'tasma usti'),
+        amount('Tovon betoni', f.pad, 'm³', 'uzunligi × eni × balandligi, burchak bir marta', `(${c.stripCalc(pw)}) × ${q(m(BASE.padHeight))}`),
+        amount('Tasma betoni', f.stem, 'm³', `balandligi ${metres(stemHeight)} m, burchak bir marta`, `(${c.stripCalc(BASE.stemOuter, BASE.stemMiddle)}) × ${q(m(stemHeight))}`),
+        ...(house.porch ? [amount('Ayvon betoni', f.porch, 'm³', `${columns(house).length} ta ustun osti va 120 mm pol`, `${P} × (0,36 × ${q(m(BASE.padHeight))} + 0,09 × ${q(m(stemHeight))}) + ${q(m(house.outerW))} × ${q(m(house.porch))} × 0,12`)] : []),
+        amount('Pol osti betoni', f.floorConcrete, 'm³', `${BASE.floorConcrete} mm qatlam`, `${inside} × ${q(m(BASE.floorConcrete))}`),
+        amount('Pol osti shag‘ali', f.floorGravel, 'm³', `${BASE.floorGravel} mm qatlam`, `${inside} × ${q(m(BASE.floorGravel))}`),
+        amount('Armatura Ø12', f.padLong + f.stemBars, 'kg', `${f.padBars + 4} ta × ${n(f.length)} m, 10% ulash`, `${f.padBars + 4} × ${total} × 1,1 × ${q(barWeight(12))}`, 0),
+        amount('Armatura Ø10', f.padCross, 'kg', `har 200 mm, ${metres(pw - 80)} m dan`, `${Math.ceil(c.total / 200)} × ${q(m(pw - 80))} × ${q(barWeight(10))}`, 0),
+        amount('Armatura Ø8', f.stemRings, 'kg', 'tasma xomuti, har 300 mm', `(${plus([[c.ring, BASE.stemOuter], [k * c.Lx, BASE.stemMiddle]].map(([length = 0, wide = 0]) => (length ? `${Math.ceil(length / 300)} × ${q(m(2 * (wide - 80 + stemHeight - 80) + 150))}` : '')))}) × ${q(barWeight(8))}`, 0),
+        amount('Qolip', f.form, 'm²', 'tovon va tasmaning ikki yoni', `2 × ${total} × (${q(m(BASE.padHeight))} + ${q(m(stemHeight))})`),
+        amount('Gidroizolyatsiya', f.waterproof, 'm²', 'tasma usti', c.stripCalc(BASE.stemOuter, BASE.stemMiddle)),
       ],
       steps: [
         'Armatura karkasini yostiqdan 40 mm ko‘taring, burchaklarda egib ulang.',
@@ -586,22 +638,23 @@ export function stages(house: House): Stage[] {
         ...(posts.length ? [size('Temir-beton o‘zak', `${posts.length} ta, 4Ø12, orasi 5 m gacha (233-band)`, 'meyor')] : []),
       ],
       amounts: [
-        amount('G‘isht, tashqi devor', bricks(all('outer'), WALL.outer), 'dona', `${n(all('outer'))} m², 5% zaxira`, 0),
-        amount('G‘isht, ichki devor', bricks(all('middle'), WALL.middle), 'dona', `${n(all('middle'))} m², 5% zaxira`, 0),
-        amount('G‘isht, pardevor', bricks(all('part'), WALL.part), 'dona', `${n(all('part'))} m², 5% zaxira`, 0),
+        amount('G‘isht, tashqi devor', bricks(all('outer'), WALL.outer), 'dona', `${n(all('outer'))} m², 5% zaxira`, brick(WALL.outer), 0, 1),
+        amount('G‘isht, ichki devor', bricks(all('middle'), WALL.middle), 'dona', `${n(all('middle'))} m², 5% zaxira`, brick(WALL.middle), 0, 1),
+        amount('G‘isht, pardevor', bricks(all('part'), WALL.part), 'dona', `${n(all('part'))} m², 5% zaxira`, brick(WALL.part), 0, 1),
         amount(
           'Terish qorishmasi',
           mortar(all('outer'), WALL.outer) + mortar(all('middle'), WALL.middle) + mortar(all('part'), WALL.part),
           'm³',
-          'choki 10 mm',
+          'choki 10 mm, devor yuzi × 1 m² ga ketadigani',
+          `${area.outer} × ${q(mortar(1, WALL.outer), 4)} + ${area.middle} × ${q(mortar(1, WALL.middle), 4)} + ${area.part} × ${q(mortar(1, WALL.part), 4)}`,
         ),
-        amount('Burchak to‘ri', of('mesh'), 'kg', `${sum(walls.map((x) => x.joints))} tutashuv × ${meshRows} qator`, 0),
-        amount('Peremichka betoni', of('lintel'), 'm³', `${sum(lintels(house).map((x) => x.count))} dona`, 2),
-        amount('Peremichka armaturasi', of('lintelSteel'), 'kg', '4Ø12, Ø6 har 150 mm', 0),
+        amount('Burchak to‘ri', of('mesh'), 'kg', `${sum(walls.map((x) => x.joints))} tutashuv × ${meshRows} qator`, `${sum(walls.map((x) => x.joints))} × ${meshRows} × (2 × ${q(m(MESH.length))} × ${q(barWeight(MESH.bar))} + 6 × 0,3 × ${q(barWeight(6))})`, 0),
+        amount('Peremichka betoni', of('lintel'), 'm³', `${sum(beams.map((x) => x.count))} dona`, `(${plus(beamKinds.map((b) => `${q(b.length)} × ${q(m(b.t))}`))}) × ${q(m(LINTEL.height))}`, 2),
+        amount('Peremichka armaturasi', of('lintelSteel'), 'kg', '4Ø12, Ø6 har 150 mm', `4 × ${q(sum(beamKinds.map((b) => b.length)))} × ${q(barWeight(LINTEL.bar))} + (${plus(beamKinds.map((b) => `${b.rings} × ${q(ringLength(b.t, LINTEL.height))}`))}) × ${q(barWeight(LINTEL.ring))}`, 0),
         ...(posts.length
           ? [
-              amount('O‘zak betoni', of('core'), 'm³', `${posts.length} ta × ${house.floors.length} qavat`),
-              amount('O‘zak armaturasi', of('coreSteel'), 'kg', '4Ø12, Ø6 har 200 mm', 0),
+              amount('O‘zak betoni', of('core'), 'm³', `${posts.length} ta × ${storeys} qavat`, `(${plus(postKinds.map((p) => `${p.count} × ${q(m(p.a))} × ${q(m(p.b))}`))}) × ${q(m(CEILING))} × ${storeys}`),
+              amount('O‘zak armaturasi', of('coreSteel'), 'kg', '4Ø12, Ø6 har 200 mm', `(${plus(postKinds.map((p) => `${p.count} × (${cageCalc(CEILING + SLAB, p.a, p.b, CORE.bar, CORE.ring, CORE.ringStep, LAP)})`))}) × ${storeys}`, 0),
             ]
           : []),
       ],
@@ -624,11 +677,11 @@ export function stages(house: House): Stage[] {
         size('Eng katta oraliq', `${metres(Math.max(...(house.floors[0] as HouseFloor).rooms.map((r) => Math.min(r.w, r.d))))} m`, 'aniq'),
       ],
       amounts: [
-        amount('Belbog‘ betoni', of('belt'), 'm³', `${lines}${two ? ', 2 qavat' : ''}`),
-        amount('Belbog‘ armaturasi', of('beltSteel'), 'kg', '4Ø12, Ø6 har 200 mm', 0),
-        amount('Plita maydoni', of('plateArea'), 'm²', two ? 'zina o‘rni ayirilgan' : 'devorlar orasi'),
-        amount('Plita betoni', of('plate'), 'm³', `${PLATE.thickness} mm`),
-        amount('Plita armaturasi', of('plateSteel'), 'kg', 'pastki to‘r va tayanch usti', 0),
+        amount('Belbog‘ betoni', of('belt'), 'm³', `uzunligi × eni × ${metres(BELT.height)} m${two ? ' × 2 qavat' : ''}`, `(${c.stripCalc(WALL.outer, WALL.middle)}) × ${q(m(BELT.height))} × ${storeys}`),
+        amount('Belbog‘ armaturasi', of('beltSteel'), 'kg', '4Ø12, Ø6 har 200 mm', `(${plus([cageCalc(c.ring, WALL.outer, BELT.height, BELT.bar, BELT.ring, BELT.ringStep, LAP), k ? cageCalc(k * c.Lx, WALL.middle, BELT.height, BELT.bar, BELT.ring, BELT.ringStep, LAP) : ''])}) × ${storeys}`, 0),
+        amount('Plita maydoni', of('plateArea'), 'm²', two ? 'zina o‘rni ayirilgan' : 'devorlar orasi', `${q(w)} × (${q(d)} − ${k} × ${q(m(WALL.middle))}) × ${storeys}${two ? ` − ${q(plateHole, 2)}` : ''}`),
+        amount('Plita betoni', of('plate'), 'm³', `${PLATE.thickness} mm`, `${q(of('plateArea'), 2)} × ${q(m(PLATE.thickness))}`),
+        amount('Plita armaturasi', of('plateSteel'), 'kg', 'pastki to‘r va tayanch usti', `(${q(of('plateArea'), 2)} ÷ ${q(m(PLATE.step))} × 2 × 1,1 + ${Math.ceil(c.Lx / PLATE.step)} × 2,4 × ${k} × ${storeys}) × ${q(barWeight(PLATE.bar))}`, 0),
       ],
       steps: [
         'Belbog‘ hamma tashqi va ichki devor ustidan uzilmasdan o‘tadi, plita bilan birga quyiladi.',
@@ -648,6 +701,12 @@ export function stages(house: House): Stage[] {
     const counter = rafterLength;
     const batten = (pitched.area / m(TIMBER.battenStep)) * 1.1;
     const cap = m(pitched.ridge) + pitched.hips * m(pitched.hip);
+    const rafters = `${pitched.fullCount} × ${q(m(pitched.fullLength))}${pitched.shortCount ? ` + ${q(pitched.shortTotal)}` : ''}`;
+    const roof = q(pitched.area, 2);
+    const slant = Math.hypot(1, pitched.slope);
+    const hipSlant = pitched.lean ? Math.hypot(1, pitched.height / pitched.lean) : 0;
+    const wide = m(pitched.x1 - pitched.x0);
+    const postLength = sum(pitched.posts.map((p) => m(roofRise(pitched, p.y))));
     list.push({
       id: 'tom',
       name: 'Tom',
@@ -661,20 +720,20 @@ export function stages(house: House): Stage[] {
         size('Bostirma', `${house.roof.eaves} mm`, 'aniq'),
       ],
       amounts: [
-        amount('Tom yuzasi', pitched.area, 'm²', 'nishabi bo‘ylab'),
-        amount('To‘liq stropil', pitched.fullCount, 'dona', `har biri ${metres(pitched.fullLength)} m`, 0),
-        ...(pitched.shortCount ? [amount('Kalta stropil', pitched.shortCount, 'dona', `jami ${n(pitched.shortTotal)} m`, 0)] : []),
-        ...(pitched.hips ? [amount('Qirra stropili, qo‘sh', pitched.hips, 'dona', `har biri ${metres(pitched.hip)} m, 2 × 50 × 200`, 0)] : []),
-        amount('Stropil yog‘ochi', (rafterLength + hips) * 0.01 * LAP, 'm³', '50 × 200 mm, 10% zaxira'),
-        amount('Mauerlat, progon, ustun', beams * LAP, 'm³', `150 × 150 mm, ${pitched.posts.length} ustun`),
-        amount('Kontrobreshetka 50 × 50', counter * LAP, 'm', 'har stropil ustidan', 0),
-        amount('Obreshetka 32 × 100', batten, 'm', `har ${TIMBER.battenStep} mm, 10% zaxira`, 0),
-        amount('Metall cherepitsa', pitched.area * 1.15, 'm²', 'ustma-ust va kesish 15%'),
-        amount('Nam to‘suvchi plyonka', pitched.area * 1.15, 'm²', '150 mm ustma-ust'),
-        amount('Tizma va qirra qoplamasi', cap * 1.1, 'm', `${n(cap)} m, 100 mm ustma-ust`),
-        amount('Suv tarnovi', m(pitched.edge), 'm', 'tom cheti bo‘ylab'),
-        amount('Samorez', Math.ceil((pitched.area * 8) / 50) * 50, 'dona', '1 m² ga 6–8 dona', 0),
-        ...(pitched.gable ? [amount('Uchburchak devor (fronton)', pitched.gable, 'm²', '2 ta, stropilgacha')] : []),
+        amount('Tom yuzasi', pitched.area, 'm²', 'nishabi bo‘ylab', `2 × (${q(wide)} + ${q(m(pitched.ridge))}) ÷ 2 × ${q(m(pitched.run) * slant)}${pitched.lean ? ` + 2 × ${q(m(pitched.y1 - pitched.y0))} ÷ 2 × ${q(m(pitched.lean) * hipSlant)}` : ''}`),
+        amount('To‘liq stropil', pitched.fullCount, 'dona', `har biri ${metres(pitched.fullLength)} m`, COUNTED, 0),
+        ...(pitched.shortCount ? [amount('Kalta stropil', pitched.shortCount, 'dona', `jami ${n(pitched.shortTotal)} m`, COUNTED, 0)] : []),
+        ...(pitched.hips ? [amount('Qirra stropili, qo‘sh', pitched.hips, 'dona', `har biri ${metres(pitched.hip)} m, 2 × 50 × 200`, COUNTED, 0)] : []),
+        amount('Stropil yog‘ochi', (rafterLength + hips) * 0.01 * LAP, 'm³', '50 × 200 mm, 10% zaxira', `(${rafters}${pitched.hips ? ` + ${pitched.hips} × 2 × ${q(m(pitched.hip))}` : ''}) × 0,05 × 0,2 × 1,1`),
+        amount('Mauerlat, progon, ustun', beams * LAP, 'm³', `150 × 150 mm, ${pitched.posts.length} ustun`, `(${q(m(2 * (house.outerW + house.outerD)))} + ${k} × ${q(w)} + ${q(postLength)}) × 0,15 × 0,15 × 1,1`),
+        amount('Kontrobreshetka 50 × 50', counter * LAP, 'm', 'har stropil ustidan', `(${rafters}) × 1,1`, 0),
+        amount('Obreshetka 32 × 100', batten, 'm', `har ${TIMBER.battenStep} mm, 10% zaxira`, `${roof} ÷ ${q(m(TIMBER.battenStep))} × 1,1`, 0),
+        amount('Metall cherepitsa', pitched.area * 1.15, 'm²', 'ustma-ust va kesish 15%', `${roof} × 1,15`),
+        amount('Nam to‘suvchi plyonka', pitched.area * 1.15, 'm²', '150 mm ustma-ust', `${roof} × 1,15`),
+        amount('Tizma va qirra qoplamasi', cap * 1.1, 'm', `${n(cap)} m, 100 mm ustma-ust`, `(${q(m(pitched.ridge))}${pitched.hips ? ` + ${pitched.hips} × ${q(m(pitched.hip))}` : ''}) × 1,1`),
+        amount('Suv tarnovi', m(pitched.edge), 'm', 'tom cheti bo‘ylab', pitched.lean ? `2 × (${q(wide)} + ${q(m(pitched.y1 - pitched.y0))})` : `2 × ${q(wide)}`),
+        amount('Samorez', Math.ceil((pitched.area * 8) / 50) * 50, 'dona', '1 m² ga 8 dona, 50 talab yaxlitlangan', `${roof} × 8`, 0, 50),
+        ...(pitched.gable ? [amount('Uchburchak devor (fronton)', pitched.gable, 'm²', '2 ta, stropilgacha', `2 × ${q(m(house.outerD))} × (${q(m(house.roof.eaves * pitched.slope))} + (${q(m(pitched.height))} − ${q(m(house.roof.eaves * pitched.slope))}) ÷ 2)`)] : []),
       ],
       steps: [
         'Mauerlatni belbog‘dan chiqqan ankerlarga torting: me’yor tom to‘sinlarini belbog‘ga ankerlashni talab qiladi (116-band).',
@@ -686,6 +745,8 @@ export function stages(house: House): Stage[] {
     });
   } else {
     const r = flatRoof(house);
+    const [iw, id] = [q(m(r.inner[0])), q(m(r.inner[1]))];
+    const cover = `(${iw} × ${id} + 2 × (${iw} + ${id}) × 0,3) × 1,15`;
     list.push({
       id: 'tom',
       name: 'Tom',
@@ -698,14 +759,14 @@ export function stages(house: House): Stage[] {
         size('Suv tushirgich', `${r.drains} ta, Ø110`, 'odatiy'),
       ],
       amounts: [
-        amount('Tom yuzasi', r.area, 'm²', `${metres(r.inner[0])} × ${metres(r.inner[1])} m`),
-        amount('Bug‘ to‘suvchi plyonka', r.area * 1.15, 'm²', '150 mm ustma-ust'),
-        amount('Issiqlik qatlami', r.insulation * 1.03, 'm²', `${FLAT.insulation} mm, 3% kesish`),
-        amount('Nishab styajkasi', r.screed, 'm³', 'o‘rtacha qalinligi bilan'),
-        amount('Gidroizolyatsiya, 1 qavat', r.cover, 'm²', 'parapetga 300 mm chiqadi, 15% ustma-ust'),
-        amount('Gidroizolyatsiya, 2 qavat jami', r.cover * 2, 'm²', 'ikki qavat'),
-        amount('Parapet g‘ishti', bricks(r.parapetBrick, 250), 'dona', `${n(r.parapetBrick)} m², 250 mm`, 0),
-        amount('Parapet qoplamasi', r.cap, 'm', 'tunuka, 5% ustma-ust'),
+        amount('Tom yuzasi', r.area, 'm²', `${metres(r.inner[0])} × ${metres(r.inner[1])} m`, `${iw} × ${id}`),
+        amount('Bug‘ to‘suvchi plyonka', r.area * 1.15, 'm²', '150 mm ustma-ust', `${iw} × ${id} × 1,15`),
+        amount('Issiqlik qatlami', r.insulation * 1.03, 'm²', `${FLAT.insulation} mm, 3% kesish`, `${iw} × ${id} × 1,03`),
+        amount('Nishab styajkasi', r.screed, 'm³', 'o‘rtacha qalinligi bilan', `${iw} × ${id} × (${q(m(FLAT.screed))} + ${q(m(r.fall))} ÷ 2)`),
+        amount('Gidroizolyatsiya, 1 qavat', r.cover, 'm²', 'parapetga 300 mm chiqadi, 15% ustma-ust', cover),
+        amount('Gidroizolyatsiya, 2 qavat jami', r.cover * 2, 'm²', 'ikki qavat', `${cover} × 2`),
+        amount('Parapet g‘ishti', bricks(r.parapetBrick, 250), 'dona', `${n(r.parapetBrick)} m², 250 mm`, `${q(r.parapet)} × ${q(m(house.roof.height - 60))} × 2 × 1,05 ÷ (0,26 × 0,075)`, 0, 1),
+        amount('Parapet qoplamasi', r.cap, 'm', 'tunuka, 5% ustma-ust', `${q(r.parapet)} × 1,05`),
       ],
       steps: [
         'Plita qurigach bug‘ to‘suvchi plyonkani yoping, choklarini yelimlang.',

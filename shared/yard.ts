@@ -355,6 +355,8 @@ export interface YardAreas {
   plot: number;
   house: number;
   paved: number;
+  /** The boiler house. */
+  sheds: number;
   green: number;
   /** Part of the plot that is green. */
   share: number;
@@ -376,7 +378,7 @@ export function yardAreas(yard: Yard): YardAreas {
   const paved = mm2(paths) - twice;
   const sheds = mm2(yard.sheds.filter((x) => x.kind === 'qozonxona'));
   const green = Math.max(0, plot - house - paved - sheds);
-  return { plot, house, paved, green, share: green / plot };
+  return { plot, house, paved, sheds, green, share: green / plot };
 }
 
 export interface YardLine {
