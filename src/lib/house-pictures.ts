@@ -14,6 +14,9 @@ declare global {
   }
 }
 export const VIEWER_URL = `${import.meta.env.BASE_URL}uy-rejasi/index.html?korish`;
+/** A phone with little memory or few cores gets the 3D without shadows, so that it turns smoothly. Catalog pictures are always full. */
+export const lightPhone = (): boolean =>
+  ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4;
 export const levelId = (index: number) => `qavat-${index + 1}`;
 export function prepareViewer(house: House): void {
   window.aiHomeHouse = editorProject(house);

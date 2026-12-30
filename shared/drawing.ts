@@ -6,10 +6,13 @@
 import { formatNumber } from './format.js';
 import {
   CEILING,
+  FLIGHT,
   PLINTH,
   SETBACK,
   SLAB,
+  STAIR,
   WALL,
+  leavesOf,
   type House,
   type HouseFloor,
   type HouseGap,
@@ -174,7 +177,7 @@ export function furniture(item: HouseItem): Shape[] {
       ];
     case 'stair-u': {
       // Two flights of eight steps with a landing by the outer wall.
-      const [landing, steps] = [1000, 8];
+      const [landing, steps] = [STAIR.landing, FLIGHT - 1];
       const run = (d - landing) / steps;
       const half = w / 2;
       return [
@@ -182,6 +185,12 @@ export function furniture(item: HouseItem): Shape[] {
         stroke(0, landing, w, landing),
         stroke(half, landing, half, d),
         ...Array.from({ length: steps - 1 }, (_, i) => stroke(0, landing + (i + 1) * run, w, landing + (i + 1) * run)),
+        // The arrow shows the way up: from the corridor on the left, back on the right.
+        stroke(half / 2, d - run / 2, half / 2, landing / 2),
+        stroke(half / 2, landing / 2, half * 1.5, landing / 2),
+        stroke(half * 1.5, landing / 2, half * 1.5, d - run / 2),
+        stroke(half * 1.5, d - run / 2, half * 1.5 - 90, d - run / 2 - 220),
+        stroke(half * 1.5, d - run / 2, half * 1.5 + 90, d - run / 2 - 220),
       ];
     }
     case 'tv':
@@ -489,16 +498,11 @@ export function frontSheet(house: House, side: Side, bare = false): Sheet {
       );
     if (g.kind === 'window') {
       shapes.push(box(x, y, g.width, g.height, { fill: 'glass', stroke: frame ? 'ink' : look.trim, width: frame ? 24 : 60 }));
-      if (g.width > 1000)
-        shapes.push({
-          t: 'line',
-          x1: x + g.width / 2,
-          y1: y,
-          x2: x + g.width / 2,
-          y2: y + g.height,
-          ink: frame ? 'ink' : look.trim,
-          width: frame ? 24 : 50,
-        });
+      const parts = leavesOf(g.width);
+      for (let i = 1; i < parts; i++) {
+        const at = x + (g.width * i) / parts;
+        shapes.push({ t: 'line', x1: at, y1: y, x2: at, y2: y + g.height, ink: frame ? 'ink' : look.trim, width: frame ? 24 : 50 });
+      }
     } else {
       shapes.push(box(x, y, g.width, g.height, { fill: '#5b4636', stroke: 'ink', width: 24 }));
       shapes.push({ t: 'circle', x: x + g.width - 130, y: y + g.height / 2, r: 45, fill: '#d8c9b0' });

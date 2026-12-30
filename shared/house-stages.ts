@@ -472,7 +472,7 @@ const size = (name: string, value: string, basis: Basis): Size => ({ name, value
 
 export const BASIS_NAMES: Record<Basis, string> = {
   aniq: 'Uy modelidan aniq',
-  meyor: `${NORM} bo‘yicha eng kami`,
+  meyor: 'Qurilish me’yori bo‘yicha eng kami',
   odatiy: 'Odatiy boshlang‘ich qiymat, muhandis tasdiqlaydi',
 };
 

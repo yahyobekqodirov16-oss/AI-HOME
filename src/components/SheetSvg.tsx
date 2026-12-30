@@ -34,7 +34,7 @@ function draw(s: Shape, i: number) {
         y2={s.y2}
         stroke={color(s.ink)}
         strokeWidth={s.width}
-        strokeDasharray={s.dash ? '90 60' : undefined}
+        strokeDasharray={s.dash ? `${s.width * 6.4} ${s.width * 4.3}` : undefined}
       />
     );
   if (s.t === 'path') return <path key={i} d={s.d} fill="none" stroke={color(s.ink)} strokeWidth={s.width} />;
