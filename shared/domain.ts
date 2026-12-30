@@ -1,3 +1,4 @@
+import { STAGE_PICTURES } from './stage-pictures.js';
 import { z } from 'zod';
 import { houseInput } from './house-maker.js';
 
@@ -442,6 +443,11 @@ export const housePdfInput = z.object({
   house: houseInput,
   outside: photo.optional(),
   inside: z.array(photo).max(2).default([]),
+  /** The whole album, or only what is needed for the rooms or the outside. */
+  part: z.enum(['uy', 'interyer', 'eksteryer']).default('uy'),
+  /** 3D pictures of the building stages and of the rooms, the rooms by their number on the plan. */
+  stages: z.partialRecord(z.enum(STAGE_PICTURES), photo).default({}),
+  rooms: z.record(z.string().regex(/^[12]\d\d$/), photo).default({}),
 });
 export type HousePdfInput = z.input<typeof housePdfInput>;
 export const aiDesignInput = z.object({

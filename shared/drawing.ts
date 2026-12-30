@@ -44,7 +44,7 @@ export interface Sheet {
   shapes: Shape[];
 }
 
-const box = (x: number, y: number, w: number, h: number, look: Omit<Extract<Shape, { t: 'poly' }>, 't' | 'points'>): Shape => ({
+export const box = (x: number, y: number, w: number, h: number, look: Omit<Extract<Shape, { t: 'poly' }>, 't' | 'points'>): Shape => ({
   t: 'poly',
   points: [
     [x, y],
@@ -63,12 +63,14 @@ export const levelText = (mm: number): string => (mm === 0 ? '0,000' : `${mm > 0
 const SMALL = 260;
 /** Letters are about this wide for their size; used to keep a text inside its room. */
 const LETTER = 0.58;
-const fit = (text: string, size: number, room: number) => Math.min(size, room / (text.length * LETTER));
+export const fit = (text: string, size: number, room: number) => Math.min(size, room / (text.length * LETTER));
 
 /** One line of sizes: a tick at every point, the distance between two points written over it, in millimetres. */
-function chain(points: number[], at: number, vertical = false, size = SMALL, real = 1): Shape[] {
+export function chain(points: number[], at: number, vertical = false, size = SMALL, real = 1): Shape[] {
   const list = [...new Set(real === 1 ? points.map(Math.round) : points)].sort((a, b) => a - b);
   const [first, last] = [list[0] ?? 0, list.at(-1) ?? 0];
+  // Ticks as large as the letters: a detail is drawn smaller than a plan.
+  const t = size < 150 ? size / SMALL : 1;
   const put = (a: number, b: number): [number, number] => (vertical ? [b, a] : [a, b]);
   const line = (a1: number, b1: number, a2: number, b2: number, width: number): Shape => {
     const [x1, y1] = put(a1, b1);
@@ -76,15 +78,15 @@ function chain(points: number[], at: number, vertical = false, size = SMALL, rea
     return { t: 'line', x1, y1, x2, y2, ink: 'ink', width };
   };
   let beside = false;
-  const shapes: Shape[] = [line(first - 120, at, last + 120, at, 14)];
-  for (const p of list) shapes.push(line(p, at - 110, p, at + 110, 14), line(p - 80, at + 80, p + 80, at - 80, 34));
+  const shapes: Shape[] = [line(first - 120 * t, at, last + 120 * t, at, 14 * t)];
+  for (const p of list) shapes.push(line(p, at - 110 * t, p, at + 110 * t, 14 * t), line(p - 80 * t, at + 80 * t, p + 80 * t, at - 80 * t, 34 * t));
   list.slice(1).forEach((p, i) => {
     const from = list[i] ?? 0;
     const text = String(Math.round((p - from) * real));
     // A short distance has no place for its number on the line, so the number is smaller and stands off it, in turns on both sides.
-    const small = fit(text, size, p - from - 40);
+    const small = fit(text, size, p - from - 40 * t);
     const tight = small < size * 0.6;
-    const [x, y] = put((p + from) / 2, at + (tight ? (beside ? size * 1.05 : -size * 1.15 - 90) : -90));
+    const [x, y] = put((p + from) / 2, at + (tight ? (beside ? size * 1.05 : -size * 1.15 - 90 * t) : -90 * t));
     beside = tight && !beside;
     shapes.push({ t: 'text', x, y, text, size: tight ? size * 0.72 : Math.max(small, size * 0.6), ink: 'ink', turned: vertical });
   });
@@ -116,14 +118,14 @@ export function openingTypes(house: House): OpeningType[] {
   for (const type of list) type.mark = type.kind === 'window' ? `D-${++windows}` : `E-${++doors}`;
   return list;
 }
-const markOf = (types: OpeningType[], g: HouseGap): string =>
+export const markOf = (types: OpeningType[], g: HouseGap): string =>
   types.find((t) => t.kind === g.kind && t.width === g.width && t.height === g.height && t.sill === g.sill)?.mark ?? '';
 
 /** Every room has a number: storey, then its place in the list. */
 export const roomNumber = (floor: number, index: number): string => `${floor + 1}${String(index + 1).padStart(2, '0')}`;
 
 /** Turns a piece of furniture that is drawn with its back up. */
-function furniture(item: HouseItem): Shape[] {
+export function furniture(item: HouseItem): Shape[] {
   const { x, y, w, d, turn, type } = item;
   const place = (px: number, py: number): [number, number] => {
     const [a, b] = [px - w / 2, py - d / 2];
@@ -191,7 +193,7 @@ function furniture(item: HouseItem): Shape[] {
   }
 }
 
-function opening(g: HouseGap, thickness: number): Shape[] {
+export function opening(g: HouseGap, thickness: number): Shape[] {
   const t = thickness;
   const [x, y] = [g.x, g.y];
   const half = g.width / 2;
@@ -272,7 +274,7 @@ const label = (room: HouseSpace, floor: HouseFloor, number: string): Shape[] => 
   ];
 };
 
-const axis = (x: number, y: number, text: string): Shape[] => [
+export const axis = (x: number, y: number, text: string): Shape[] => [
   { t: 'circle', x, y, r: 260, fill: 'paper', stroke: 'ink', width: 14 },
   { t: 'text', x, y: y + 95, text, size: 280, ink: 'ink' },
 ];
@@ -406,7 +408,7 @@ export const houseTop = (house: House): number => wallTop(house) + house.roof.he
 export type Side = 'old' | 'orqa' | 'ong';
 export const SIDE_NAMES: Record<Side, string> = { old: 'Old fasad', orqa: 'Orqa fasad', ong: 'Yon fasad' };
 
-const levelMark = (x: number, y: number, mm: number): Shape[] => [
+export const levelMark = (x: number, y: number, mm: number): Shape[] => [
   { t: 'line', x1: x - 500, y1: y, x2: x + 1150, y2: y, ink: 'ink', width: 12 },
   {
     t: 'poly',

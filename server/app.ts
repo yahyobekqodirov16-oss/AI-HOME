@@ -131,8 +131,9 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
       maxSize: kilobytes * 1024,
       onError: (c) => errorResponse(c, new ApiError(413, 'too_large', 'So‘rov juda katta')),
     });
-  const [small, withPhoto] = [limit(512), limit(1700)];
-  app.use((c, next) => (/\/(photos|pdf|design)$/.test(c.req.path) ? withPhoto : small)(c, next));
+  // A house catalog brings a picture of every stage and room; Vercel takes at most 4.5 MB.
+  const [small, withPhoto, withAlbum] = [limit(512), limit(1700), limit(4300)];
+  app.use((c, next) => (c.req.path.endsWith('/houses/pdf') ? withAlbum : /\/(photos|pdf|design)$/.test(c.req.path) ? withPhoto : small)(c, next));
 
   const catalogLimit = () =>
     new ApiError(
@@ -269,13 +270,13 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
   });
 
   app.post('/houses/pdf', auth, check('json', housePdfInput), async (c) => {
-    const { house: answers, outside, inside } = c.req.valid('json');
+    const { house: answers, part, ...pictures } = c.req.valid('json');
     const house = makeHouse(answers);
     if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
     if (!(await takeQuota(db, c.get('userId'), 'pdf', PDFS_PER_DAY))) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
     }
-    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, { outside, inside }));
+    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, pictures, part));
     return c.json({ ok: true });
   });
 

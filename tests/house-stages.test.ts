@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import type { Sheet } from '../shared/drawing.js';
+import { facadeRows, houseAreas, quantities, roomFinish, roomRows } from '../shared/house-lists.js';
+import { CEILING, FRONTS, makeHouse, type House } from '../shared/house-maker.js';
+import { LINTEL, ROW, cores, lintels, masonry, rules, stages } from '../shared/house-stages.js';
+import {
+  foundationDetail,
+  foundationSheet,
+  masonrySheet,
+  pegSheet,
+  plateSheet,
+  rafterSheet,
+  roofSection,
+  roofSheet,
+  roomSheet,
+  roomWalls,
+  trenchSheet,
+  wallSection,
+  wallSheet,
+} from '../shared/stage-drawings.js';
+import { catalogLength, renderHousePdf } from '../server/pdf/house.js';
+
+const houses: House[] = [];
+for (const { id: front } of FRONTS)
+  for (const storeys of [1, 2] as const)
+    for (const bedrooms of [2, 3, 4] as const)
+      for (const [plotLength, plotWidth] of [
+        [30, 20],
+        [20, 13],
+        [14, 25],
+      ] as const) {
+        const house = makeHouse({ plotLength, plotWidth, storeys, bedrooms, front });
+        if (house) houses.push(house);
+      }
+const sheets = (house: House): Sheet[] => [
+  pegSheet(house),
+  trenchSheet(house),
+  foundationSheet(house),
+  foundationDetail(house),
+  wallSection(house),
+  roofSheet(house),
+  roofSection(house),
+  rafterSheet(house) ?? roofSheet(house),
+  ...house.floors.flatMap((floor, i) => [
+    masonrySheet(house, i),
+    plateSheet(house, i),
+    ...floor.rooms.flatMap((room) => [roomSheet(floor, room), ...roomWalls(house, floor, room).map((w) => wallSheet(w, true))]),
+  ]),
+];
+
+describe('stage drawings', () => {
+  it('have only real numbers and stay on the sheet', () => {
+    const off: string[] = [];
+    for (const house of houses)
+      for (const sheet of sheets(house)) {
+        expect(JSON.stringify(sheet), sheet.name).not.toMatch(/null|NaN|undefined/);
+        for (const s of sheet.shapes)
+          if (s.t === 'text' && !(s.size > 0 && s.x >= sheet.x && s.x <= sheet.x + sheet.w && s.y >= sheet.y && s.y <= sheet.y + sheet.h))
+            off.push(`${sheet.name}: ${s.text}`);
+      }
+    expect(off).toEqual([]);
+  });
+});
+
+describe('building stages', () => {
+  it('give six stages with positive amounts, and say where each size comes from', () => {
+    for (const house of houses) {
+      const all = stages(house);
+      expect(all.map((s) => s.id)).toEqual(['yer', 'qazish', 'poydevor', 'devor', 'yopma', 'tom']);
+      for (const s of all) {
+        for (const a of s.amounts) expect(a.value, `${s.name}: ${a.name}`).toBeGreaterThan(0);
+        expect(JSON.stringify(s)).not.toMatch(/NaN|undefined|Infinity/);
+        expect(s.steps.length).toBeGreaterThan(0);
+      }
+    }
+  });
+  it('count the foundation by hand for one house', () => {
+    const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 2, bedrooms: 4, front: 'milliy' });
+    if (!house) throw new Error('No house');
+    // Axes 11,52 × 10,38. The inner strips run between the pads of the outer ones; 1000 × 300 pad, 1150 mm high strip.
+    const ring = 2 * (11.52 + 10.38);
+    const inner = 2 * 11.52;
+    const pad = (ring + inner - 4 * 0.5) * 1 * 0.3;
+    const strip = ring * 0.4 * 1.15 + (inner - 4 * 0.2) * 0.3 * 1.15;
+    expect(stages(house)[2]?.amounts[0]?.value).toBeCloseTo(pad, 1);
+    expect(stages(house)[2]?.amounts[1]?.value).toBeCloseTo(strip, 1);
+  });
+  it('lay whole rows of brick between floor and ceiling', () => {
+    expect(CEILING % ROW).toBe(0);
+    for (const gap of houses.flatMap((h) => h.floors.flatMap((f) => f.gaps))) expect((gap.sill + gap.height) % ROW, gap.id).toBe(0);
+  });
+  it('put one lintel over every opening', () => {
+    for (const house of houses)
+      expect(lintels(house).reduce((a, l) => a + l.count, 0)).toBe(house.floors.flatMap((f) => f.gaps).length);
+  });
+  it('agree with the tables of the app', () => {
+    for (const house of houses) {
+      const outer = masonry(house).reduce((a, f) => a + f.outer, 0);
+      // Lintels and cores are concrete, so there is less brick than wall.
+      const beams = lintels(house).reduce((a, l) => a + (l.thickness === 380 ? (l.count * l.length * LINTEL.height) / 1e6 : 0), 0);
+      const concrete = houseAreas(house).outerWall - beams - outer;
+      if (cores(house).length) expect(concrete).toBeGreaterThan(0);
+      else expect(concrete).toBeCloseTo(0, 5);
+      const walls = quantities(house).find((g) => g.name === 'Devorlar')?.lines[0];
+      expect(stages(house)[3]?.amounts[0]?.value).toBeCloseTo(walls?.value ?? 0, 5);
+    }
+  });
+  it('leave only the wall spacing to the engineer', () => {
+    for (const rule of houses.flatMap(rules)) if (!rule.fits) expect(rule.rule).toMatch(/^Ko‘ndalang/);
+  });
+});
+
+describe('rooms and sides', () => {
+  it('have walls and materials that add up to the tables', () => {
+    for (const house of houses) {
+      for (const row of roomRows(house)) {
+        const floor = house.floors[Number(row.number[0]) - 1];
+        const room = floor?.rooms.find((r) => r.id === row.id);
+        if (!floor || !room) throw new Error(row.number);
+        const net = roomWalls(house, floor, room).reduce(
+          (a, w) =>
+            a +
+            (w.length * CEILING -
+              w.holes.reduce((b, g) => b + (g.to - g.from) * g.height, 0) -
+              (w.open ?? []).reduce((b, [p, q]) => b + (q - p) * CEILING, 0)) /
+              1e6,
+          0,
+        );
+        expect(net, `${row.number} ${row.name}`).toBeCloseTo(row.walls, 5);
+        for (const line of roomFinish(house, row)) expect(line.value, line.name).toBeGreaterThan(0);
+      }
+      expect(facadeRows(house).reduce((a, r) => a + r.net, 0)).toBeCloseTo(houseAreas(house).facade, 5);
+    }
+  });
+});
+
+it.each(['uy', 'interyer', 'eksteryer'] as const)('gives every entry of the contents exactly one page: %s', async (part) => {
+  for (const house of [houses.find((h) => h.floors.length === 1), houses.findLast((h) => h.floors.length === 2)]) {
+    if (!house) throw new Error('No house');
+    const pdf = (await renderHousePdf(house, {}, part)).toString('latin1');
+    expect(pdf.match(/\/Type \/Page\b(?!s)/g)?.length).toBe(catalogLength(house, {}, part));
+  }
+}, 30_000);

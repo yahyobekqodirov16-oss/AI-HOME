@@ -1,10 +1,12 @@
 /** The 3D viewer of the house (vendor/floorcery/src/aihome.ts) and the pictures it makes for the catalog. */
+import { roomNumber } from '../../shared/drawing.js';
 import { editorProject, type House } from '../../shared/house-maker.js';
 
 export interface HouseViewer {
   view(way: 'orbit' | 'top' | 'walk'): void;
   level(id: string): void;
   picture(level: string): Promise<string>;
+  roomPicture(room: string): Promise<string>;
 }
 declare global {
   interface Window {
@@ -26,18 +28,18 @@ export async function waitForViewer(frame: HTMLIFrameElement, stopped = () => fa
   throw new Error('The 3D viewer did not start');
 }
 /** Smaller than the PNG that comes out of the viewer: it is sent over a phone's internet. */
-async function jpeg(png: string): Promise<string> {
+async function jpeg(png: string, widest = 1500, quality = 0.85): Promise<string> {
   const image = new Image();
   image.src = png;
   await image.decode();
   const canvas = document.createElement('canvas');
-  const k = Math.min(1, 1500 / image.width);
+  const k = Math.min(1, widest / image.width);
   [canvas.width, canvas.height] = [Math.round(image.width * k), Math.round(image.height * k)];
   canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', quality);
 }
-/** Every storey from above with room names and sizes. The frame is on the page but not seen, or browsers would not draw it. */
-export async function insidePictures(house: House): Promise<string[]> {
+/** Every storey from above with room names and sizes, then every room close up, by its number on the plan. The frame is on the page but not seen, or browsers would not draw it. */
+export async function insidePictures(house: House): Promise<{ inside: string[]; rooms: Record<string, string> }> {
   prepareViewer(house);
   const frame = document.createElement('iframe');
   Object.assign(frame.style, {
@@ -57,9 +59,17 @@ export async function insidePictures(house: House): Promise<string[]> {
   document.body.append(frame);
   try {
     const viewer = await waitForViewer(frame);
-    const pictures: string[] = [];
-    for (let i = 0; i < house.floors.length; i++) pictures.push(await jpeg(await viewer.picture(levelId(i))));
-    return pictures;
+    const inside: string[] = [];
+    const rooms: Record<string, string> = {};
+    for (const [i, floor] of house.floors.entries()) {
+      inside.push(await jpeg(await viewer.picture(levelId(i))));
+      for (const [k, room] of floor.rooms.entries()) {
+        // One room without a picture is still a whole page of drawings.
+        const png = await viewer.roomPicture(room.id).catch(() => null);
+        if (png) rooms[roomNumber(i, k)] = await jpeg(png, 900, 0.8);
+      }
+    }
+    return { inside, rooms };
   } finally {
     frame.remove();
   }

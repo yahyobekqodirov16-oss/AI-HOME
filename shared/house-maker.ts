@@ -333,7 +333,7 @@ export function makeHouse(input: HouseInput): House | null {
             y: middle,
             width,
             sill: 0,
-            height: 2050,
+            height: 2100,
             vertical: false,
             into: upper ? 'up' : 'down',
           });
