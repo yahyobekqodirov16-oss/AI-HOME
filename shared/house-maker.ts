@@ -9,8 +9,10 @@ import { z } from 'zod';
 export const WALL = { outer: 380, middle: 250, part: 120 } as const;
 export const CEILING = 2700;
 export const SLAB = 300;
-/** Kept free between the house and the edge of the plot. The real distance is set by the local building office. */
-export const SETBACK = 1000;
+/** Free between the house and the edge of the plot: ShNQ 2.07.01-23, clause 100. */
+export const SETBACK = 3000;
+/** On a narrow plot the house stands closer, and the catalog says that this must be agreed. */
+export const LEAST_SETBACK = 1000;
 /** The ground floor above the yard: three steps. */
 export const PLINTH = 450;
 /** A veranda along the front of the "milliy" house. */
@@ -106,6 +108,8 @@ export interface House {
   /** Size over the outer walls. */
   outerW: number;
   outerD: number;
+  /** Really kept free at the edge of the plot: SETBACK, or less on a narrow plot. */
+  setback: number;
   /** The house stands sideways: its long side goes into the plot. */
   sideways: boolean;
   /** Depth of the veranda along the front, 0 when there is none. */
@@ -179,14 +183,19 @@ function frame(input: HouseInput) {
     return { w, depth, corridor, d: 2 * depth + corridor + 2 * WALL.middle };
   };
   const porch = input.front === 'milliy' ? PORCH : 0;
-  const [plotW, plotD] = [input.plotWidth * 1000 - 2 * SETBACK, input.plotLength * 1000 - 2 * SETBACK];
-  for (const tight of [false, true])
+  for (const [setback, tight] of [
+    [SETBACK, false],
+    [LEAST_SETBACK, false],
+    [LEAST_SETBACK, true],
+  ] as const) {
+    const [plotW, plotD] = [input.plotWidth * 1000 - 2 * setback, input.plotLength * 1000 - 2 * setback];
     for (let k = 1; k >= -0.001; k -= 0.1) {
       const size = need(Math.max(0, k), tight);
       const [w, d] = [size.w + 2 * WALL.outer, size.d + 2 * WALL.outer + porch];
-      if (w <= plotW && d <= plotD) return { rows, size, porch, sideways: false, tight };
-      if (d <= plotW && w <= plotD) return { rows, size, porch, sideways: true, tight };
+      if (w <= plotW && d <= plotD) return { rows, size, porch, setback, sideways: false, tight };
+      if (d <= plotW && w <= plotD) return { rows, size, porch, setback, sideways: true, tight };
     }
+  }
   return null;
 }
 
@@ -314,7 +323,7 @@ function furnish(room: HouseSpace, upper: boolean): HouseItem[] {
 export function makeHouse(input: HouseInput): House | null {
   const found = frame(input);
   if (!found) return null;
-  const { rows, size, porch, sideways, tight } = found;
+  const { rows, size, porch, setback, sideways, tight } = found;
   const { w, d, depth, corridor } = size;
   const half = WALL.outer / 2;
   const lower = depth + corridor + 2 * WALL.middle;
@@ -431,7 +440,7 @@ export function makeHouse(input: HouseInput): House | null {
       ? { kind: 'flat', height: 600, eaves: 0 }
       : // About 22 degrees: the ridge is over the middle of the depth.
         { kind: front === 'gishtli' ? 'gable' : 'hip', height: round((outerD / 2 + EAVES) * 0.4), eaves: EAVES };
-  return { input, w, d, outerW: w + 2 * WALL.outer, outerD, sideways, porch, roof, floors };
+  return { input, w, d, outerW: w + 2 * WALL.outer, outerD, setback, sideways, porch, roof, floors };
 }
 
 /** Square metres of all rooms, corridors included. */

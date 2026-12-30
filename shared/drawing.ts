@@ -616,13 +616,23 @@ export function sectionSheet(house: House): Sheet {
   return { name: 'Kesim', x: -2100, y: y0, w: outerD + 2650 + 2100, h: PLINTH + 1950 - y0, shapes };
 }
 
-/** Where the house stands: near the street side, so that the yard behind it stays in one piece. */
+/** Where the house stands: a front court when the plot is deep, the garden behind the house in one piece. */
 export function placeOnPlot(house: House) {
   const { plotWidth, plotLength } = house.input;
+  const { setback, sideways } = house;
   const [W, D] = [plotWidth * 1000, plotLength * 1000];
-  const [w, d] = house.sideways ? [house.outerD + house.porch, house.outerW] : [house.outerW, house.outerD + house.porch];
-  const front = Math.min(3000, D - d - SETBACK);
-  return { W, D, w, d, x: SETBACK, y: D - d - front, front, back: D - d - front, right: W - w - SETBACK };
+  const [w, d] = sideways ? [house.outerD + house.porch, house.outerW] : [house.outerW, house.outerD + house.porch];
+  const spare = D - d;
+  const front = Math.max(Math.min(SETBACK, spare - setback), Math.min(10_000, Math.round((spare * 0.4) / 500) * 500));
+  // The free side is where the entrance looks: on the right of a house along the street, on the left of a house across it.
+  const x = sideways ? W - w - setback : setback;
+  return { W, D, w, d, x, y: D - d - front, front, back: D - d - front, right: W - w - x };
+}
+/** From the plan of the house to the plot, in millimetres. */
+export function toPlot(house: House): (x: number, y: number) => [number, number] {
+  const p = placeOnPlot(house);
+  const o = WALL.outer;
+  return house.sideways ? (x, y) => [p.x + p.w - (y + o), p.y + x + o] : (x, y) => [p.x + x + o, p.y + y + o];
 }
 
 export function plotSheet(house: House): Sheet {

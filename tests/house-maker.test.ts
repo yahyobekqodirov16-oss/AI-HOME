@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SETBACK, WALL, editorProject, houseInput, makeHouse, type House, type HouseInput } from '../shared/house-maker.js';
+import { WALL, editorProject, houseInput, makeHouse, type House, type HouseInput } from '../shared/house-maker.js';
 
 const base: HouseInput = { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'milliy' };
 const all: House[] = [];
@@ -48,10 +48,10 @@ describe('makeHouse', () => {
         }
   });
   it('stays inside the plot', () => {
-    for (const { outerW, outerD, porch, sideways, input } of all) {
+    for (const { outerW, outerD, porch, sideways, setback, input } of all) {
       const [w, d] = sideways ? [outerD + porch, outerW] : [outerW, outerD + porch];
-      expect(w + 2 * SETBACK).toBeLessThanOrEqual(input.plotWidth * 1000);
-      expect(d + 2 * SETBACK).toBeLessThanOrEqual(input.plotLength * 1000);
+      expect(w + 2 * setback).toBeLessThanOrEqual(input.plotWidth * 1000);
+      expect(d + 2 * setback).toBeLessThanOrEqual(input.plotLength * 1000);
     }
   });
   it('puts every opening in a wall that is there, away from its ends', () => {
