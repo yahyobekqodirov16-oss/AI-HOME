@@ -1,5 +1,6 @@
 /** End to end through the real HTTP app, bot and Postgres. Only Telegram and Gemini are replaced. */
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -8,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createOrder, finishOrder, lastOrder, nextJob } from '../server/services/orders.js';
 import { makeHouse } from '../shared/house-maker.js';
 import { gunzipSync } from 'node:zlib';
-import type { CatalogOrder, AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
+import type { AdminLimits, AdminOrder, CatalogOrder, Customer, CustomerPage, AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
 import { DEMO_CITY } from '../shared/demo-data.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/bot/bot.js';
@@ -714,6 +715,38 @@ describe.skipIf(!url)('app with Postgres', () => {
     await lose();
     expect(await finishOrder(db, id, send)).toBe('failed');
     expect((await lastOrder(db, 78))?.status).toBe('xato');
+  }, 60_000);
+  it('shows an admin the orders, the customers and the limits', async () => {
+    const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' });
+    if (!house) throw new Error('No house');
+    const [user, admin] = [await signIn(81), await signIn(99)];
+    for (const path of ['orders', 'customers', 'customers/81', 'limits']) expect((await call('GET', `/admin/${path}`, user)).status).toBe(403);
+    const read = async <T>(path: string) => (await (await call('GET', `/admin/${path}`, admin)).json()) as T;
+    const id = await createOrder(db, 81, house, 'garaj');
+    if (!id) throw new Error('No order');
+    expect((await read<AdminOrder[]>('orders')).find((o) => o.id === id)).toMatchObject({ part: 'garaj', userId: 81, drawn: 0, status: 'navbatda' });
+    // Only a failed order can be repeated.
+    expect((await call('POST', `/admin/orders/${id}/repeat`, admin)).status).toBe(404);
+    await db.update(schema.catalogOrders).set({ status: 'xato' }).where(eq(schema.catalogOrders.id, id));
+    await db.delete(schema.catalogPictures).where(eq(schema.catalogPictures.orderId, id));
+    expect((await read<AdminStats>('stats')).orders.failed).toBeGreaterThan(0);
+    expect((await call('POST', `/admin/orders/${id}/repeat`, admin)).status).toBe(200);
+    const [again] = (await read<AdminOrder[]>('orders')).filter((o) => o.userId === 81);
+    expect(again).toMatchObject({ part: 'garaj', status: 'navbatda' });
+    expect(again!.pictures).toBeGreaterThan(0);
+    await db.update(schema.users).set({ firstName: 'Dil_noza' }).where(eq(schema.users.telegramId, 81));
+    await db.insert(schema.leads).values({ userId: 81, phone: '+998901112233' });
+    const find = async (q: string) => (await read<{ list: Customer[] }>(`customers?q=${encodeURIComponent(q)}`)).list.map((c) => c.id);
+    for (const q of ['dil_', '1112233', '81']) expect(await find(q)).toContain(81);
+    // An underscore is a letter here, not "any letter".
+    expect(await find('dil_o')).toEqual([]);
+    expect(await read<CustomerPage>('customers/81')).toMatchObject({ orders: 1, leads: 1, phone: '+998901112233', lastOrders: [{ part: 'garaj' }] });
+    expect((await call('GET', '/admin/customers/123456', admin)).status).toBe(404);
+    const limits = await read<AdminLimits>('limits');
+    expect(limits.database.bytes).toBeGreaterThan(1_000_000);
+    expect(limits.drawing.waiting).toBe(again!.pictures);
+    expect(JSON.stringify(limits)).not.toContain(env.BOT_TOKEN);
+    await db.delete(schema.catalogOrders).where(eq(schema.catalogOrders.userId, 81));
   }, 60_000);
   it('gives the key of the drawing computer only to an admin', async () => {
     calls.length = 0;

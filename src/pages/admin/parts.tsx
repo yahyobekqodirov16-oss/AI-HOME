@@ -1,0 +1,37 @@
+import { ORDER_STATUS_NAMES, type AdminOrder, type CatalogPart } from '../../../shared/domain.js';
+import { formatDate, formatNumber } from '../../../shared/format.js';
+import { THINGS, isBuilding } from '../../../shared/yard-things.js';
+
+const PARTS = { uy: 'Butun uy', interyer: 'Interyer', eksteryer: 'Tashqi ko‘rinish', hovli: 'Hovli' } as const;
+export const partName = (part: CatalogPart) => (isBuilding(part) ? THINGS[part].name : PARTS[part]);
+
+const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit' });
+export const formatTime = (iso: string) => `${formatDate(iso)}, ${clock.format(new Date(iso))}`;
+
+export const personName = (p: { firstName: string; username: string | null }) => p.firstName + (p.username ? ` (@${p.username})` : '');
+
+/** What was ordered and how far it is; who ordered it is written by the screen around it. */
+export function OrderFacts({ order }: { order: AdminOrder }) {
+  const { house } = order;
+  const open = order.status === 'navbatda' || order.status === 'chizilmoqda';
+  return (
+    <>
+      <div className="between">
+        <b>{partName(order.part)}</b>
+        <span className={order.status === 'xato' ? 'error' : 'muted'}>{ORDER_STATUS_NAMES[order.status]}</span>
+      </div>
+      <p className="muted">
+        {!isBuilding(order.part) && `Yer ${formatNumber(house.plotWidth, 1)} × ${formatNumber(house.plotLength, 1)} m, ${house.storeys} qavat, ${house.bedrooms} yotoqxona. `}
+        Berilgan: {formatTime(order.createdAt)}.{!open && ` Yopilgan: ${formatTime(order.updatedAt)}.`}
+      </p>
+      {open && (
+        <div>
+          <p className="muted">
+            {order.drawn} / {order.pictures} rasm tayyor
+          </p>
+          <progress className="wide" max={order.pictures} value={order.drawn} aria-label="Tayyor rasmlar" />
+        </div>
+      )}
+    </>
+  );
+}

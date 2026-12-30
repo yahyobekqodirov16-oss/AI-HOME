@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="uz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Uy 3D da</title>
+    <style>
+      html, body, #view { margin: 0; height: 100%; overflow: hidden; }
+      canvas { display: block; touch-action: none; }
+      #view { position: relative; font: 600 13px/1.2 system-ui, sans-serif; }
+      .mark { position: absolute; box-sizing: border-box; border: 2px solid #d9602f; border-radius: 3px; pointer-events: none; }
+      .mark[hidden] { display: none; }
+      .mark b { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 5px 10px; border-radius: 7px; background: #c9532a; color: #fff; white-space: nowrap; }
+      .mark i { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid #d9602f; }
+      .mark i:nth-of-type(1) { left: -6px; top: -6px; }
+      .mark i:nth-of-type(2) { right: -6px; top: -6px; }
+      .mark i:nth-of-type(3) { left: -6px; bottom: -6px; }
+      .mark i:nth-of-type(4) { right: -6px; bottom: -6px; }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>

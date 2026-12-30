@@ -9,10 +9,10 @@
   },
   "scripts": {
     "dev:web": "vite",
-    "dev:plan": "npm run dev --prefix vendor/floorcery",
+    "dev:3d": "npm run dev --prefix vendor/openplan3d",
     "dev:api": "tsx watch --env-file-if-exists=.env scripts/dev-server.ts",
-    "build": "vite build && npm run build:plan",
-    "build:plan": "npm ci --prefix vendor/floorcery --ignore-scripts --no-audit --no-fund && npm run build --prefix vendor/floorcery",
+    "build": "vite build && npm run build:3d",
+    "build:3d": "npm ci --prefix vendor/openplan3d --ignore-scripts --no-audit --no-fund && npm run build --prefix vendor/openplan3d",
     "vercel:build": "npm run build && tsx scripts/vercel-prepare.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

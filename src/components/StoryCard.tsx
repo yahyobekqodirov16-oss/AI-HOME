@@ -1,4 +1,4 @@
-import { Star, Video } from 'lucide-react';
+import { ChevronRight, Star, Video } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Story } from '../../shared/domain.js';
 
@@ -35,15 +35,20 @@ export function StoryCard({ story }: { story: Story }) {
           {video && <span className="tag">Video bor</span>}
         </span>
       )}
-      <span className={cover || video ? '' : 'no-cover'}>
-        <b>{story.name}</b>
-        <span className="muted">, {story.city}</span>
-      </span>
-      {story.rating !== null && (
-        <span>
-          <Stars value={story.rating} />
+      <span className="who">
+        <span className="face" aria-hidden="true">
+          {story.name.slice(0, 1).toUpperCase()}
         </span>
-      )}
+        <span className="row-text">
+          <b>
+            {story.name}, {story.city}
+          </b>
+          {story.rating !== null && <Stars value={story.rating} />}
+        </span>
+        <span className="round-button">
+          <ChevronRight size={20} aria-hidden="true" />
+        </span>
+      </span>
       <span className="quote">{story.text}</span>
     </button>
   );

@@ -1,5 +1,5 @@
 /** Materials of the catalog pictures. The photos are CC0 from Poly Haven, see render/get_assets.py. */
-import { FRONT_LOOK } from '../../shared/drawing.js';
+import { DOOR_COLORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, openingsLook } from '../../shared/house-look.js';
 import type { House } from '../../shared/house-maker.js';
 import type { Look } from './stage.js';
 
@@ -40,11 +40,26 @@ const FRONT: Record<House['input']['front'], { wall: Look; trim: Look; frame: Lo
   },
 };
 
+/** Everything the customer can choose, named after its list and its id. Only photos that every drawing computer already has. */
+const CHOICES: Record<string, Look> = Object.fromEntries<Look>([
+  ...WALLS.map((x): [string, Look] => [
+    `devor-${x.id}`,
+    'map' in x ? { map: x.map, size: x.size, ...(!('own' in x) && { color: x.color }), ...(x.id === 'yogoch' && { turn: true }) } : { map: 'plastered_wall', color: x.color, size: 2.5, grain: 0.5, bump: 0 },
+  ]),
+  ...FLOORS.map((x): [string, Look] => [`pol-${x.id}`, { map: x.map, size: x.size, ...(!('own' in x) && { color: x.color }), roughK: x.kind === 'Plitka' ? 0.65 : 0.9 }]),
+  ...SOFTS.map((x): [string, Look] => [`mato-${x.id}`, { map: 'poly_wool_herringbone', color: x.color, size: 0.4 }]),
+  ...WOODS.map((x): [string, Look] => [`yogoch-${x.id}`, x.id === 'oq' || x.id === 'qora' ? { color: x.color, rough: 0.45 } : { map: 'oak_veneer_01', color: x.color, size: 1.1, turn: true }]),
+  ...DOOR_COLORS.map((x): [string, Look] => [`eshik-${x.id}`, x.id === 'eman' || x.id === 'yongoq' ? { map: 'oak_veneer_01', color: x.color, size: 1.2, turn: true } : { color: x.color, rough: 0.35 }]),
+  // Every colour of every carpet, as wool.
+  ...RUGS.flatMap((x) => (x.colors ?? []).flatMap((color): [string, Look][] => (color ? [[`gilam-${color.slice(1)}`, { map: 'rough_linen', color, size: 0.4 }]] : []))),
+]);
+
 export function looks(house: House): Record<string, Look> {
-  const front = FRONT[house.input.front];
-  void FRONT_LOOK;
+  const { frame } = openingsLook(house.input);
   return {
-    ...front,
+    ...FRONT[house.input.front],
+    ...(frame && { frame: { color: frame.color, rough: 0.4 } }),
+    ...CHOICES,
     glass: { kind: 'glass', color: '#f1f7f6' },
     steel: { color: '#b9bcbf', rough: 0.28, metal: 1 },
     dark: { color: '#2a2c2e', rough: 0.45 },
@@ -65,6 +80,7 @@ export function looks(house: House): Record<string, Look> {
     orchard: { map: 'leafy_grass', color: '#5d6a38', size: 3.2 },
     gravel: { map: 'gravel_floor', color: '#a99d8a', size: 1.2 },
     water: { kind: 'water', color: '#2f4b48' },
+    poolWater: { kind: 'water', color: '#3d93a8' },
     fence: { map: 'plastered_wall', color: '#e4d9c3', size: 2.2 },
     fenceStone: { map: 'sandstone_blocks_05', color: '#ab9270', size: 1.5, plain: false },
     gate: { color: '#3a2a20', rough: 0.4, metal: 0.35 },

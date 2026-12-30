@@ -17,7 +17,8 @@ import {
   type Shape,
   type Sheet,
 } from './drawing.js';
-import { CEILING, PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from './house-maker.js';
+import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from './house-maker.js';
+import { APRON } from './yard-things.js';
 import {
   BASE,
   BELT,
@@ -313,25 +314,26 @@ export function masonrySheet(house: House, index: number): Sheet {
 
 /** 6. One outer wall cut through a window, brick row by brick row. */
 export function wallSection(house: House): Sheet {
+  const { ceiling } = house.tall;
   const s = 95;
   const g = (house.floors[0] as HouseFloor).gaps.find((x) => x.kind === 'window' && x.height > 1000) as HouseGap;
   const [sill, head] = [g.sill, g.sill + g.height];
-  const top = CEILING + SLAB;
+  const top = ceiling + SLAB;
   const shapes: Shape[] = [
     box(-100, 0, o + 200, PLINTH, { fill: CONCRETE, stroke: 'ink', width: 10 }),
     box(0, -30, o, 30, { fill: 'ink' }),
     box(0, -sill, o, sill, { fill: BRICK, stroke: 'ink', width: 10 }),
-    box(0, -CEILING, o, CEILING - head - LINTEL.height, { fill: BRICK, stroke: 'ink', width: 10 }),
+    box(0, -ceiling, o, ceiling - head - LINTEL.height, { fill: BRICK, stroke: 'ink', width: 10 }),
     box(0, -head - LINTEL.height, o, LINTEL.height, { fill: CONCRETE, stroke: 'ink', width: 10 }),
     box(o * 0.35, -head, 70, g.height, { fill: 'glass', stroke: 'ink', width: 8 }),
     box(0, -top, o, BELT.height, { fill: CONCRETE, stroke: 'ink', width: 10 }),
-    box(o, -CEILING - PLATE.thickness, 1500, PLATE.thickness, { fill: CONCRETE, stroke: 'ink', width: 10 }),
+    box(o, -ceiling - PLATE.thickness, 1500, PLATE.thickness, { fill: CONCRETE, stroke: 'ink', width: 10 }),
     box(o, -top, 1500, SLAB - PLATE.thickness, { fill: 'floor', stroke: 'ink', width: 6 }),
     box(o, 0, 1500, BASE.floorFinish + BASE.floorConcrete, { fill: 'floor', stroke: 'ink', width: 6 }),
   ];
-  for (let y = ROW; y < CEILING; y += ROW)
+  for (let y = ROW; y < ceiling; y += ROW)
     if (y < sill || y > head + LINTEL.height) shapes.push(line(0, -y, o, -y, 'paper', 9));
-  for (const y of [MESH.rows, 2 * MESH.rows, 3 * MESH.rows])
+  for (let y: number = MESH.rows; y * ROW < ceiling; y += MESH.rows)
     if (y * ROW < sill) shapes.push(line(-60, -y * ROW, o + 60, -y * ROW, STEEL, 16));
   const cage = (y: number, h: number) => {
     shapes.push({ t: 'poly', points: [[45, y + 45], [o - 45, y + 45], [o - 45, y + h - 45], [45, y + h - 45]], stroke: STEEL, width: 9 });
@@ -339,17 +341,17 @@ export function wallSection(house: House): Sheet {
   };
   cage(-top, BELT.height);
   cage(-head - LINTEL.height, LINTEL.height);
-  shapes.push(line(o, -CEILING - 40, o + 1500, -CEILING - 40, STEEL, 10));
+  shapes.push(line(o, -ceiling - 40, o + 1500, -ceiling - 40, STEEL, 10));
   shapes.push(
-    ...chain([0, -sill, -head, -head - LINTEL.height, -CEILING, -top], -330, true, s),
-    ...chain([PLINTH, 0, -CEILING, -top], -620, true, s),
+    ...chain([0, -sill, -head, -head - LINTEL.height, -ceiling, -top], -330, true, s),
+    ...chain([PLINTH, 0, -ceiling, -top], -620, true, s),
     ...chain([0, o], PLINTH + 170, false, s),
   );
   const at = o + 1700;
   const notes: [number, number, string][] = [
     [o - 60, -top + 60, `Belbog‘ ${o} × ${BELT.height} mm, 4Ø${BELT.bar}, xomut Ø6 har ${BELT.ringStep}`],
-    [o + 900, -CEILING - PLATE.thickness / 2, `Yaxlit plita ${PLATE.thickness} mm, to‘r Ø${PLATE.bar} har ${PLATE.step}`],
-    [o - 30, -CEILING + 35, `${(CEILING - head - LINTEL.height) / ROW} qator g‘isht`],
+    [o + 900, -ceiling - PLATE.thickness / 2, `Yaxlit plita ${PLATE.thickness} mm, to‘r Ø${PLATE.bar} har ${PLATE.step}`],
+    [o - 30, -ceiling + 35, `${(ceiling - head - LINTEL.height) / ROW} qator g‘isht`],
     [o - 60, -head - LINTEL.height / 2, `Peremichka ${LINTEL.height} mm (${LINTEL.height / ROW} qator), 4Ø${LINTEL.bar}`],
     [o * 0.35 + 60, -head + g.height / 2, `Deraza ${g.width} × ${g.height} mm (${g.height / ROW} qator)`],
     [o - 40, -MESH.rows * ROW, `Burchak to‘ri 2Ø${MESH.bar}, har ${MESH.rows} qatorda (${MESH.rows * ROW} mm)`],
@@ -582,15 +584,15 @@ export function roomWalls(house: House, floor: HouseFloor, room: HouseSpace): Ro
 }
 
 /** One wall of a room from inside with its openings and finish. */
-export function wallSheet(wall: RoomWall, tiled: boolean): Sheet {
+export function wallSheet(wall: RoomWall, tiled: boolean, ceiling: number): Sheet {
   const { length: L, holes } = wall;
-  const shapes: Shape[] = [box(0, -CEILING, L, CEILING, { fill: 'paper', stroke: 'ink', width: 24 })];
+  const shapes: Shape[] = [box(0, -ceiling, L, ceiling, { fill: 'paper', stroke: 'ink', width: 24 })];
   if (tiled) {
-    for (let y = 600; y < CEILING; y += 600) shapes.push(line(0, -y, L, -y, 'line', 9));
-    for (let x = 300; x < L; x += 300) shapes.push(line(x, 0, x, -CEILING, 'line', 9));
+    for (let y = 600; y < ceiling; y += 600) shapes.push(line(0, -y, L, -y, 'line', 9));
+    for (let x = 300; x < L; x += 300) shapes.push(line(x, 0, x, -ceiling, 'line', 9));
   } else shapes.push(box(0, -80, L, 80, { fill: 'floor', stroke: 'soft', width: 8 }));
   for (const [a, b] of wall.open ?? [])
-    shapes.push(box(a, -CEILING, b - a, CEILING, { fill: 'floor', stroke: 'soft', width: 12 }), text((a + b) / 2, -CEILING / 2, 'Ochiq', 240, 'soft'));
+    shapes.push(box(a, -ceiling, b - a, ceiling, { fill: 'floor', stroke: 'soft', width: 12 }), text((a + b) / 2, -ceiling / 2, 'Ochiq', 240, 'soft'));
   for (const h of holes) {
     shapes.push(box(h.from, -h.sill - h.height, h.to - h.from, h.height, { fill: h.kind === 'window' ? 'glass' : 'floor', stroke: 'ink', width: 22 }));
     const size = fit(h.mark, 230, h.to - h.from - 60);
@@ -599,10 +601,10 @@ export function wallSheet(wall: RoomWall, tiled: boolean): Sheet {
   shapes.push(...chain([0, ...holes.flatMap((h) => [h.from, h.to]), L], 480, false, 230));
   if (holes.length) shapes.push(...chain([0, L], 980, false, 230));
   const first = holes[0];
-  shapes.push(...chain(first ? [0, -first.sill, -first.sill - first.height, -CEILING] : [0, -CEILING], -420, true, 230));
-  const clear = (L * CEILING - holes.reduce((a, h) => a + (h.to - h.from) * h.height, 0) - (wall.open ?? []).reduce((a, [p, q]) => a + (q - p) * CEILING, 0)) / 1e6;
-  shapes.push(text(0, -CEILING - 170, `${wall.letter}. ${wall.name}, ${clear.toFixed(1).replace('.', ',')} m²`, 270, 'ink', { bold: true, anchor: 'start' }));
-  return { name: wall.name, x: -900, y: -CEILING - 520, w: Math.max(L, 3600) + 1100, h: CEILING + 1720, shapes };
+  shapes.push(...chain(first ? [0, -first.sill, -first.sill - first.height, -ceiling] : [0, -ceiling], -420, true, 230));
+  const clear = (L * ceiling - holes.reduce((a, h) => a + (h.to - h.from) * h.height, 0) - (wall.open ?? []).reduce((a, [p, q]) => a + (q - p) * ceiling, 0)) / 1e6;
+  shapes.push(text(0, -ceiling - 170, `${wall.letter}. ${wall.name}, ${clear.toFixed(1).replace('.', ',')} m²`, 270, 'ink', { bold: true, anchor: 'start' }));
+  return { name: wall.name, x: -900, y: -ceiling - 520, w: Math.max(L, 3600) + 1100, h: ceiling + 1720, shapes };
 }
 
 /** A room alone with its furniture, openings and floor. */
@@ -632,4 +634,46 @@ export function roomSheet(floor: HouseFloor, room: HouseSpace): Sheet {
   ];
   for (const [lx, ly, letter] of letters) shapes.push({ t: 'circle', x: lx, y: ly - 80, r: 150, fill: 'paper', stroke: STEEL, width: 14 }, text(lx, ly, letter, 220, STEEL, { bold: true }));
   return { name: room.name, x: x - t - 900, y: y - t - 850, w: w + 2 * t + 1300, h: d + 2 * t + 2100, shapes };
+}
+
+/** How rain is kept away from the ground under the house: the blind area, its slope and the gutter. */
+export function apronSection(): Sheet {
+  const { width, slope, base, edge } = APRON;
+  const s = 70;
+  const stem = BASE.stemOuter / 2;
+  const fall = Math.round(width * slope);
+  const slab = 80;
+  // The yard is at 0, the outer edge of the apron stands over it, and it rises towards the wall.
+  const out = -edge;
+  const wall = out - fall;
+  const end = stem + width;
+  const pad = BASE.depth - BASE.bedding - BASE.padHeight;
+  const shapes: Shape[] = [
+    box(-900, 0, 900 + end + 1100, BASE.depth + 150, { fill: SOIL }),
+    box(-900, -PLINTH, 900 - stem, PLINTH, { fill: '#f3ecdc', stroke: 'soft', width: 5 }),
+    box(-500, pad, 1000, BASE.padHeight, { fill: CONCRETE, stroke: 'ink', width: 9 }),
+    box(-stem, -PLINTH, 2 * stem, PLINTH + pad, { fill: CONCRETE, stroke: 'ink', width: 9 }),
+    box(-o / 2, -PLINTH - 700, o, 700, { fill: BRICK, stroke: 'ink', width: 7 }),
+    { t: 'poly', points: [[stem, wall + slab], [end, out + slab], [end, base], [stem, base]], fill: '#d8c8a4', stroke: 'ink', width: 5 },
+    { t: 'poly', points: [[stem, wall], [end, out], [end, out + slab], [stem, wall + slab]], fill: CONCRETE, stroke: 'ink', width: 9 },
+    // The ditch that takes the water on.
+    { t: 'poly', points: [[end + 250, 0], [end + 330, 260], [end + 630, 260], [end + 710, 0]], fill: 'paper', stroke: 'ink', width: 9 },
+    { t: 'poly', points: [[end + 300, 150], [end + 330, 260], [end + 630, 260], [end + 660, 150]], fill: 'glass' },
+    line(end, 0, end + 250, 0, 'ink', 14),
+    line(end + 710, 0, end + 1100, 0, 'ink', 14),
+    line(stem + 350, wall - 420 + 350 * slope, end - 150, wall - 420 + (width - 150) * slope, '#3b7ea1', 14),
+    { t: 'poly', points: [[end - 60, wall - 420 + width * slope], [end - 200, wall - 475 + width * slope], [end - 200, wall - 365 + width * slope]], fill: '#3b7ea1' },
+    text(stem + 700, wall - 480, `${slope * 100}%, ${fall} mm pasayadi`, s, 'ink'),
+    ...chain([stem, end], BASE.depth + 330, false, s),
+    text(end + 480, 400, 'Ariq', s, 'ink'),
+  ];
+  const right = end + 1250;
+  const notes: [number, number, string][] = [
+    [stem + 60, wall + 20, 'Devor bilan chok bitum bilan to‘ldiriladi'],
+    [end - 300, out + slab / 2 - 8, `Beton yoki plitka ${slab} mm`],
+    [end - 450, base - 60, `Shibbalangan tuproq, kamida ${base} mm`],
+    [end - 10, out + 10, `Cheti hovlidan ${edge} mm baland`],
+  ];
+  notes.forEach(([x, y, words], i) => shapes.push(...note(x, y, right, -330 + i * 150, words, s)));
+  return { name: 'Otmostka kesimi', x: -950, y: -PLINTH - 750, w: end + 1250 + 950 + 1650, h: PLINTH + 750 + BASE.depth + 450, shapes };
 }

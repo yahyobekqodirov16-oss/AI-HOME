@@ -5,7 +5,8 @@
  */
 import { FRONT_LOOK, metres, openingTypes, type OpeningType } from './drawing.js';
 import { formatNumber } from './format.js';
-import { CEILING, ENTRY_STEPS, FLIGHT, RISE, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type RoomUse } from './house-maker.js';
+import { ENTRY_STEPS, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type HouseSpace } from './house-maker.js';
+import { FLOORS, by as chosen, lookOf } from './house-look.js';
 import { HOME_NORM, gapsOf } from './house-norms.js';
 import { BASE, PLATE, lintels, type Basis } from './house-stages.js';
 
@@ -158,6 +159,7 @@ function doorDetail(house: House, type: OpeningType): Detail {
 
 export const RAIL_STEP = 100;
 function stairDetails(house: House): Detail[] {
+  const { ceiling, riser, perFlight, steps } = house.tall;
   const entrance: Detail = {
     id: 'kirish',
     kind: 'entrance',
@@ -179,21 +181,21 @@ function stairDetails(house: House): Detail[] {
     ],
   };
   if (house.floors.length < 2) return [entrance];
-  const run = (FLIGHT - 1) * STAIR.going;
+  const run = (perFlight - 1) * STAIR.going;
   return [
     {
       id: 'zina',
       kind: 'stairs',
       title: 'Qavatlararo zina',
-      note: `Ikki marshli, ${STAIR.steps} ta ko‘tarilish, 1-qavatdan 2-qavatga`,
+      note: `Ikki marshli, ${steps} ta ko‘tarilish, 1-qavatdan 2-qavatga`,
       rows: [
-        row('Umumiy balandlik', `${CEILING + SLAB} mm`, '1-qavat polidan 2-qavat poligacha'),
-        row('Ko‘tarilishlar', `${STAIR.steps} × ${formatNumber(RISE, 1)} mm`, `Har marshda ${FLIGHT} ta`),
+        row('Umumiy balandlik', `${ceiling + SLAB} mm`, '1-qavat polidan 2-qavat poligacha'),
+        row('Ko‘tarilishlar', `${steps} × ${formatNumber(riser, 1)} mm`, `Har marshda ${perFlight} ta`),
         row('Pog‘ona chuqurligi', `${STAIR.going} mm`, 'Oyoq qo‘yiladigan joy'),
-        row('Marsh uzunligi', `${FLIGHT - 1} × ${STAIR.going} = ${run} mm`, 'Rejadagi o‘lchami'),
+        row('Marsh uzunligi', `${perFlight - 1} × ${STAIR.going} = ${run} mm`, 'Rejadagi o‘lchami'),
         row('Marsh eni', `${STAIR.width} mm`, 'Ikki odam yonma-yon o‘tadi'),
         row('Marshlar orasi', `${STAIR.gap} mm`, 'To‘siq turadigan bo‘shliq'),
-        row('Maydoncha', by(2 * STAIR.width + STAIR.gap, STAIR.landing), `Balandligi +${metres(FLIGHT * RISE, 3)}`),
+        row('Maydoncha', by(2 * STAIR.width + STAIR.gap, STAIR.landing), `Balandligi +${metres(perFlight * riser, 3)}`),
         row('To‘siq', `${STAIR.rail} mm`, 'Pog‘ona qirrasidan tutqich ustigacha', 'meyor'),
       ],
       steps: [
@@ -208,9 +210,9 @@ function stairDetails(house: House): Detail[] {
       title: 'Bitta pog‘ona va to‘siq, yaqindan',
       note: 'Hamma pog‘ona shu o‘lchamda',
       rows: [
-        row('Balandligi', `${formatNumber(RISE, 1)} mm`, 'Plitka bilan birga'),
+        row('Balandligi', `${formatNumber(riser, 1)} mm`, 'Plitka bilan birga'),
         row('Chuqurligi', `${STAIR.going} mm`, 'Qirradan qirragacha'),
-        row('Qulaylik tekshiruvi', `2 × ${formatNumber(RISE, 1)} + ${STAIR.going} = ${Math.round(2 * RISE + STAIR.going)} mm`, 'Odam qadami, odatda 600 mm atrofida'),
+        row('Qulaylik tekshiruvi', `2 × ${formatNumber(riser, 1)} + ${STAIR.going} = ${Math.round(2 * riser + STAIR.going)} mm`, 'Odam qadami, odatda 600 mm atrofida'),
         row('Zina betoni', `${STAIR.slab} mm`, 'Pog‘ona ostidagi qiya plita', 'odatiy'),
         row('Plitka va yelim', '10 + 8 mm', 'Sirpanmaydigan, qirrasi yumaloqlangan', 'odatiy'),
         row('To‘siq balandligi', `${STAIR.rail} mm`, 'Tik chiziq bo‘yicha', 'meyor'),
@@ -225,10 +227,9 @@ function stairDetails(house: House): Detail[] {
   ];
 }
 
-type Build = 'laminat' | 'plitka' | 'nam';
-const WET = new Set<RoomUse>(['bathroom']);
-const DRY_WARM = new Set<RoomUse>(['bedroom', 'living', 'office']);
-export const buildOf = (use: RoomUse): Build => (WET.has(use) ? 'nam' : DRY_WARM.has(use) ? 'laminat' : 'plitka');
+type Build = 'laminat' | 'parket' | 'plitka' | 'nam';
+/** By the floor that was chosen for the room; a bathroom always has its own. */
+const buildOf = (house: House, room: HouseSpace): Build => (room.use === 'bathroom' ? 'nam' : ({ Laminat: 'laminat', Parket: 'parket', Plitka: 'plitka' } as const)[chosen(FLOORS, lookOf(house.input, room).floor).kind]);
 const L = (name: string, thick: number, why: string, look: LayerLook): Layer => ({ name, thick, why, look });
 /** From the top down. The finish is always 60 mm, so that all floors end at one level. */
 const FINISH: Record<Build, Layer[]> = {
@@ -236,6 +237,12 @@ const FINISH: Record<Build, Layer[]> = {
     L('Laminat, 33-klass', 8, 'Ustidan yuriladigan qatlam', 'laminate'),
     L('Yumshoq taglik', 2, 'Qadam tovushini kamaytiradi', 'foam'),
     L('O‘zi tekislanuvchi qorishma', 10, 'Laminat g‘ijirlamasligi uchun tekis yuza', 'level'),
+    L('Sement styajka', 40, 'Polni tekislaydi va yukni yoyadi', 'screed'),
+  ],
+  parket: [
+    L('Parket taxta', 14, 'Ustidan yuriladigan qatlam', 'laminate'),
+    L('Parket yelimi', 2, 'Taxtani butun yuzasi bilan ushlaydi', 'glue'),
+    L('O‘zi tekislanuvchi qorishma', 4, 'Parket g‘ijirlamasligi uchun tekis yuza', 'level'),
     L('Sement styajka', 40, 'Polni tekislaydi va yukni yoyadi', 'screed'),
   ],
   plitka: [
@@ -250,12 +257,12 @@ const FINISH: Record<Build, Layer[]> = {
     L('Sement styajka', 40, 'Trapga qarab 1–2% nishab', 'screed'),
   ],
 };
-const BUILD_NAMES: Record<Build, string> = { laminat: 'Laminat pol', plitka: 'Plitka pol', nam: 'Hammom poli' };
+const BUILD_NAMES: Record<Build, string> = { laminat: 'Laminat pol', parket: 'Parket pol', plitka: 'Plitka pol', nam: 'Hammom poli' };
 function floorDetails(house: House): Detail[] {
   const many = house.floors.length > 1;
   return house.floors.flatMap((floor, i) =>
-    (['laminat', 'plitka', 'nam'] as const).flatMap((build): Detail[] => {
-      const rooms = floor.rooms.filter((r) => buildOf(r.use) === build && !(i && r.use === 'stairs'));
+    (['laminat', 'parket', 'plitka', 'nam'] as const).flatMap((build): Detail[] => {
+      const rooms = floor.rooms.filter((r) => buildOf(house, r) === build && !(i && r.use === 'stairs'));
       if (!rooms.length) return [];
       const area = rooms.reduce((a, r) => a + (r.w * r.d) / 1e6, 0);
       const under: Layer[] = i
@@ -279,8 +286,8 @@ function floorDetails(house: House): Detail[] {
           rows: layers.map((x) => row(x.name, `${x.thick} mm${x.look === 'soil' ? ' dan' : ''}`, x.why, 'odatiy')),
           steps: [
             `Pardoz qatlami hamma xonada ${BASE.floorFinish} mm: shunda xonadan xonaga ostona chiqmaydi.`,
-            'Styajka 28 kun quriydi. Laminat qo‘yishdan oldin namini tekshiring.',
-            build === 'nam' ? 'Suv o‘tkazmaydigan qatlam devorga 200 mm, dush atrofida 2 m gacha ko‘tariladi.' : build === 'laminat' ? 'Devor bilan laminat orasida 10 mm bo‘sh joy qoldiring, plintus yopadi.' : 'Plitka choki 2–3 mm, har 5 metrda kengayish choki.',
+            `Styajka 28 kun quriydi. ${build === 'laminat' || build === 'parket' ? `${build === 'parket' ? 'Parket' : 'Laminat'} qo‘yishdan` : 'Pardozdan'} oldin namini tekshiring.`,
+            build === 'nam' ? 'Suv o‘tkazmaydigan qatlam devorga 200 mm, dush atrofida 2 m gacha ko‘tariladi.' : build === 'laminat' || build === 'parket' ? 'Devor bilan pol orasida 10 mm bo‘sh joy qoldiring, plintus yopadi.' : 'Plitka choki 2–3 mm, har 5 metrda kengayish choki.',
             ...(i ? [] : ['Styajka ostiga suv o‘tkazmaydigan plyonka yoziladi. Isitish qatlami kerakligini issiqlik hisobi ko‘rsatadi.']),
           ],
         },

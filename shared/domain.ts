@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { houseInput } from './house-maker.js';
+import { BUILDINGS } from './yard-things.js';
 
 export const LEVELS = ['tejamkor', 'ortacha', 'premium'] as const;
 export type Level = (typeof LEVELS)[number];
@@ -418,6 +419,7 @@ export interface AdminStats {
   projects: { total: number; week: number };
   pdfs: { total: number; week: number };
   leads: { total: number; week: number; waiting: number };
+  orders: { total: number; week: number; open: number; failed: number };
   /** Customer stories nobody has looked at yet. */
   waitingStories: number;
   /** Prices of visible shops that are older than 30 days. */
@@ -437,11 +439,14 @@ const photo = z
   .max(1_600_000, 'Rasm juda katta')
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'Rasm o‘qilmadi, boshqasini tanlang');
 export const pdfInput = z.object({ picture: photo.optional() });
+/** The whole house, one side of it, the yard, or one building of the yard by itself. */
+export const CATALOG_PARTS = ['uy', 'interyer', 'eksteryer', 'hovli', ...BUILDINGS] as const;
+export type CatalogPart = (typeof CATALOG_PARTS)[number];
 /** The house itself is made again on the server from the answers, so that nobody can send other numbers. */
 export const houseCatalogInput = z.object({
   house: houseInput,
   /** The whole album, or only what is needed for the rooms or the outside. */
-  part: z.enum(['uy', 'interyer', 'eksteryer']).default('uy'),
+  part: z.enum(CATALOG_PARTS).default('uy'),
 });
 export type HouseCatalogInput = z.output<typeof houseCatalogInput>;
 /** A catalog with renders, prepared in the background and sent to the chat. */
@@ -451,6 +456,47 @@ export interface CatalogOrder extends HouseCatalogInput {
   pictures: number;
   drawn: number;
   createdAt: string;
+}
+export const ORDER_STATUS_NAMES: Record<CatalogOrder['status'], string> = {
+  navbatda: 'Navbatda',
+  chizilmoqda: 'Chizilmoqda',
+  yuborildi: 'Yuborildi',
+  xato: 'Chiqmadi',
+};
+/** An order as the admin sees it. */
+export interface AdminOrder extends CatalogOrder {
+  userId: number;
+  firstName: string;
+  username: string | null;
+  updatedAt: string;
+}
+export interface Customer {
+  id: number;
+  firstName: string;
+  username: string | null;
+  source: string | null;
+  createdAt: string;
+  orders: number;
+  projects: number;
+  leads: number;
+  phone: string | null;
+}
+export interface CustomerPage extends Customer {
+  lastOrders: AdminOrder[];
+  lastProjects: { id: string; input: ProjectInput; total: Range; createdAt: string }[];
+  lastLeads: { id: string; phone: string; note: string; status: LeadStatus; createdAt: string }[];
+  /** What is used up today. */
+  today: { ai: number; catalog: number; pdf: number };
+}
+/** Only what the app can measure by itself; the rest is read on the pages of the services. */
+export interface AdminLimits {
+  database: { bytes: number; tables: { name: string; bytes: number }[] };
+  ai: { model: string; on: boolean; today: number; month: number };
+  /** For one customer in one day. */
+  perCustomer: { ai: number; catalog: number; pdf: number };
+  today: { catalog: number; pdf: number };
+  month: { sent: number; failed: number };
+  drawing: { waiting: number; lastTaken: string | null };
 }
 export const aiDesignInput = z.object({
   city: z.string().trim().min(1, 'Shaharni tanlang').max(80),

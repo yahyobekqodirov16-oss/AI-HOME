@@ -6,7 +6,7 @@
  */
 import { columns, metres } from './drawing.js';
 import { formatNumber } from './format.js';
-import { CEILING, PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from './house-maker.js';
+import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from './house-maker.js';
 
 export const NORM = 'ShNQ 2.01.03-26';
 export const NORM_URL = 'https://lex.uz/docs/8540314';
@@ -91,8 +91,11 @@ export function carriers(house: House) {
   return { Lx, Ly, lines, ring, total: ring + lines.length * Lx, strip, stripCalc, diagonal: Math.round(Math.hypot(Lx, Ly)) };
 }
 
-/** Plain brick is allowed only to 12 m between cross walls and, of the usual quality, to one storey: else cores are needed. */
-export const needsCores = (house: House): boolean => house.floors.length > 1 || carriers(house).Lx > 12_000;
+/** Height of a storey by the thickness of its bearing walls, points up to 9: plain brick (clause 218), brick with concrete cores (219). */
+const SLENDER = { plain: 12, cored: 15 } as const;
+const slender = (house: House) => (house.tall.ceiling + SLAB) / WALL.middle;
+/** Plain brick is allowed only to 12 m between cross walls, under a usual ceiling and, of the usual quality, to one storey: else cores are needed. */
+export const needsCores = (house: House): boolean => house.floors.length > 1 || carriers(house).Lx > 12_000 || slender(house) > SLENDER.plain;
 /** Where reinforced concrete posts stand in the brick walls, by their middle on the plan. */
 export function cores(house: House): { x: number; y: number; w: number; d: number }[] {
   if (!needsCores(house)) return [];
@@ -262,6 +265,7 @@ export interface MasonryFloor {
 }
 /** Walls of one thickness on one storey: their length and what is not brick in them, square metres. */
 function wallParts(house: House, floor: HouseFloor, thickness: number) {
+  const { ceiling } = house.tall;
   const posts = cores(house);
 
   const walls = floor.walls.filter((x) => x.thickness === thickness);
@@ -275,35 +279,37 @@ function wallParts(house: House, floor: HouseFloor, thickness: number) {
     cores: sum(
       posts
         .filter((c) => (thickness === WALL.outer) === (Math.max(c.w, c.d) === WALL.outer) && thickness !== WALL.part)
-        .map((c) => m(Math.min(c.w, c.d)) * m(CEILING)),
+        .map((c) => m(Math.min(c.w, c.d)) * m(ceiling)),
     ),
   };
 }
 /** Brick wall of one thickness in the whole house, in full. */
 function wallCalc(house: House, thickness: number): string {
+  const { ceiling } = house.tall;
   const parts = house.floors.map((f) => wallParts(house, f, thickness));
   const all = (key: 'length' | 'gaps' | 'beams' | 'cores') => sum(parts.map((p) => p[key]));
   const less = [all('gaps'), all('beams'), all('cores')].filter((x) => x > 0).map((x) => ` − ${q(x, 2)}`);
-  return `${q(all('length'))} × ${q(m(CEILING))}${less.join('')}`;
+  return `${q(all('length'))} × ${q(m(ceiling))}${less.join('')}`;
 }
 export function masonry(house: House): MasonryFloor[] {
+  const { ceiling } = house.tall;
   return house.floors.map((floor) => {
     const net = (thickness: number) => {
       const p = wallParts(house, floor, thickness);
-      return p.length * m(CEILING) - p.gaps - p.beams - p.cores;
+      return p.length * m(ceiling) - p.gaps - p.beams - p.cores;
     };
     const { lines } = carriers(house);
     return {
       outer: net(WALL.outer),
       middle: net(WALL.middle),
       part: net(WALL.part),
-      rows: CEILING / ROW,
+      rows: ceiling / ROW,
       joints: 4 + 2 * lines.length + 2 * floor.walls.filter((x) => x.thickness === WALL.part).length,
     };
   });
 }
 /** Meshes in one joint of walls: not in the first and the last row. */
-export const meshRows = Math.ceil(CEILING / ROW / MESH.rows) - 1;
+const meshRowsOf = (ceiling: number) => Math.ceil(ceiling / ROW / MESH.rows) - 1;
 
 export interface FrameStage {
   belt: number;
@@ -319,6 +325,7 @@ export interface FrameStage {
 }
 /** Concrete and steel over the walls of one storey. The slab over the first of two storeys is open at the stairs. */
 export function frame(house: House, index: number): FrameStage {
+  const { ceiling } = house.tall;
   const { strip, ring, lines, Lx } = carriers(house);
   const floor = house.floors[index] as HouseFloor;
   const belt = strip(WALL.outer, WALL.middle) * m(BELT.height);
@@ -335,8 +342,8 @@ export function frame(house: House, index: number): FrameStage {
     return { volume: m(length) * m(thickness) * m(LINTEL.height), steel: steel.bars + steel.rings };
   });
   const posts = cores(house).map((c) => {
-    const steel = cage(CEILING + SLAB, c.w, c.d, CORE.bar, CORE.ring, CORE.ringStep);
-    return { volume: m(c.w) * m(c.d) * m(CEILING), steel: steel.bars + steel.rings };
+    const steel = cage(ceiling + SLAB, c.w, c.d, CORE.bar, CORE.ring, CORE.ringStep);
+    return { volume: m(c.w) * m(c.d) * m(ceiling), steel: steel.bars + steel.rings };
   });
   const joints = masonry(house)[index]?.joints ?? 0;
   return {
@@ -350,7 +357,7 @@ export function frame(house: House, index: number): FrameStage {
     core: sum(posts.map((x) => x.volume)),
     coreSteel: sum(posts.map((x) => x.steel)),
     // Two bars, and a short 6 mm one across every 300 mm.
-    mesh: joints * meshRows * (2 * m(MESH.length) * barWeight(MESH.bar) + 6 * 0.3 * barWeight(6)),
+    mesh: joints * meshRowsOf(ceiling) * (2 * m(MESH.length) * barWeight(MESH.bar) + 6 * 0.3 * barWeight(6)),
   };
 }
 
@@ -516,6 +523,7 @@ export function mortar(area: number, thickness: number): number {
 }
 
 export function stages(house: House): Stage[] {
+  const { ceiling } = house.tall;
   const f = foundation(house);
   const c = carriers(house);
   const walls = masonry(house);
@@ -632,7 +640,7 @@ export function stages(house: House): Stage[] {
         size('Tashqi devor', `${WALL.outer} mm, 1,5 g‘isht`, 'odatiy'),
         size('Ichki yuk ko‘taruvchi devor', `${WALL.middle} mm, 1 g‘isht`, 'odatiy'),
         size('Pardevor', `${WALL.part} mm, yarim g‘isht`, 'odatiy'),
-        size('Qavat balandligi', `${CEILING / ROW} qator × ${ROW} mm = ${CEILING} mm`, 'aniq'),
+        size('Qavat balandligi', `${ceiling / ROW} qator × ${ROW} mm = ${ceiling} mm`, 'aniq'),
         size('Burchak to‘ri', `2Ø${MESH.bar}, ${metres(MESH.length)} m, har ${MESH.rows} qatorda (229-band)`, 'meyor'),
         size('Peremichka devorga kirishi', '250 mm, 1,5 m dan keng joyda 350 mm (237-band)', 'meyor'),
         ...(posts.length ? [size('Temir-beton o‘zak', `${posts.length} ta, 4Ø12, orasi 5 m gacha (233-band)`, 'meyor')] : []),
@@ -648,13 +656,13 @@ export function stages(house: House): Stage[] {
           'choki 10 mm, devor yuzi × 1 m² ga ketadigani',
           `${area.outer} × ${q(mortar(1, WALL.outer), 4)} + ${area.middle} × ${q(mortar(1, WALL.middle), 4)} + ${area.part} × ${q(mortar(1, WALL.part), 4)}`,
         ),
-        amount('Burchak to‘ri', of('mesh'), 'kg', `${sum(walls.map((x) => x.joints))} tutashuv × ${meshRows} qator`, `${sum(walls.map((x) => x.joints))} × ${meshRows} × (2 × ${q(m(MESH.length))} × ${q(barWeight(MESH.bar))} + 6 × 0,3 × ${q(barWeight(6))})`, 0),
+        amount('Burchak to‘ri', of('mesh'), 'kg', `${sum(walls.map((x) => x.joints))} tutashuv × ${meshRowsOf(ceiling)} qator`, `${sum(walls.map((x) => x.joints))} × ${meshRowsOf(ceiling)} × (2 × ${q(m(MESH.length))} × ${q(barWeight(MESH.bar))} + 6 × 0,3 × ${q(barWeight(6))})`, 0),
         amount('Peremichka betoni', of('lintel'), 'm³', `${sum(beams.map((x) => x.count))} dona`, `(${plus(beamKinds.map((b) => `${q(b.length)} × ${q(m(b.t))}`))}) × ${q(m(LINTEL.height))}`, 2),
         amount('Peremichka armaturasi', of('lintelSteel'), 'kg', '4Ø12, Ø6 har 150 mm', `4 × ${q(sum(beamKinds.map((b) => b.length)))} × ${q(barWeight(LINTEL.bar))} + (${plus(beamKinds.map((b) => `${b.rings} × ${q(ringLength(b.t, LINTEL.height))}`))}) × ${q(barWeight(LINTEL.ring))}`, 0),
         ...(posts.length
           ? [
-              amount('O‘zak betoni', of('core'), 'm³', `${posts.length} ta × ${storeys} qavat`, `(${plus(postKinds.map((p) => `${p.count} × ${q(m(p.a))} × ${q(m(p.b))}`))}) × ${q(m(CEILING))} × ${storeys}`),
-              amount('O‘zak armaturasi', of('coreSteel'), 'kg', '4Ø12, Ø6 har 200 mm', `(${plus(postKinds.map((p) => `${p.count} × (${cageCalc(CEILING + SLAB, p.a, p.b, CORE.bar, CORE.ring, CORE.ringStep, LAP)})`))}) × ${storeys}`, 0),
+              amount('O‘zak betoni', of('core'), 'm³', `${posts.length} ta × ${storeys} qavat`, `(${plus(postKinds.map((p) => `${p.count} × ${q(m(p.a))} × ${q(m(p.b))}`))}) × ${q(m(ceiling))} × ${storeys}`),
+              amount('O‘zak armaturasi', of('coreSteel'), 'kg', '4Ø12, Ø6 har 200 mm', `(${plus(postKinds.map((p) => `${p.count} × (${cageCalc(ceiling + SLAB, p.a, p.b, CORE.bar, CORE.ring, CORE.ringStep, LAP)})`))}) × ${storeys}`, 0),
             ]
           : []),
       ],
@@ -788,9 +796,10 @@ export interface Rule {
 }
 /** Sizes of this house beside the limits of the norm for 8 points. A match is not a proof of strength. */
 export function rules(house: House): Rule[] {
+  const { ceiling } = house.tall;
   const c = carriers(house);
   const strong = needsCores(house);
-  const storey = CEILING + SLAB;
+  const storey = ceiling + SLAB;
   const widest = Math.max(...house.floors.flatMap((f) => f.gaps.map((g) => g.width)));
   let pier = Infinity;
   let ratio = Infinity;
@@ -809,12 +818,12 @@ export function rules(house: House): Rule[] {
     sum((house.floors[0] as HouseFloor).gaps.filter((g) => walls.includes(g.wall)).map((g) => m(g.width) * 0.38));
   const cross = (2 * m(house.outerD) * 0.38 - holes(['garb', 'sharq'])) / built;
   return [
-    { rule: 'Qavat balandligi (218-band)', norm: '4 m gacha', here: `${metres(storey)} m`, fits: storey <= 4000 },
+    { rule: `Qavat balandligi (${strong ? 219 : 218}-band)`, norm: strong ? '5 m gacha (o‘zakli terim)' : '4 m gacha', here: `${metres(storey)} m`, fits: storey <= (strong ? 5000 : 4000) },
     {
-      rule: 'Balandlikning devor qalinligiga nisbati (218-band)',
-      norm: '12 gacha',
+      rule: `Balandlikning devor qalinligiga nisbati (${strong ? 219 : 218}-band)`,
+      norm: strong ? `${SLENDER.cored} gacha (o‘zakli terim)` : `${SLENDER.plain} gacha`,
       here: `tashqi ${n(storey / WALL.outer)}, ichki ${n(storey / WALL.middle)}`,
-      fits: storey / WALL.middle <= 12,
+      fits: slender(house) <= (strong ? SLENDER.cored : SLENDER.plain),
     },
     { rule: 'Eshik va deraza eni (17-jadval)', norm: '3,0 m gacha', here: `${metres(widest)} m gacha`, fits: widest <= 3000 },
     {

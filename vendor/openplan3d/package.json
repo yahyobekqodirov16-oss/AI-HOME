@@ -1,0 +1,22 @@
+{
+  "name": "ai-home-uy-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The 3D of OpenPlan3D (MIT, laanlabs/openPlan3D, 4cd0f5b), changed for AI HOME: see CHANGES.md",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --port 5174 --strictPort",
+    "build": "vite build",
+    "check:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "svelte": "^5.59.2",
+    "three": "^0.182.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.182.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.8"
+  }
+}

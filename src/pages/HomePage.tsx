@@ -1,4 +1,4 @@
-import { BookOpen, House, Images } from 'lucide-react';
+import { BookOpen, ChevronRight, Images, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, sizeText } from '../../shared/drawing.js';
 import { styleById } from '../../shared/domain.js';
@@ -31,76 +31,55 @@ export function HomePage() {
   return (
     <Page tabs>
       <Logo />
-      <div className="tagged">
-        <div className="sheet-paper">
-          <SheetSvg sheet={frontSheet(shown, 'old', true)} />
+      {catalogs > 0 && (
+        <div className="card between">
+          <b>Tuzilgan kataloglar</b>
+          <span className="count">{formatNumber(catalogs)} ta</span>
         </div>
-        {!own && <span className="tag">Namuna</span>}
-      </div>
-      <div className="title">
-        <h1>Uyingizni yerdan pardozgacha rejalang</h1>
-        <p className="muted">Reja, tashqi ko‘rinish, xonalar va katalog. Butun uy yoki faqat keragi.</p>
-      </div>
-      <Button onClick={() => navigate('/start')}>Boshlash</Button>
-      {(own || last) && (
+      )}
+      <button type="button" className="home-card" onClick={() => navigate(own ? '/house' : '/start')}>
+        <span className="tagged">
+          <span className="sheet-paper cover">
+            <SheetSvg sheet={frontSheet(shown, 'old', true)} />
+          </span>
+          {!own && <span className="tag">Namuna</span>}
+        </span>
+        <span className="who">
+          <span className="row-text">
+            <b>{own ? draft.name : 'Uyingizni 0 dan loyihalang'}</b>
+            <span className="muted">{own ? `${sizeText(own.outerW, own.outerD)}, ${own.input.storeys} qavat, ${own.input.bedrooms} yotoqxona` : 'Reja, tashqi ko‘rinish, xonalar va katalog'}</span>
+          </span>
+          <span className="round-button">
+            <ChevronRight size={20} aria-hidden="true" />
+          </span>
+        </span>
+      </button>
+      <Button onClick={() => navigate('/start')}>
+        <Plus size={20} aria-hidden="true" /> Yangi loyiha
+      </Button>
+      {last && (
         <Group title="Davom ettirish">
-          {own && (
-            <NavRow
-              to="/house"
-              icon={<House size={22} aria-hidden="true" />}
-              title="Uyim"
-              about={`${sizeText(own.outerW, own.outerD)}, ${own.input.storeys} qavat, ${own.input.bedrooms} yotoqxona`}
-            />
-          )}
-          {last && (
-            <NavRow
-              to={`/projects/${last.id}`}
-              icon={<BookOpen size={22} aria-hidden="true" />}
-              title="Hammom katalogi"
-              about={`${formatNumber(last.input.length, 2)} × ${formatNumber(last.input.width, 2)} m, ${styleById(last.input.style).name}`}
-            />
-          )}
+          <NavRow
+            to={`/projects/${last.id}`}
+            icon={<BookOpen size={22} aria-hidden="true" />}
+            title="Hammom katalogi"
+            about={`${formatNumber(last.input.length, 2)} × ${formatNumber(last.input.width, 2)} m, ${styleById(last.input.style).name}`}
+          />
         </Group>
       )}
-      {stories.length > 0 && (
-        <section className="group">
-          <h2>Mijozlarimiz uylari</h2>
-          <div className="strip">
-            {stories.slice(0, SHOWN).map((s) => (
-              <StoryCard key={s.id} story={s} />
-            ))}
-          </div>
-        </section>
-      )}
-      {people > 0 && (
-        <div className="card counts">
-          <div>
-            <b>{formatNumber(people)}</b>
-            <span className="muted">odam foydalandi</span>
-          </div>
-          <div>
-            <b>{formatNumber(catalogs)}</b>
-            <span className="muted">katalog tuzildi</span>
-          </div>
+      <section className="group">
+        <h2>Mijozlar uylari</h2>
+        {stories.slice(0, SHOWN).map((s) => (
+          <StoryCard key={s.id} story={s} />
+        ))}
+        <div className="card rows">
+          {stories.length > 0 ? (
+            <NavRow to="/stories" icon={<Images size={22} aria-hidden="true" />} title="Hamma uylar va fikrlar" about={people > 0 ? `${formatNumber(people)} odam foydalandi` : 'Rasm, video va mijozlar so‘zi'} />
+          ) : (
+            <NavRow to="/stories" icon={<Images size={22} aria-hidden="true" />} title="Birinchi bo‘lib uyingizni ko‘rsating" about="Bu yerda faqat haqiqiy mijozlar uyi va bahosi chiqadi" />
+          )}
         </div>
-      )}
-      <Group>
-        {stories.length > 0 ? (
-          <NavRow
-            to="/stories"
-            icon={<Images size={22} aria-hidden="true" />}
-            title="Hamma uylar va fikrlar"
-            about="Rasm, video va mijozlar so‘zi"
-          />
-        ) : (
-          <NavRow
-            to="/stories"
-            icon={<Images size={22} aria-hidden="true" />}
-            title="Mijozlar uylari va fikrlari"
-            about="Hali chiqmagan. Bu yerda faqat haqiqiy mijozlarniki ko‘rinadi"
-          />
-        )}
-      </Group>
+      </section>
     </Page>
   );
 }

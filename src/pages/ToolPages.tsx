@@ -19,7 +19,7 @@ import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 const TOOLS: [string, LucideIcon, string, string][] = [
-  ['/tools/plan', House, 'Rejani o‘zim chizaman', 'Devor, mebel va 3D'],
+  ['/start/interior', House, 'Bitta xona', 'Devor, pol, gilam va mebel'],
   ['/tools/calc', Calculator, 'Kalkulyatorlar', 'Plitka, bo‘yoq, beton va boshqa'],
   ['/tools/styles', Palette, 'Uslublar', 'Tayyor ko‘rinishlar'],
   ['/tools/guides', Lightbulb, 'Maslahatlar', 'O‘lchash, usta, xarid'],

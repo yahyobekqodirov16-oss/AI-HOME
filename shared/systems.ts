@@ -243,6 +243,7 @@ export function waterPlan(house: House, index: number): WaterPlan {
     if (t.type === 'toilet') return [{ name: 'Unitaz', x: t.x, y: t.y, drain: 110, hot: false }];
     if (t.type === 'vanity') return [{ name: 'Rakovina', x: t.x, y: t.y, drain: 50, hot: true }];
     if (t.type === 'shower') return [{ name: 'Dush', x: t.x, y: t.y, drain: 50, hot: true }];
+    if (t.type === 'bathtub') return [{ name: 'Vanna', x: t.x, y: t.y, drain: 50, hot: true }];
     if (t.type === 'washer') return [{ name: 'Kir mashinasi', x: t.x, y: t.y, drain: 50, hot: false }];
     if (t.type === 'counter') {
       // The sink is in the second cupboard from the left, seen from the room.

@@ -5,6 +5,7 @@
  */
 import { formatNumber } from './format.js';
 import { WALL, type House } from './house-maker.js';
+import { APRON, THINGS, isBuilding, sized, type Building, type ThingKind } from './yard-things.js';
 import { placeOnPlot, toPlot } from './drawing.js';
 
 /** Distances with a source. ShNQ 2.07.01-23, https://lex.uz/uz/docs/-7024185 */
@@ -25,6 +26,8 @@ export const YARD_NORM = {
   /** Clause 80: a yard toilet from the houses of a private plot; the septic tank keeps the same. */
   dirt: 10_000,
   well: 25_000,
+  /** Clause 657: a house for one or two animals or birds, from the nearest home. */
+  animals: 15_000,
 } as const;
 
 export type AreaKind = 'yo‘l' | 'trotuar' | 'ariq' | 'ko‘cha-bog‘' | 'maydon' | 'yo‘lak' | 'maysa' | 'gulzor' | 'ekin' | 'bog‘';
@@ -66,7 +69,7 @@ export interface YardGate {
   w: number;
 }
 export interface YardShed {
-  kind: 'qozonxona' | 'ayvoncha' | 'so‘ri' | 'avto';
+  kind: 'qozonxona' | 'ayvoncha' | 'so‘ri' | 'avto' | Building;
   name: string;
   x: number;
   y: number;
@@ -89,6 +92,10 @@ export interface Yard {
   points: YardPoint[];
   /** Sewage goes to a tank in the yard, or to the street when the plot has no place for a tank. */
   sewage: 'septik' | 'ko‘cha';
+  /** What was asked for and has no place on this plot. */
+  left: ThingKind[];
+  /** What can be moved, where it stands now. */
+  spots: { kind: ThingKind; x: number; y: number; w: number; d: number }[];
 }
 
 export const PAVING = 60;
@@ -106,6 +113,7 @@ const TREES: Record<TreeKind, [r: number, h: number]> = {
 type Rect = { x: number; y: number; w: number; d: number };
 const inside = (r: Rect, x: number, y: number, more = 0) => x > r.x - more && x < r.x + r.w + more && y > r.y - more && y < r.y + r.d + more;
 const hits = (a: Rect, b: Rect, more = 0) => a.x < b.x + b.w + more && b.x < a.x + a.w + more && a.y < b.y + b.d + more && b.y < a.y + a.d + more;
+const apart = (a: Rect, b: Rect) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.d, b.y - a.y - a.d, 0));
 const near = (points: [number, number][], x: number, y: number): number =>
   Math.min(
     ...points.slice(1).map(([x2, y2], i) => {
@@ -123,8 +131,19 @@ export function makeYard(house: House): Yard {
   const home = { x: p.x, y: p.y, w: p.w, d: p.d };
   const [left, right] = [p.x, W - p.x - p.w];
   /** The wide free side of the house: the car and the shaded seat go there. */
-  const onRight = right >= left;
-  const side = Math.max(left, right);
+  const wish = house.input.yard;
+  const asked = (kind: ThingKind) => wish?.things?.[kind];
+  /** Wanted: said so, or usual and not refused. */
+  const wants = (kind: ThingKind) => (asked(kind) === undefined ? THINGS[kind].auto : asked(kind) !== false);
+  const placeOf = (kind: ThingKind) => {
+    const a = asked(kind);
+    return a && a.x !== undefined && a.y !== undefined ? { x: a.x, y: a.y } : null;
+  };
+  const leftOut: ThingKind[] = [];
+  const spots: Yard['spots'] = [];
+  // A house across the plot has its entrance on the left: the car comes from there too.
+  const onRight = house.sideways ? false : wish?.gate ? wish.gate === 'ong' : right >= left;
+  const side = onRight ? right : left;
   const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
   const [doorX, doorY] = put(entry?.x ?? house.w / 2, house.d + WALL.outer + house.porch);
   const areas: YardArea[] = [];
@@ -146,18 +165,40 @@ export function makeYard(house: House): Yard {
   const gateW = 3600;
   const parks = beside || p.front >= 7000;
   const driveX = onRight ? W - DRIVE - 1000 : 1000;
-  const driveTop = beside ? p.y + Math.max(0, p.d - 7000) : p.y + p.d + 1200;
+  const straight = !house.sideways;
+  const path = 1400;
+  // The garage stands at the end of the drive, so it can only be moved along it.
+  let garage: (Rect & { h: number }) | null = null;
+  if (wants('garaj')) {
+    const { w, d } = sized('garaj', asked('garaj') || undefined);
+    const x = onRight ? W - 1000 - w : 1000;
+    const wanted = placeOf('garaj')?.y ?? (beside ? home.y + Math.max(0, home.d - d) : home.y + home.d + 1200);
+    const ok = (y: number) => {
+      const r = { x, y, w, d };
+      if (y < YARD_NORM.shed || y + d > D - 1000 || hits(r, home, straight ? 0 : 3000)) return false;
+      if (!beside && y < home.y + home.d) return false;
+      return !straight || !hits(r, { x: doorX - path / 2, y: doorY, w: path, d: D - doorY }, 200);
+    };
+    let best: number | null = null;
+    if (parks) for (let y = 1000; y <= D - d; y += 250) if (ok(y) && (best === null || Math.abs(y - wanted) < Math.abs(best - wanted))) best = y;
+    if (parks && ok(wanted)) best = wanted;
+    if (best === null) leftOut.push('garaj');
+    else garage = { x, y: Math.round(best), w, d, h: THINGS.garaj.h };
+  }
+  const carW = garage ? garage.w : DRIVE;
+  const canopyY = Math.max(1000, Math.min(D - 5600 - 1000, placeOf('avto')?.y ?? home.y + Math.max(0, home.d - 7000)));
+  const driveTop = garage ? garage.y + garage.d : beside ? (wants('avto') ? canopyY : home.y + Math.max(0, home.d - 7000)) : home.y + home.d + 1200;
   if (parks) {
     area('maydon', 'Avto yo‘l', driveX, driveTop, DRIVE, D - driveTop);
     gates.push({ kind: 'darvoza', x: driveX + DRIVE / 2, w: gateW });
     area('maydon', 'Darvoza oldi', driveX, D, DRIVE, street.garden + street.walk + street.ditch);
-    if (beside) sheds.push({ kind: 'avto', name: 'Avto soyaboni', x: driveX, y: driveTop, w: DRIVE, d: 5600, h: 2700 });
+    if (garage) sheds.push({ kind: 'garaj', name: 'Garaj', ...garage });
+    else if (beside && wants('avto')) sheds.push({ kind: 'avto', name: 'Avto soyaboni', x: driveX, y: driveTop, w: DRIVE, d: 5600, h: 2700 });
   }
+  if (!garage && asked('avto') && !(parks && beside)) leftOut.push('avto');
   // On foot: from the small gate to the entrance.
-  const path = 1400;
-  const straight = !house.sideways;
-  const walkX = straight ? doorX : parks ? driveX + DRIVE + 900 : Math.max(1200, left / 2);
-  const gateX = straight || parks || walkX ? walkX : doorX;
+  const walkX = straight ? doorX : parks ? driveX + (garage && garage.y + garage.d > doorY - path ? carW : DRIVE) + 900 : Math.max(1200, left / 2);
+  const gateX = walkX;
   gates.push({ kind: 'eshikcha', x: gateX, w: 1000 });
   area('yo‘lak', 'Ko‘chadan yo‘lak', gateX - path / 2, D, path, street.garden);
   if (straight) area('yo‘lak', 'Kirish yo‘lagi', walkX - path / 2, doorY, path, D - doorY);
@@ -166,46 +207,41 @@ export function makeYard(house: House): Yard {
     area('yo‘lak', 'Eshik oldi', walkX + path / 2, doorY - path / 2, doorX - walkX - path / 2, path);
   }
   // The blind area keeps rain away from the walls.
-  const o = 1000;
+  const o = APRON.width;
   for (const [x, y, w, d] of [
     [home.x - o, home.y - o, home.w + 2 * o, o],
     [home.x - o, home.y, o, home.d],
     [home.x + home.w, home.y, o, home.d],
     [home.x - o, home.y + home.d, home.w + 2 * o, o],
-  ] as const)
-    area('yo‘lak', 'Otmostka', Math.max(200, x), y, Math.min(w, W - 200 - Math.max(200, x)), d);
+  ] as const) {
+    // On a narrow plot it ends at the fence.
+    const [x0, y0] = [Math.max(200, x), Math.max(200, y)];
+    area('yo‘lak', 'Otmostka', x0, y0, Math.min(x + w, W - 200) - x0, Math.min(y + d, D) - y0);
+  }
 
   const back = p.back;
   // The seat under the vine, near the kitchen side.
-  const seat = { w: 3400, d: 4200 };
-  const seatSpace = side - o - (beside ? DRIVE + 1000 : 0);
-  if (beside && seatSpace >= seat.w + 300) {
-    const x = onRight ? home.x + home.w + o + (seatSpace - seat.w) / 2 : home.x - o - (seatSpace + seat.w) / 2;
-    const y = driveTop + 200;
-    sheds.push({ kind: 'ayvoncha', name: 'Ishkom, tok ostida', x: Math.round(x), y, ...seat, h: 2600 });
-    sheds.push({ kind: 'so‘ri', name: 'So‘ri', x: Math.round(x + (seat.w - 2200) / 2), y: y + 1000, w: 2200, d: 2200, h: 450 });
-    area('maydon', 'Ishkom osti', x, y, seat.w, seat.d);
-  } else if (back >= 8000) {
-    const x = Math.max(1500, Math.min(W - 1500 - seat.w, home.x + home.w / 2 - seat.w / 2));
-    const y = home.y - o - seat.d - 300;
+  const seat = { w: THINGS.ishkom.w, d: THINGS.ishkom.d };
+  const putSeat = (x: number, y: number) => {
     sheds.push({ kind: 'ayvoncha', name: 'Ishkom, tok ostida', x: Math.round(x), y: Math.round(y), ...seat, h: 2600 });
     sheds.push({ kind: 'so‘ri', name: 'So‘ri', x: Math.round(x + (seat.w - 2200) / 2), y: Math.round(y + 1000), w: 2200, d: 2200, h: 450 });
     area('maydon', 'Ishkom osti', x, y, seat.w, seat.d);
+  };
+  const seatSpace = side - o - (beside ? carW + 1000 : 0);
+  if (wants('ishkom') && !placeOf('ishkom')) {
+    if (beside && seatSpace >= seat.w + 300) putSeat(onRight ? home.x + home.w + o + (seatSpace - seat.w) / 2 : home.x - o - (seatSpace + seat.w) / 2, Math.min(driveTop + 200, D - seat.d - 1500));
+    else if (back >= 8000) putSeat(Math.max(1500, Math.min(W - 1500 - seat.w, home.x + home.w / 2 - seat.w / 2)), home.y - o - seat.d - 300);
+    else if (asked('ishkom')) leftOut.push('ishkom');
   }
-  // The boiler stands in a room of its own, away from the bedrooms: at least 5 m² of clear floor.
-  const boiler = { w: 3400, d: 2700 };
-  const boilerX = onRight ? W - YARD_NORM.shed - boiler.w : YARD_NORM.shed;
-  const boilerY = beside ? driveTop - 1200 - boiler.d : YARD_NORM.shed;
-  const boilerRect = { x: boilerX, y: Math.max(YARD_NORM.shed, Math.round(boilerY)), ...boiler };
-  const hasBoiler = !hits(boilerRect, home, 2000) && !sheds.some((s) => hits(boilerRect, s, 300));
-  if (hasBoiler) sheds.push({ kind: 'qozonxona', name: 'Qozonxona', ...boilerRect, h: 2700 });
 
+  // Nothing lies under a garage: with one the pipes go along the other side of the house.
+  const pipeRight = garage && straight ? !onRight : onRight;
+  const pipeSide = pipeRight ? right : left;
   // Pipes. Bathrooms stand by the back wall, one above the other.
   const bath = house.floors[0]?.rooms.find((r) => r.use === 'bathroom');
   const bathX = bath ? bath.x + bath.w - 500 : house.w / 2;
   const out = (away: number): [number, number] => put(bathX, -WALL.outer - away);
   const [ex, ey] = put(bathX, -WALL.outer);
-  const kitchen = house.floors[0]?.rooms.find((r) => r.use === 'kitchen');
   const septicFits = !house.sideways && back - YARD_NORM.dirt >= 2600;
   const sewer: [number, number][] = [[ex, ey]];
   if (septicFits) {
@@ -217,8 +253,8 @@ export function makeYard(house: House): Yard {
   } else {
     // Around the house on its free side, out to the street.
     const [bx, by] = out(Math.min(1500, (house.sideways ? right : p.back) / 2));
-    const away = Math.min(1500, (side * 3) / 4);
-    const lane = onRight ? home.x + home.w + away : home.x - away;
+    const away = Math.min(1500, (pipeSide * 3) / 4);
+    const lane = pipeRight ? home.x + home.w + away : home.x - away;
     if (house.sideways) sewer.push([bx, by], [bx, D + street.garden + street.walk / 2]);
     else sewer.push([bx, by], [lane, by], [lane, D + street.garden + street.walk / 2]);
     points.push({ kind: 'kuzatuv', name: 'Kuzatuv qudug‘i', x: sewer[1]?.[0] ?? ex, y: sewer[1]?.[1] ?? ey, r: 350 });
@@ -227,8 +263,8 @@ export function makeYard(house: House): Yard {
   }
   pipes.push({ kind: 'kanalizatsiya', name: 'Kanalizatsiya', points: sewer, size: 'Ø110 mm, nishab 2 sm/m' });
   // Water comes in along the other side of the entrance, to the bathroom.
-  const edge = Math.min(500, side / 3);
-  const lane = onRight ? home.x + home.w + edge : home.x - edge;
+  const edge = Math.min(500, pipeSide / 3);
+  const lane = pipeRight ? home.x + home.w + edge : home.x - edge;
   const meterY = D - 1500;
   const supply: [number, number][] = [[lane, D + street.garden + street.walk / 2], [lane, meterY]];
   if (house.sideways) supply.push([lane, put(bathX - 900, 0)[1]], put(bathX - 900, house.d + WALL.outer));
@@ -240,12 +276,90 @@ export function makeYard(house: House): Yard {
     points.push({ kind: 'jo‘mrak', name: 'Orqa bog‘ jo‘mragi', x: lane, y: home.y - 2500, r: 120 });
     pipes.push({ kind: 'suv', name: 'Bog‘ suvi', points: [[lane, home.y - 500], [lane, home.y - 2500]], size: 'PE Ø25 mm' });
   }
-  if (hasBoiler) {
-    const from: [number, number] = [onRight ? boilerRect.x : boilerRect.x + boiler.w, boilerRect.y + boiler.d / 2];
-    const wall = onRight ? home.x + home.w : home.x;
-    const toY = Math.max(home.y + 600, Math.min(home.y + home.d - 600, from[1]));
-    const bend = (from[0] + wall) / 2;
-    pipes.push({ kind: 'isitish', name: 'Isitish, borish va qaytish', points: toY === from[1] ? [from, [wall, toY]] : [from, [bend, from[1]], [bend, toY], [wall, toY]], size: '2 × Ø32 mm, issiq qatlam bilan' });
+  /** Whether a thing can stand there: on the plot, off the house, other things, ways and pipes. */
+  const free = (r: Rect, away: number): boolean => {
+    if (r.x < YARD_NORM.shed || r.y < YARD_NORM.shed || r.x + r.w > W - YARD_NORM.shed || r.y + r.d > D - YARD_NORM.shed) return false;
+    if (hits(r, home, away) || sheds.some((s) => hits(r, s, 700))) return false;
+    if (areas.some((a) => a.y < D && hits(r, a, a.kind === 'ekin' ? 500 : 100))) return false;
+    if (points.some((q) => inside(r, q.x, q.y, q.r + 300))) return false;
+    return pipes.every((q) =>
+      q.points.slice(1).every(([x2, y2], i) => {
+        const [x1, y1] = q.points[i] as [number, number];
+        return !hits(r, { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), d: Math.abs(y2 - y1) }, 400);
+      }),
+    );
+  };
+  /** The free place nearest to the wanted one. Houses for animals look for the distance of the norm first. */
+  const settle = (kind: ThingKind, wanted: { x: number; y: number }, exact: boolean): Rect | null => {
+    const { w, d } = sized(kind, asked(kind) || undefined);
+    const { away } = THINGS[kind];
+    const animals = kind === 'molxona' || kind === 'tovuqxona';
+    const first = { x: Math.round(wanted.x), y: Math.round(wanted.y), w, d };
+    if (exact && free(first, away)) return first;
+    const step = Math.max(500, Math.round(Math.max(W, D) / 60 / 250) * 250);
+    let best: { r: Rect; cost: number } | null = null;
+    for (let y = YARD_NORM.shed; y + d <= D - YARD_NORM.shed; y += step)
+      for (let x = YARD_NORM.shed; x + w <= W - YARD_NORM.shed; x += step) {
+        const r = { x, y, w, d };
+        const cost = Math.hypot(x - first.x, y - first.y) + (animals && !exact ? Math.max(0, YARD_NORM.animals - apart(r, home)) * 4 : 0);
+        if ((!best || cost < best.cost) && free(r, away)) best = { r, cost };
+      }
+    return best?.r ?? null;
+  };
+  // The boiler stands in a room of its own, away from the bedrooms: at least 5 m² of clear floor.
+  const boiler = { w: THINGS.qozonxona.w, d: THINGS.qozonxona.d };
+  if (wants('qozonxona')) {
+    const at = placeOf('qozonxona');
+    let r: Rect | null;
+    if (at) r = settle('qozonxona', at, true);
+    else {
+      r = { x: onRight ? W - YARD_NORM.shed - boiler.w : YARD_NORM.shed, y: Math.max(YARD_NORM.shed, Math.round(garage ? Math.min(garage.y, home.y) - 1200 - boiler.d : beside ? driveTop - 1200 - boiler.d : YARD_NORM.shed)), ...boiler };
+      const spot = r;
+      if (hits(spot, home, 2000) || sheds.some((s) => hits(spot, s, 300))) r = null;
+    }
+    if (r) {
+      sheds.push({ kind: 'qozonxona', name: 'Qozonxona', ...r, h: 2700 });
+      const size = '2 × Ø32 mm, issiq qatlam bilan';
+      const name = 'Isitish, borish va qaytish';
+      const [cx, cy] = [r.x + r.w / 2, r.y + r.d / 2];
+      if (cx > home.x + 600 && cx < home.x + home.w - 600) pipes.push({ kind: 'isitish', name, points: r.y < home.y ? [[cx, r.y + r.d], [cx, home.y]] : [[cx, r.y], [cx, home.y + home.d]], size });
+      else {
+        const toRight = cx > home.x + home.w / 2;
+        const from: [number, number] = [toRight ? r.x : r.x + r.w, cy];
+        const wall = toRight ? home.x + home.w : home.x;
+        const toY = Math.max(home.y + 600, Math.min(home.y + home.d - 600, cy));
+        // From behind the house the pipe comes round the corner, not under the wall.
+        const bend = toRight ? Math.max(wall + 300, (from[0] + wall) / 2) : Math.min(wall - 300, (from[0] + wall) / 2);
+        pipes.push({ kind: 'isitish', name, points: toY === cy ? [from, [wall, toY]] : [from, [bend, cy], [bend, toY], [wall, toY]], size });
+      }
+    } else if (asked('qozonxona')) leftOut.push('qozonxona');
+  }
+  // Where the rest goes when the customer has not said: the kitchen by the house, animals in the far corner.
+  const far = onRight ? 1000 : W - 1000;
+  const from = (x: number, w: number) => (onRight ? x : x - w);
+  const usual = (kind: ThingKind): { x: number; y: number } => {
+    const { w, d } = sized(kind, asked(kind) || undefined);
+    if (kind === 'oshxona') return { x: from(far, w), y: home.y - o - 1700 - d };
+    if (kind === 'tandir') return { x: from(far + (onRight ? 6500 : -6500), w), y: home.y - o - 2500 - d };
+    if (kind === 'hovuz') return { x: W / 2 - w / 2, y: home.y - 5000 - d };
+    if (kind === 'molxona') return { x: from(far, w), y: 1000 };
+    if (kind === 'tovuqxona') return { x: from(far + (onRight ? 6000 : -6000), w), y: 1000 };
+    return { x: onRight ? 1200 : W - 1200 - w, y: home.y - o - 1000 - d };
+  };
+  const bed = (r: { x: number; y: number }) => {
+    for (let i = 0; i < 3; i++) area('ekin', 'Sabzavot egati', r.x, r.y + 3400 - i * 1700, 4200, 1200);
+  };
+  const extras = (['ishkom', 'hovuz', 'oshxona', 'tandir', 'molxona', 'tovuqxona', 'ekin'] as const).filter((k) => (k === 'ishkom' ? placeOf(k) : k === 'ekin' ? asked(k) : wants(k)));
+  for (const kind of [...extras].sort((a, b) => Number(!placeOf(a)) - Number(!placeOf(b)))) {
+    const at = placeOf(kind);
+    const r = settle(kind, at ?? usual(kind), at !== null);
+    if (!r) {
+      leftOut.push(kind);
+      continue;
+    }
+    if (kind === 'ishkom') putSeat(r.x, r.y);
+    else if (kind === 'ekin') bed(r);
+    else sheds.push({ kind, name: THINGS[kind].name, ...r, h: THINGS[kind].h });
   }
   // Electricity: from the post at the gate to the hall.
   const boardX = gateX + (gateX > W / 2 ? -1 : 1) * 1300;
@@ -259,6 +373,14 @@ export function makeYard(house: House): Yard {
   // What is left is green: a lawn in front, vegetables and fruit trees behind.
   const busy = () => [home, ...sheds, ...areas.filter((a) => a.y < D && !['maysa', 'bog‘', 'gulzor', 'ekin'].includes(a.kind))];
   const frontTop = home.y + home.d + o;
+  // Paving before the doors and around the pool.
+  for (const s of [...sheds]) {
+    if (s.kind === 'hovuz') for (const [x, y, w, d] of [[s.x - 700, s.y - 700, s.w + 1400, 700], [s.x - 700, s.y + s.d, s.w + 1400, 700], [s.x - 700, s.y, 700, s.d], [s.x + s.w, s.y, 700, s.d]] as const) area('yo‘lak', 'Hovuz cheti', x, y, w, d);
+    else if (isBuilding(s.kind) && s.kind !== 'garaj') {
+      const r = { x: s.x, y: s.y + s.d, w: s.w, d: 1200 };
+      if (r.y + r.d < D - 300 && !hits(r, home) && !sheds.some((k) => k !== s && hits(r, k)) && !areas.some((a) => a.y < D && hits(r, a))) area('yo‘lak', `${s.name} oldi`, r.x, r.y, r.w, r.d);
+    }
+  }
   const strips: [number, number][] = [];
   {
     const cuts = areas.filter((a) => a.y + a.d >= D - 10 && a.y < D && (a.kind === 'maydon' || a.kind === 'yo‘lak')).sort((a, b) => a.x - b.x);
@@ -273,16 +395,17 @@ export function makeYard(house: House): Yard {
     const depth = D - 300 - frontTop;
     if (depth < 700) continue;
     // Flowers along the fence and along the path, grass in the middle.
-    const bed = depth > 3000 ? 800 : 0;
-    if (bed) area('gulzor', 'Gulzor', a, D - 300 - bed, b - a, bed);
-    area('maysa', 'Maysa', a, frontTop, b - a, depth - bed);
+    const flowers = depth > 3000 && wants('gul') ? 800 : 0;
+    if (flowers) area('gulzor', 'Gulzor', a, D - 300 - flowers, b - a, flowers);
+    area('maysa', 'Maysa', a, frontTop, b - a, depth - flowers);
   }
   const gardenD = home.y - o - 300;
-  if (gardenD > 1500) area('bog‘', 'Mevali bog‘', 300, 300, W - 600, gardenD);
+  if (gardenD > 1500) area(wants('bog') ? 'bog‘' : 'maysa', wants('bog') ? 'Mevali bog‘' : 'Orqa hovli maysasi', 300, 300, W - 600, gardenD);
   // Beds for vegetables on the sunny edge of the garden.
-  const bedsX = onRight ? 1200 : W - 1200 - 4200;
-  if (gardenD > 9000)
-    for (let i = 0; i < 3; i++) area('ekin', 'Sabzavot egati', bedsX, home.y - o - 2200 - i * 1700, 4200, 1200);
+  if (gardenD > 9000 && asked('ekin') === undefined) {
+    const block = { ...usual('ekin'), w: THINGS.ekin.w, d: THINGS.ekin.d };
+    if (!sheds.some((s) => hits(block, s, 500)) && !areas.some((a) => a.y < D && a.kind === 'yo‘lak' && hits(block, a, 100))) bed(block);
+  }
 
   const trees: YardTree[] = [];
   const allows = (x: number, y: number, r: number, kind: TreeKind) => {
@@ -313,11 +436,11 @@ export function makeYard(house: House): Yard {
         if (plant(fruit[n % fruit.length] as TreeKind, x, y)) n++;
       }
   };
-  if (gardenD > 1500) grid(2000, W - 2000, 2000, home.y - YARD_NORM.treeFromHouse, 3700);
+  if (wants('bog') && gardenD > 1500) grid(2000, W - 2000, 2000, home.y - YARD_NORM.treeFromHouse, 3700);
   // Two trees in the front court, far from the house.
-  for (const x of [1900, W - 1900, W / 2]) if (n < 40 && plant(fruit[n % fruit.length] as TreeKind, x, D - 2300)) n++;
+  if (wants('bog')) for (const x of [1900, W - 1900, W / 2]) if (n < 40 && plant(fruit[n % fruit.length] as TreeKind, x, D - 2300)) n++;
   // Roses in the beds and in the street garden.
-  for (const a of areas.filter((k) => k.kind === 'gulzor' || k.kind === 'ko‘cha-bog‘')) {
+  for (const a of areas.filter((k) => wants('gul') && (k.kind === 'gulzor' || k.kind === 'ko‘cha-bog‘'))) {
     const count = Math.floor(a.w / 1100);
     for (let i = 0; i < count; i++) {
       const x = a.x + ((i + 0.5) * a.w) / count;
@@ -330,7 +453,9 @@ export function makeYard(house: House): Yard {
     if (areas.every((k) => (k.kind !== 'maydon' && k.kind !== 'yo‘lak') || !inside(k, x, D + street.garden - 750, 1200)) && pipes.every((q) => near(q.points, x, D + street.garden - 750) > 1500))
       trees.push({ kind: 'chinor', x, y: D + street.garden - 750, r: TREES.chinor[0], h: TREES.chinor[1] });
 
-  void kitchen;
+  for (const s of sheds) if (s.kind !== 'so‘ri') spots.push({ kind: s.kind === 'ayvoncha' ? 'ishkom' : s.kind, x: s.x, y: s.y, w: s.w, d: s.d });
+  const beds = areas.filter((a) => a.kind === 'ekin');
+  if (beds.length) spots.push({ kind: 'ekin', x: beds[0]!.x, y: Math.min(...beds.map((b) => b.y)), w: THINGS.ekin.w, d: THINGS.ekin.d });
   return {
     W,
     D,
@@ -344,6 +469,8 @@ export function makeYard(house: House): Yard {
     pipes,
     points,
     sewage: septicFits ? 'septik' : 'ko‘cha',
+    left: leftOut,
+    spots,
   };
 }
 
@@ -355,7 +482,7 @@ export interface YardAreas {
   plot: number;
   house: number;
   paved: number;
-  /** The boiler house. */
+  /** Buildings of the yard and the pool. */
   sheds: number;
   green: number;
   /** Part of the plot that is green. */
@@ -376,10 +503,35 @@ export function yardAreas(yard: Yard): YardAreas {
     ),
   );
   const paved = mm2(paths) - twice;
-  const sheds = mm2(yard.sheds.filter((x) => x.kind === 'qozonxona'));
+  const sheds = mm2(yard.sheds.filter((x) => x.kind === 'qozonxona' || isBuilding(x.kind)));
   const green = Math.max(0, plot - house - paved - sheds);
   return { plot, house, paved, sheds, green, share: green / plot };
 }
+
+export type Rect4 = [number, number, number, number];
+/** What is left of a rectangle after others are cut out of it. */
+export function cutOut(whole: Rect4, holes: Rect4[]): Rect4[] {
+  let left: Rect4[] = [whole];
+  for (const [hx, hy, hw, hd] of holes)
+    left = left.flatMap(([x, y, w, d]): Rect4[] => {
+      const [a, b, c, e] = [Math.max(x, hx), Math.max(y, hy), Math.min(x + w, hx + hw), Math.min(y + d, hy + hd)];
+      if (a >= c || b >= e) return [[x, y, w, d]];
+      return ([[x, y, w, b - y], [x, e, w, y + d - e], [x, b, a - x, e - b], [c, b, x + w - c, e - b]] as Rect4[]).filter((r) => r[2] > 40 && r[3] > 40);
+    });
+  return left;
+}
+
+/** Grass without what stands on it. */
+const lawnArea = (yard: Yard) =>
+  sum(
+    yard.areas
+      .filter((a) => a.kind === 'maysa')
+      .map((a) => {
+        const on = [...yard.sheds.filter((s) => s.kind !== 'so‘ri'), ...yard.areas.filter((k) => k !== a && (k.kind === 'yo‘lak' || k.kind === 'maydon' || k.kind === 'ekin') && k.name !== 'Ishkom osti')];
+        const taken = sum(on.map((b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.d, b.y + b.d) - Math.max(a.y, b.y))));
+        return Math.max(0, a.w * a.d - taken) / 1e6;
+      }),
+  );
 
 export interface YardLine {
   name: string;
@@ -412,7 +564,8 @@ export function yardList(yard: Yard): YardLine[] {
     { name: 'Quvur xandag‘i', value: `${f(dug)} m³`, how: 'Eni 0,6 m, chuqurligi 1 m deb' },
     { name: 'Mevali daraxt', value: `${trees.length} dona`, how: [...new Set(trees.map((t) => t.kind))].map((k) => `${k} ${trees.filter((t) => t.kind === k).length}`).join(', ') },
     { name: 'Ko‘cha daraxti va atirgul', value: `${yard.trees.filter((t) => t.kind === 'chinor').length} va ${yard.trees.filter((t) => t.kind === 'atirgul').length} dona`, how: 'Ko‘cha bog‘i va gulzorlar' },
-    { name: 'Maysa', value: `${f(mm2(yard.areas.filter((a) => a.kind === 'maysa')))} m²`, how: 'Uy oldida' },
+    { name: 'Maysa', value: `${f(lawnArea(yard))} m²`, how: yard.areas.some((a) => a.name === 'Orqa hovli maysasi') ? 'Uy oldida va orqasida' : 'Uy oldida' },
+    ...yard.sheds.filter((s) => isBuilding(s.kind)).map((s) => ({ name: s.name, value: `${f(s.w / 1000)} × ${f(s.d / 1000)} m`, how: 'Chizmasi va materiali alohida betda' })),
   ];
 }
 
@@ -427,7 +580,6 @@ export function yardRules(house: House, yard: Yard): YardRule[] {
   const f = (mm: number) => `${formatNumber(mm / 1000, 1)} m`;
   const h = yard.house;
   const border = Math.min(h.x, h.y, yard.W - h.x - h.w);
-  const boiler = yard.sheds.find((s) => s.kind === 'qozonxona');
   const own = yard.trees.filter((t) => t.y < yard.D && t.kind !== 'atirgul');
   const toHouse = (x: number, y: number) => Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.d));
   const share = yardAreas(yard).share;
@@ -436,9 +588,14 @@ export function yardRules(house: House, yard: Yard): YardRule[] {
     { rule: 'Uy devoridan qo‘shni chegarasigacha', norm: 'kamida 3,0 m', here: f(border), clause: '100-band', fits: border >= YARD_NORM.house },
     { rule: 'Ko‘kalam joy', norm: 'yerning kamida 30 foizi', here: `${formatNumber(share * 100, 0)} foiz`, clause: '96-band', fits: share >= YARD_NORM.green },
   ];
-  if (boiler) {
-    const d = Math.min(boiler.x, yard.W - boiler.x - boiler.w, boiler.y);
-    list.push({ rule: 'Qozonxonadan qo‘shni chegarasigacha', norm: 'kamida 1,0 m', here: f(d), clause: '100-band', fits: d >= YARD_NORM.shed });
+  const built = yard.sheds.filter((s) => s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'hovuz'));
+  if (built.length) {
+    const d = Math.min(...built.map((b) => Math.min(b.x, yard.W - b.x - b.w, b.y)));
+    list.push({ rule: 'Xo‘jalik binosidan qo‘shni chegarasigacha', norm: 'kamida 1,0 m', here: f(d), clause: '100-band', fits: d >= YARD_NORM.shed });
+  }
+  for (const s of yard.sheds.filter((x) => x.kind === 'molxona' || x.kind === 'tovuqxona')) {
+    const d = apart(s, h);
+    list.push({ rule: `${s.name}dan uygacha`, norm: 'kamida 15 m', here: f(d), clause: '657-band', fits: d >= YARD_NORM.animals });
   }
   if (own.length) {
     const d = Math.min(...own.map((t) => toHouse(t.x, t.y)));

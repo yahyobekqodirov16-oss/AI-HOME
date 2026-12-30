@@ -1,5 +1,6 @@
-import { Armchair, Bath, Calculator, House, LayoutGrid, PencilRuler, Store, Tag } from 'lucide-react';
+import { Armchair, Bath, BedDouble, Calculator, CookingPot, House, Lamp, Sofa, Store, Tag, Trees, Warehouse } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { BUILDINGS, THINGS } from '../../shared/yard-things.js';
 import { Chevron, Group, NavRow, Page } from '../components/ui.js';
 import { saveHouse, savedHouse, type HouseDraft } from '../lib/house.js';
 
@@ -17,6 +18,8 @@ export function StartPage() {
     ['Butun uyni 0 dan', 'Yer, uy rejasi, tashqi ko‘rinish va xonalar birga', House, () => go('uy')],
     ['Faqat interyer', 'Xonani tanlaysiz va ichini bezaysiz', Armchair, () => navigate('/start/interior')],
     ['Faqat eksteryer', 'Uyning tashqi ko‘rinishi va fasadi', Store, () => go('tashqi')],
+    ['Faqat hovli', 'Darvoza, garaj, bog‘, hovuz va boshqalar', Trees, () => go('hovli')],
+    ['Bitta bino', 'Garaj, yozgi oshxona, molxona, tandir, hovuz', Warehouse, () => navigate('/start/building')],
   ] as const;
   return (
     <Page title="Sizga nima kerak?" about="Keyin boshqasini ham qo‘shsa bo‘ladi.">
@@ -35,7 +38,6 @@ export function StartPage() {
         ))}
       </div>
       <Group title="Yoki bitta bo‘lim">
-        <NavRow to="/tools/plan" icon={icon(PencilRuler)} title="Uy rejasini o‘zim chizaman" about="Devor, eshik, mebel va 3D" />
         <NavRow to="/tools/calc" icon={icon(Calculator)} title="Material hisoblash" about="G‘isht, suvoq, plitka, bo‘yoq" />
         <NavRow to="/materials" icon={icon(Tag)} title="Material narxlari" about="Do‘konlar va telefonlari" />
       </Group>
@@ -43,17 +45,28 @@ export function StartPage() {
   );
 }
 
+export function BuildingsPage() {
+  return (
+    <Page title="Qaysi bino?" about="Uysiz, alohida loyiha va katalog chiqadi.">
+      <Group>
+        {BUILDINGS.map((kind) => (
+          <NavRow key={kind} to={`/building/${kind}`} title={THINGS[kind].name} about={THINGS[kind].about} />
+        ))}
+      </Group>
+    </Page>
+  );
+}
+
 export function InteriorPage() {
+  const about = 'O‘lchami, devor, pol, gilam va mebel 3D da';
   return (
     <Page title="Qaysi xona?" about="Bitta xonani alohida bezasa ham bo‘ladi.">
       <Group>
+        <NavRow to="/room/mehmonxona" icon={icon(Sofa)} title="Mehmonxona" about={about} />
+        <NavRow to="/room/yotoqxona" icon={icon(BedDouble)} title="Yotoqxona" about={about} />
+        <NavRow to="/room/oshxona" icon={icon(CookingPot)} title="Oshxona" about={about} />
+        <NavRow to="/room/ish-xonasi" icon={icon(Lamp)} title="Ish xonasi" about={about} />
         <NavRow to="/new" icon={icon(Bath)} title="Hammom" about="Ko‘rinish, material, narx va PDF katalog" />
-        <NavRow
-          to="/tools/plan"
-          icon={icon(LayoutGrid)}
-          title="Yotoqxona, mehmonxona, oshxona"
-          about="Xonani chizib, tayyor mebel, pol va devor rangini tanlaysiz"
-        />
       </Group>
     </Page>
   );

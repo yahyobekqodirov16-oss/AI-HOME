@@ -8,7 +8,8 @@ export function StatsPage() {
   if (!data) return <Loading />;
   const rows = [
     ['Mijozlar', data.users],
-    ['Kataloglar', data.projects],
+    ['Katalog buyurtmasi', data.orders],
+    ['Hammom hisobi', data.projects],
     ['Yuborilgan PDF', data.pdfs],
     ['Arizalar', data.leads],
   ] as const;

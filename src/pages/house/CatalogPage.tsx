@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { CatalogOrder, HouseCatalogInput } from '../../../shared/domain.js';
 import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
@@ -7,11 +7,12 @@ import { useAsync } from '../../hooks/useAsync.js';
 import { webApp } from '../../lib/telegram.js';
 import { useHouse } from './data.js';
 
-type Part = HouseCatalogInput['part'];
+type Part = 'uy' | 'interyer' | 'eksteryer' | 'hovli';
 const PARTS = [
   ['uy', 'Butun uy'],
   ['interyer', 'Interyer'],
-  ['eksteryer', 'Eksteryer'],
+  ['eksteryer', 'Tashqi'],
+  ['hovli', 'Hovli'],
 ] as const satisfies readonly (readonly [Part, string])[];
 const CLOSE = ['Deraza, eshik, zina, pol yaqindan', 'Har biri alohida: rasm, chizma, aniq o‘lcham'] as const;
 const INSIDE: Record<Part, readonly (readonly [string, string])[]> = {
@@ -39,6 +40,13 @@ const INSIDE: Record<Part, readonly (readonly [string, string])[]> = {
     ['Fasadlar', 'O‘lcham, rang va material'],
     CLOSE,
   ],
+  hovli: [
+    ['Hovli rasmlari', 'Ko‘chadan, tepadan, orqadan'],
+    ['Hovli rejasi', 'Hamma narsa o‘lchami va masofasi bilan'],
+    ['Quyosh va quvurlar', 'Soya, suv, kanalizatsiya, elektr yo‘li'],
+    ['Har bir bino alohida', 'Rasm, chizma va material ro‘yxati'],
+    ['Me’yor bilan solishtirish', 'Uy, qo‘shni va daraxtgacha masofa'],
+  ],
 };
 const isOpen = (order: CatalogOrder | null): order is CatalogOrder => order?.status === 'navbatda' || order?.status === 'chizilmoqda';
 
@@ -54,9 +62,8 @@ function OrderState({ order }: { order: CatalogOrder }) {
   );
 }
 
-export function HouseCatalogPage() {
-  const { house, draft } = useHouse();
-  const [part, setPart] = useState<Part>(draft.goal === 'tashqi' ? 'eksteryer' : 'uy');
+/** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
+export function OrderPage({ title, about, wanted, children, after }: { title: string; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
   const last = useAsync(api.lastOrder, 'last-order');
   const [busy, setBusy] = useState<'order' | 'drawings' | 'cancel' | null>(null);
   const [sent, setSent] = useState(false);
@@ -77,11 +84,10 @@ export function HouseCatalogPage() {
       last.reload();
     }
   }
-  const wanted: HouseCatalogInput = { house: house.input, part };
   return (
     <Page
-      title="Katalog"
-      about="Rasmli to‘liq loyiha bitta PDF bo‘lib Telegramga keladi."
+      title={title}
+      {...(about && { about })}
       action={
         <>
           <Problem text={problem ?? last.error} />
@@ -101,6 +107,29 @@ export function HouseCatalogPage() {
           Buyurtmani bekor qilish
         </Button>
       )}
+      {children}
+      {sent ? (
+        <Notice kind="info" title="Chizmalar chatga yuborildi">Rasmli to‘liq katalog uchun buyurtma bering.</Notice>
+      ) : (
+        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={() => act('drawings', () => api.sendDrawings(wanted))}>
+          Hozir faqat chizmalarni olish
+        </Button>
+      )}
+      {after}
+    </Page>
+  );
+}
+
+export function HouseCatalogPage() {
+  const { house, draft } = useHouse();
+  const [part, setPart] = useState<Part>(draft.goal === 'tashqi' ? 'eksteryer' : draft.goal === 'hovli' ? 'hovli' : 'uy');
+  return (
+    <OrderPage
+      title="Katalog"
+      about="Rasmli to‘liq loyiha bitta PDF bo‘lib Telegramga keladi."
+      wanted={{ house: house.input, part }}
+      after={<Notice>Bu eskiz loyiha. Poydevor, armatura va tomni tuproq tekshirilgach muhandis hisoblab tasdiqlashi shart.</Notice>}
+    >
       <Segments label="Qaysi katalog" options={PARTS} value={part} onChange={setPart} />
       <Group title="Ichida nima bor">
         {INSIDE[part].map(([name, about]) => (
@@ -112,14 +141,6 @@ export function HouseCatalogPage() {
           </div>
         ))}
       </Group>
-      {sent ? (
-        <Notice kind="info" title="Chizmalar chatga yuborildi">Rasmli to‘liq katalog uchun buyurtma bering.</Notice>
-      ) : (
-        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={() => act('drawings', () => api.sendDrawings(wanted))}>
-          Hozir faqat chizmalarni olish
-        </Button>
-      )}
-      <Notice>Bu eskiz loyiha. Poydevor, armatura va tomni tuproq tekshirilgach muhandis hisoblab tasdiqlashi shart.</Notice>
-    </Page>
+    </OrderPage>
   );
 }

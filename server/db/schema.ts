@@ -28,6 +28,7 @@ import {
   type ProjectInput,
 } from '../../shared/domain.js';
 import type { HouseInput } from '../../shared/house-maker.js';
+import type { CatalogPart } from '../../shared/domain.js';
 
 export const levelEnum = pgEnum('level', LEVELS);
 export const roleEnum = pgEnum('material_role', ROLES);
@@ -222,7 +223,7 @@ export const catalogOrders = pgTable(
       .notNull()
       .references(() => users.telegramId, { onDelete: 'cascade' }),
     house: jsonb('house').$type<HouseInput>().notNull(),
-    part: text('part').$type<'uy' | 'interyer' | 'eksteryer'>().notNull(),
+    part: text('part').$type<CatalogPart>().notNull(),
     status: orderStatusEnum('status').notNull().default('navbatda'),
     /** How often its PDF was made and sent. */
     tries: integer('tries').notNull().default(0),
