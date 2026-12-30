@@ -46,7 +46,7 @@ export function PlotPage() {
       )}
       <Distances house={house} yard={yard} />
       <Group title="Yer va uy">
-        <NavRow to="/house/edit?step=2" title="Yer o‘lchami va ko‘cha tomoni" about={sizeText(yard.W, yard.D)} />
+        <NavRow to="/house/edit" title="Yer o‘lchami va ko‘cha tomoni" about={sizeText(yard.W, yard.D)} />
       </Group>
     </Page>
   );
@@ -164,7 +164,7 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
       </g>
     );
   return (
-    <div className="editor">
+    <div className="editor side-by-side">
       <div className="editor-paper">
         <svg ref={svg} className="on-plot" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Hovli rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), setLive(null))}>
           <g>{plotShapes(yard).map(drawShape)}</g>
@@ -179,7 +179,14 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
             return (
               <g key={s.kind} className="handle" role="button" aria-label={name} aria-pressed={on} onPointerDown={grab(s.kind, s.x, s.y)}>
                 <rect x={s.x - grow} y={s.y - grow} width={s.w + 2 * grow} height={s.d + 2 * grow} fill="transparent" />
-                <rect x={s.x} y={s.y} width={s.w} height={s.d} rx={2 * u} fill={on ? 'var(--brand-soft)' : 'transparent'} fillOpacity={0.85} stroke="var(--brand)" strokeWidth={(on ? 2.5 : 1.3) * u} />
+                <path
+                  d={s.kind === 'uy' ? `M${yard.outline.join('L')}Z` : `M${s.x} ${s.y}h${s.w}v${s.d}h${-s.w}Z`}
+                  strokeLinejoin="round"
+                  fill={on ? 'var(--brand-soft)' : 'transparent'}
+                  fillOpacity={0.85}
+                  stroke="var(--brand)"
+                  strokeWidth={(on ? 2.5 : 1.3) * u}
+                />
                 {size > 5.5 * u && (
                   <text className="on-ground" x={s.x + s.w / 2} y={s.y + s.d / 2 + size * 0.35} fontSize={size} fontWeight={600} textAnchor="middle">
                     {name}
@@ -196,6 +203,7 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
           ]}
         </svg>
       </div>
+      <div className="side-part">
       <div className="tool-panel" aria-live="polite">
         {!chosen ? (
           <p className="muted">Uy yoki boshqa narsani barmoq bilan suring. Bossangiz, o‘lchami va masofasi chiqadi.</p>
@@ -261,6 +269,7 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
         </div>
         {yard.left.length > 0 && <p className="error">Joy yetmadi: {yard.left.map((k) => THINGS[k].name.toLowerCase()).join(', ')}. Boshqa narsani oling yoki uyni suring.</p>}
       </section>
+      </div>
     </div>
   );
 }
