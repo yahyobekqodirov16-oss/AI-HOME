@@ -188,6 +188,30 @@ const BASIS: Record<Basis, string> = { aniq: 'aniq', meyor: 'me’yor', odatiy: 
 const MM = 'Zanjirdagi o‘lchamlar millimetrda';
 const FULL = 452;
 /** A render as wide as its place, with its sizes over it as sharp text. */
+/** Labels that would cover one another move apart; a thin line leads back to the place each one is about. */
+export function placeMarks(marks: readonly PictureMark[], width: number, height: number, size: number) {
+  const tall = size * 1.56;
+  const taken: { x: number; y: number; wide: number }[] = [];
+  return marks.map(({ text, from, to }) => {
+    const [x1, y1] = [from[0] * width, from[1] * height];
+    const [x2, y2] = to ? [to[0] * width, to[1] * height] : [x1, y1];
+    const wide = text.length * size * 0.56 + 6;
+    const inside = (x: number, y: number): [number, number] => [Math.max(wide / 2 + 2, Math.min(width - wide / 2 - 2, x)), Math.max(size, Math.min(height - size, y))];
+    const free = (x: number, y: number) => taken.every((t) => Math.abs(t.x - x) > (t.wide + wide) / 2 + 3 || Math.abs(t.y - y) > tall + 2);
+    const [startX, startY] = inside((x1 + x2) / 2, (y1 + y2) / 2);
+    let [x, y] = [startX, startY];
+    // Rings around the first place, wider and wider.
+    search: for (let ring = 1; !free(x, y) && ring < 14; ring++)
+      for (const [dx, dy] of [[0, -1], [0, 1], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8], [-1, 0], [1, 0]] as const) {
+        const [a, b] = inside(startX + dx * ring * tall * 1.4, startY + dy * ring * tall * 1.1);
+        if (!free(a, b)) continue;
+        [x, y] = [a, b];
+        break search;
+      }
+    taken.push({ x, y, wide });
+    return { text, to, x1, y1, x2, y2, wide, x, y, moved: x !== startX || y !== startY };
+  });
+}
 function Render({ pictures, name, width, height }: { pictures: HousePictures; name: string; width: number; height: number }) {
   const data = pictures.files?.[name];
   if (!data) return null;
@@ -201,12 +225,15 @@ function Render({ pictures, name, width, height }: { pictures: HousePictures; na
       h(
         Svg,
         { width, height, viewBox: `0 0 ${width} ${height}`, style: { position: 'absolute', left: 0, top: 0 } },
-        marks.flatMap(({ text, from, to }, i) => {
-          const [x1, y1] = [from[0] * width, from[1] * height];
-          const [x2, y2] = to ? [to[0] * width, to[1] * height] : [x1, y1];
-          const wide = text.length * size * 0.56 + 6;
-          const [x, y] = [Math.max(wide / 2 + 2, Math.min(width - wide / 2 - 2, (x1 + x2) / 2)), Math.max(size, Math.min(height - size, (y1 + y2) / 2))];
+        placeMarks(marks, width, height, size).flatMap(({ text, to, x1, y1, x2, y2, wide, x, y, moved }, i) => {
           return [
+            ...(moved
+              ? [
+                  h(Line, { key: `${i}g`, x1: (x1 + x2) / 2, y1: (y1 + y2) / 2, x2: x, y2: y, stroke: '#ffffff', strokeWidth: 2 }),
+                  h(Line, { key: `${i}h`, x1: (x1 + x2) / 2, y1: (y1 + y2) / 2, x2: x, y2: y, stroke: '#0a0a0a', strokeWidth: 0.6 }),
+                  ...(to ? [] : [h(Circle, { key: `${i}k`, cx: x1, cy: y1, r: 1.8, fill: '#0a0a0a' })]),
+                ]
+              : []),
             ...(to
               ? [
                   h(Line, { key: `${i}a`, x1, y1, x2, y2, stroke: '#ffffff', strokeWidth: 2.4 }),
@@ -256,8 +283,7 @@ const PICTURE_OF: Record<Stage['id'], StagePicture> = {
   tom: 'tom',
 };
 /** The page a stage begins with: its 3D picture, sizes with their source, amounts and the order of work. */
-function StageStart({ stage, pictures }: { stage: Stage; pictures: HousePictures }) {
-  const name = `bosqich-${PICTURE_OF[stage.id]}`;
+function StageStart({ stage }: { stage: Stage }) {
   return h(
     View,
     null,
@@ -266,12 +292,7 @@ function StageStart({ stage, pictures }: { stage: Stage; pictures: HousePictures
       { style: [s.row, { gap: 14 }] },
       h(
         View,
-        { style: { width: 368 } },
-        has(pictures, name) ? h(Render, { pictures, name, width: 368, height: 212 }) : h(Text, { style: s.muted }, 'O‘lchamli chizmalar keyingi betlarda.'),
-      ),
-      h(
-        View,
-        { style: { flex: 1 } },
+        { style: { width: 440 } },
         h(Table, {
           tight: true,
           columns: [
@@ -410,10 +431,16 @@ function stagePages(house: House, pictures: HousePictures): CatalogPage[] {
       { title: 'Tom kesimi', note: MM, body: one(roofSection(house)) },
     ],
   };
-  return stages(house).flatMap((stage, i) => [
-    { part, title: `${i + 1}-bosqich. ${stage.name}`, note: '3D, o‘lchamlar va miqdor', body: h(StageStart, { stage, pictures }) },
-    ...drawings[stage.id].map((page) => ({ part, ...page })),
-  ]);
+  return stages(house).flatMap((stage, i) => {
+    const name = `bosqich-${PICTURE_OF[stage.id]}`;
+    const title = `${i + 1}-bosqich. ${stage.name}`;
+    const shown = has(pictures, name);
+    return [
+      ...(shown ? [{ part, title, note: 'O‘lchamlar rasmda yozilgan', body: full(pictures, name, 441) }] : []),
+      { part, title: shown ? `${title}: miqdor va ish tartibi` : title, more: shown, note: 'O‘lchamlar, miqdor, tekshirish', body: h(StageStart, { stage }) },
+      ...drawings[stage.id].map((page) => ({ part, ...page })),
+    ];
+  });
 }
 
 function roomPages(house: House, pictures: HousePictures): CatalogPage[] {

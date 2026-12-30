@@ -3,6 +3,7 @@ import { FRONTS, STREET_SIDES, makeHouse, type House } from '../shared/house-mak
 import { electricSheet, gardenSheet, heatSheet, pipesSheet, raySheet, sunAt, sunSheet, waterSheet } from '../shared/system-drawings.js';
 import { electricPlan, heatRows, placements, radiators, socketsNeeded, streetOf, sunDays, worldSide } from '../shared/systems.js';
 import { makeYard, yardAreas, yardList, yardRules } from '../shared/yard.js';
+import { placeMarks } from '../server/pdf/house.js';
 import { pictureMarks, pictureSets } from '../server/scene/catalog.js';
 
 const houses: House[] = [];
@@ -88,3 +89,13 @@ it('describes every picture of the catalog to the drawing program', () => {
     expect(JSON.stringify(pictureMarks(house))).not.toMatch(/null|NaN/);
   }
 }, 120_000);
+it('never writes one label of a picture over another', () => {
+  for (const house of houses.filter((h) => h.input.street === 'garb'))
+    for (const [name, marks] of Object.entries(pictureMarks(house))) {
+      const size = 8.5;
+      const all = placeMarks(marks, name.startsWith('bosqich') ? 770 : 440, name.startsWith('bosqich') ? 441 : 291, size);
+      all.forEach((a, i) =>
+        all.slice(i + 1).forEach((b) => expect(Math.abs(a.x - b.x) >= (a.wide + b.wide) / 2 || Math.abs(a.y - b.y) >= size * 1.56, `${JSON.stringify(house.input)} ${name}: ${a.text} / ${b.text}`).toBe(true)),
+      );
+    }
+}, 60_000);
