@@ -5,7 +5,7 @@ import { Button } from '../../components/Button.js';
 import { Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { webApp } from '../../lib/telegram.js';
-import { useHouse } from './data.js';
+import { Steps, useHouse } from './data.js';
 
 type Part = 'uy' | 'interyer' | 'eksteryer' | 'hovli';
 const PARTS = [
@@ -63,7 +63,7 @@ function OrderState({ order }: { order: CatalogOrder }) {
 }
 
 /** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
-export function OrderPage({ title, about, wanted, children, after }: { title: string; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
+export function OrderPage({ title, about, wanted, top, children, after }: { title: string; top?: ReactNode; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
   const last = useAsync(api.lastOrder, 'last-order');
   const [busy, setBusy] = useState<'order' | 'drawings' | 'cancel' | null>(null);
   const [sent, setSent] = useState(false);
@@ -101,6 +101,7 @@ export function OrderPage({ title, about, wanted, children, after }: { title: st
         </>
       }
     >
+      {top}
       {last.data && <OrderState order={last.data} />}
       {waits && (
         <Button mode="text" loading={busy === 'cancel'} disabled={busy !== null} onClick={() => act('cancel', () => api.cancelOrder((last.data as CatalogOrder).id))}>
@@ -127,6 +128,7 @@ export function HouseCatalogPage() {
     <OrderPage
       title="Katalog"
       about="Rasmli to‘liq loyiha bitta PDF bo‘lib Telegramga keladi."
+      top={<Steps now="catalog" />}
       wanted={{ house: house.input, part }}
       after={<Notice>Bu eskiz loyiha. Poydevor, armatura va tomni tuproq tekshirilgach muhandis hisoblab tasdiqlashi shart.</Notice>}
     >

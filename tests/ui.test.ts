@@ -1,18 +1,75 @@
 import { describe, expect, it } from 'vitest';
 import { formatShort } from '../shared/format.js';
-import { parentOf } from '../src/lib/back.js';
+import { readFileSync } from 'node:fs';
+import { Trail, parentOf } from '../src/lib/back.js';
 import { usualCity } from '../src/lib/city.js';
 import { toMetres } from '../src/lib/sizes.js';
+import { nextStep, stepsOf } from '../src/lib/steps.js';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 
 describe('app helpers', () => {
+  it('has a real screen behind every back button', () => {
+    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+    // The nested addresses are written in full here, as the router joins them.
+    const open: string[] = [];
+    const all: string[] = ['/'];
+    for (const [, tag, path, closed] of app.matchAll(/<Route(?=[\s>])((?:\s+path="([^"]*)")?[^\n]*?)(\/?)>\n|<\/Route>/g)) {
+      if (tag === undefined) open.pop();
+      else {
+        const full = `${open.at(-1) ?? ''}${path?.startsWith('/') ? path : path ? `/${path}` : ''}`;
+        if (path !== '*') all.push(full || '/');
+        if (!closed) open.push(full);
+      }
+    }
+    expect(all.length).toBeGreaterThan(50);
+    const known = all.map((p) => new RegExp(`^${p.replace(/:\w+/g, '[^/]+')}$`));
+    for (const path of all) {
+      const at = path.replace(/:\w+/g, 'x');
+      const parent = parentOf(at).split('?')[0]!;
+      expect(known.some((k) => k.test(parent)), `${at} -> ${parent}`).toBe(true);
+    }
+  });
+  it('returns to the section a screen was opened from', () => {
+    const trail = new Trail();
+    trail.opened('/house/materials', '/materials');
+    trail.opened('/materials', '/materials/sement');
+    trail.opened('/materials/sement', '/tools/calc/beton');
+    expect(trail.back('/tools/calc/beton', '')).toBe('/materials/sement');
+    expect(trail.back('/materials/sement', '')).toBe('/materials');
+    expect(trail.cameFrom('/materials')).toBe('/house/materials');
+    expect(trail.back('/materials', '')).toBe('/house/materials');
+    // Next time from its own list.
+    trail.opened('/tools/calc', '/tools/calc/beton');
+    expect(trail.back('/tools/calc/beton', '')).toBe('/tools/calc');
+    // Questions first, then the house the bathroom belongs to.
+    trail.opened('/house', '/new');
+    trail.opened('/new', '/new?step=2');
+    expect(trail.back('/new', '?step=2')).toBe('/new?step=1');
+    expect(trail.back('/new', '?step=1')).toBe('/house');
+    // There and back by the page's own buttons makes no circle.
+    trail.opened('/room/oshxona', '/start');
+    trail.opened('/start', '/room/oshxona');
+    expect(trail.back('/room/oshxona', '')).toBe('/start/interior');
+    trail.opened('/house/materials', '/materials');
+    trail.restart();
+    expect(trail.cameFrom('/materials')).toBeUndefined();
+  });
+  it('leads through the steps the customer came for', () => {
+    expect(stepsOf('uy').map((s) => s.id)).toEqual(['size', 'rooms', 'front', 'plot', 'catalog']);
+    expect(stepsOf('tashqi').map((s) => s.id)).toEqual(['size', 'front', 'catalog']);
+    expect(nextStep('hovli', 'size')?.id).toBe('plot');
+    expect(nextStep('tashqi', 'rooms')?.id).toBe('front');
+    expect(nextStep('uy', 'catalog')).toBeUndefined();
+  });
   it('goes one screen back, and one question back inside the questions', () => {
-    expect(parentOf('/new')).toBe('/');
+    expect(parentOf('/new')).toBe('/catalogs');
     expect(parentOf('/new', '?step=3')).toBe('/new?step=2');
-    expect(parentOf('/new', '?step=1')).toBe('/');
+    expect(parentOf('/new', '?step=1')).toBe('/catalogs');
     expect(parentOf('/projects/a')).toBe('/catalogs');
-    expect(parentOf('/catalogs')).toBe('/house');
+    expect(parentOf('/catalogs')).toBe('/start/interior');
+    expect(parentOf('/building/garaj')).toBe('/start/building');
+    expect(parentOf('/start', '?goal=uy')).toBe('/start');
     expect(parentOf('/house/plan')).toBe('/house');
     expect(parentOf('/house/new')).toBe('/start');
     expect(parentOf('/house/edit', '?step=2')).toBe('/house/edit?step=1');

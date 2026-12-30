@@ -21,7 +21,7 @@ AI rasmi ishlatilmaydi. Uy javoblari telefonda saqlanadi, bazaga faqat buyurtma 
 
 - **Bosh sahifa**: "Boshlash", mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi).
 - **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer, faqat hovli, bitta bino yoki bitta bo'lim.
-- **Uyim** (`/house`): reja, 3D, tashqi ko'rinish, yer, material miqdori, katalog. Hammom kataloglari ham shu yerda.
+- **Loyiham** (`/house`): uy loyihasi 5 qadamda (o'lcham, xonalar, tashqi, hovli, katalog). Alohida xona, bino va hammom kataloglari ham shu yerdan ochiladi.
 - **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
 - **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
 - **Narxlar** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
@@ -80,6 +80,8 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 - Bitta ekranda bitta savol yoki bitta mavzu, pastda bitta asosiy tugma (`Page` ning `action` qismi).
 - Ilovaning maqsadi bitta gap: uyni yerdan pardozgacha oldindan ko'rish va hisoblash. Asosiy yo'l: yer o'lchami, uy, ko'rinish, PDF katalog. Yangi narsa shu yo'lni uzaytirsa, uni alohida bo'limga qo'ying.
+- Uyning hamma ekranida tepada bir xil qadamlar (`src/lib/steps.ts`), pastda "Keyingi" tugmasi. Faqat tashqi yoki hovli uchun kelgan mijoz faqat o'z qadamlarini ko'radi.
+- Orqaga tugmasi boshqa bo'limdan ochilgan ekrandan o'sha yerga qaytadi (`src/lib/back.ts`). Yangi ekranning ota-ekrani haqiqiy bo'lsin, buni test tekshiradi.
 - Bitta narsaning nomi hamma joyda bir xil. Gemini kaliti bo'lmasa, "AI" emas, "Dastur" deb yozing (`config.aiEnabled`).
 - Ma'lum narsani so'ramang (shahar oldindan tanlangan). Xato yozuvi maydonning tagida chiqadi.
 - Chizma va 3D da o'lcham yozilsin va u uy modelidan olinsin, qo'lda yozilmasin.
@@ -87,7 +89,7 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 - O'zi tuzadigan mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), 3D ustaxona, keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
 - Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
 - Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.
-- Ko'rinish oq-qora (`src/styles.css` boshida). Rang faqat chizma, 3D va ogohlantirishda. Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
+- Ko'rinish: iliq oq fon, oq kartalar, bitta to'q sariq rang (`src/styles.css` boshida). Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
 - AI chizgan rasm katta ko'rinsa, ustida shu yozilgan bo'lsin. Umumiy qismlar `src/components/ui.tsx` da.
 
 ## 3D ko'rinish

@@ -1,18 +1,17 @@
 import { ArrowRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { frontSheet, metres, plotSheet, sizeText } from '../../../shared/drawing.js';
+import { metres, plotSheet, sizeText } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
-import { CEILINGS, FRONTS, STREET_SIDES, livingArea, makeHouse, plotSotix } from '../../../shared/house-maker.js';
+import { CEILINGS, STREET_SIDES, livingArea, makeHouse, plotSotix } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
-import { Progress } from '../../components/SizeCard.js';
+import { StepBar } from '../../components/StepBar.js';
 import { SizeBox, SizeSlider } from '../../components/SizeSlider.js';
 import { SheetSvg } from '../../components/SheetSvg.js';
 import { Notice, Page, Problem } from '../../components/ui.js';
 import { BY_HAND, EMPTY_HOUSE, readHouse, saveHouse, savedHouse, type HouseDraft } from '../../lib/house.js';
+import { nextStep } from '../../lib/steps.js';
 
-const STEPS = ['O‘lchamlarni kiritish', 'Yeringiz qancha?', 'Tashqi ko‘rinishi qanday bo‘lsin?'] as const;
-const ABOUT = ['1-bosqich: uyning o‘zi', '2-bosqich: uy turadigan yer', '3-bosqich: fasad'] as const;
 /** Before the plot is known the house may be as large as on a wide one. */
 const WIDE_PLOT = { plotLength: 40, plotWidth: 40 };
 const EXAMPLES = [
@@ -21,13 +20,6 @@ const EXAMPLES = [
   ['8 sotix', '40', '20'],
   ['10 sotix', '40', '25'],
 ] as const;
-const KINDS = [
-  ['uy', 'Butun uy'],
-  ['mehmonxona', 'Mehmonxona'],
-  ['oshxona', 'Oshxona'],
-  ['yotoqxona', 'Yotoqxona'],
-] as const;
-
 export function HouseQuestionsPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -39,10 +31,8 @@ export function HouseQuestionsPage() {
   /** The house by itself, whatever the plot is. */
   const free = makeHouse({ ...WIDE_PLOT, storeys, bedrooms, front, ...(plan && { plan }), ...(wish && { size: wish }), ...(ceiling && { ceiling }) });
   const house = input.success ? makeHouse(input.data) : null;
-  const wanted = Math.min(3, Math.max(1, Math.trunc(Number(search.get('step') ?? 1)) || 1));
-  /** Only the yard: the house is asked for its size, its look can wait. */
-  const yard = draft.goal === 'hovli' && pathname === '/house/new';
-  const step = wanted > 2 && (!house || yard) ? 2 : wanted;
+  const step = Number(search.get('step') ?? 1) >= 2 ? 2 : 1;
+  const after = nextStep(draft.goal, 'size');
   const set = (part: Partial<HouseDraft>) => {
     const next = { ...draft, ...part };
     setDraft(next);
@@ -56,9 +46,8 @@ export function HouseQuestionsPage() {
     if (step === 1) return navigate(`${pathname}?step=2`);
     if (!input.success) return setAsked(true);
     if (!house) return;
-    if (step === 2 && !yard) return navigate(`${pathname}?step=3`);
     set({ done: true, name: draft.name.trim() || EMPTY_HOUSE.name });
-    navigate(yard ? '/house/plot' : draft.goal === 'tashqi' && pathname === '/house/new' ? '/house/front' : '/house/plan', { replace: true });
+    if (after) navigate(after.to, { replace: true });
   }
   const size = (key: 'plotLength' | 'plotWidth', name: string) => (
     <label className="field">
@@ -80,15 +69,15 @@ export function HouseQuestionsPage() {
   return (
     <form onSubmit={next} noValidate>
       <Page
-        title={yard && step === 1 ? 'Uyingiz o‘lchami' : (STEPS[step - 1] ?? STEPS[0])}
-        about={yard ? (step === 1 ? 'Hovlida uy qancha joy olishini bilish uchun' : '2-bosqich: uy turadigan yer') : (ABOUT[step - 1] ?? '')}
+        title={step === 1 ? 'Uy o‘lchami' : 'Yer o‘lchami'}
+        about={step === 1 ? (draft.goal === 'hovli' ? 'Hovlida uy qancha joy olishini bilish uchun' : 'Keyin uy turadigan yerni so‘raymiz') : 'Uy shu yerga joylashadi'}
         action={
           <Button type="submit" disabled={step === 2 && input.success && !house}>
-            {yard && step === 2 ? 'Hovlini loyihalash' : step < 3 ? 'Davom etish' : '2D chizmaga o‘tish'} <ArrowRight size={20} aria-hidden="true" />
+            {step === 1 ? 'Davom etish: yer' : `Keyingi: ${after?.name}`} <ArrowRight size={20} aria-hidden="true" />
           </Button>
         }
       >
-        <Progress step={step} of={yard ? 2 : 3} />
+        <StepBar draft={draft} now="size" />
         {step === 1 && free && (
           <>
             <SizeBox w={free.outerW} d={free.outerD} h={free.tall.ceiling} />
@@ -106,18 +95,6 @@ export function HouseQuestionsPage() {
             </div>
             <Choice name="Qavat" options={[[1, '1 qavat'], [2, '2 qavat']] as const} value={storeys} onPick={(v) => set({ storeys: v, ...BY_HAND })} />
             <Choice name="Yotoqxona" options={[[2, '2 ta'], [3, '3 ta'], [4, '4 ta']] as const} value={bedrooms} onPick={(v) => set({ bedrooms: v, ...BY_HAND })} />
-            {pathname === '/house/new' && !yard && (
-              <section className="group">
-                <h2>Nima loyihalanadi</h2>
-                <div className="chips line">
-                  {KINDS.map(([id, name]) => (
-                    <button key={id} type="button" className="chip" aria-pressed={id === 'uy'} onClick={() => id !== 'uy' && navigate(`/room/${id}`)}>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
           </>
         )}
         {step === 2 && (
@@ -182,29 +159,6 @@ export function HouseQuestionsPage() {
               )
             )}
           </>
-        )}
-        {step === 3 && input.success && (
-          <div className="stack">
-            {FRONTS.map(({ id, name }) => {
-              const own = makeHouse({ ...input.data, front: id });
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className="pick"
-                  aria-pressed={draft.front === id}
-                  disabled={!own}
-                  onClick={() => set({ front: id })}
-                >
-                  {own && <SheetSvg sheet={frontSheet(own, 'old', true)} />}
-                  <span className="row-text">
-                    <b>{name}</b>
-                    {!own && <span className="muted">Bu yerga sig‘maydi</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
         )}
       </Page>
     </form>

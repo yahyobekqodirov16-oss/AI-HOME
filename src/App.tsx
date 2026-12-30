@@ -1,10 +1,10 @@
 import { BuildingPage, PlotPage } from './pages/house/YardPages.js';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { api } from './api/client.js';
 import { Failed, Loading } from './components/ui.js';
 import { useAsync } from './hooks/useAsync.js';
-import { parentOf } from './lib/back.js';
+import { Trail } from './lib/back.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
 import { AdminFrame } from './pages/admin/Frame.js';
@@ -51,24 +51,32 @@ import { WizardPage } from './pages/WizardPage.js';
 
 const MAIN_SCREENS = ['/', '/house', '/materials', '/tools'];
 
+const trail = new Trail();
+let shown: string | null = null;
+
 function BackButton() {
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
+  const how = useNavigationType();
   useEffect(() => {
     window.scrollTo(0, 0);
+    const now = pathname + search;
+    if ((state as { tab?: boolean } | null)?.tab) trail.restart();
+    else if (how === 'PUSH' && shown !== null) trail.opened(shown, now);
+    shown = now;
     const button = webApp()?.BackButton;
     if (!button) return;
-    if (MAIN_SCREENS.includes(pathname)) {
+    if (MAIN_SCREENS.includes(pathname) && !trail.cameFrom(pathname)) {
       button.hide();
       return;
     }
-    const back = () => navigate(parentOf(pathname, search), { replace: true });
+    const back = () => navigate(trail.back(pathname, search), { replace: true });
     button.onClick(back);
     button.show();
     return () => {
       button.offClick(back);
     };
-  }, [pathname, search, navigate]);
+  }, [pathname, search, state, how, navigate]);
   return null;
 }
 

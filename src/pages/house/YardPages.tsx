@@ -1,19 +1,19 @@
-import { ArrowRight, Trash2, Undo2 } from 'lucide-react';
+import { Trash2, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { buildingAmounts, buildingSheet, planOf } from '../../../shared/buildings.js';
 import { metres, placeOnPlot, sizeText } from '../../../shared/drawing.js';
 import { FRONTS, makeHouse, type House, type HouseInput, type YardWish } from '../../../shared/house-maker.js';
 import { plotShapes } from '../../../shared/system-drawings.js';
 import { SIZE_STEP, THINGS, THING_KINDS, isBuilding, sized, type Building, type ThingKind } from '../../../shared/yard-things.js';
 import { makeYard, yardRules, type Yard } from '../../../shared/yard.js';
-import { Button } from '../../components/Button.js';
 import { Outside3D } from '../../components/House3D.js';
 import { SheetCard, drawShape } from '../../components/SheetSvg.js';
 import { SizeSlider } from '../../components/SizeSlider.js';
 import { Group, NavRow, Notice, Page, Segments } from '../../components/ui.js';
 import { OrderPage } from './CatalogPage.js';
-import { useHouse } from './data.js';
+import { buildingKey } from '../../lib/projects.js';
+import { Next, Steps, useHouse } from './data.js';
 
 
 type Thing = 'uy' | ThingKind;
@@ -26,23 +26,15 @@ const VIEWS = [
 ] as const;
 
 export function PlotPage() {
-  const navigate = useNavigate();
   const { house, change } = useHouse();
   const [view, setView] = useState<(typeof VIEWS)[number][0]>('2d');
   const yard = useMemo(() => makeYard(house), [house]);
   return (
     <Page
       title="Hovli"
-      action={
-        view === '2d' ? (
-          <Button onClick={() => setView('3d')}>
-            3D ko‘rish <ArrowRight size={20} aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button onClick={() => navigate('/house/catalog')}>Shu holatda katalog olish</Button>
-        )
-      }
+      action={<Next now="plot" />}
     >
+      <Steps now="plot" />
       <Segments label="Ko‘rinish" options={VIEWS} value={view} onChange={setView} />
       {view === '3d' ? (
         <>
@@ -284,7 +276,6 @@ function Sizes({ kind, w, d, onChange }: { kind: ThingKind; w: number; d: number
   );
 }
 
-const key = (kind: Building) => `ai-home:bino:${kind}`;
 interface Alone {
   w: number;
   d: number;
@@ -292,7 +283,7 @@ interface Alone {
 }
 function saved(kind: Building): Alone {
   try {
-    const { w, d, front } = JSON.parse(localStorage.getItem(key(kind)) ?? '{}') as Partial<Alone>;
+    const { w, d, front } = JSON.parse(localStorage.getItem(buildingKey(kind)) ?? '{}') as Partial<Alone>;
     return { ...sized(kind, { w: Number(w) || undefined, d: Number(d) || undefined }), front: FRONTS.find((f) => f.id === front)?.id ?? 'zamonaviy' };
   } catch {
     return { ...sized(kind), front: 'zamonaviy' };
@@ -310,7 +301,7 @@ function Alone({ kind }: { kind: Building }) {
     const next = { ...state, ...part };
     setState(next);
     try {
-      localStorage.setItem(key(kind), JSON.stringify(next));
+      localStorage.setItem(buildingKey(kind), JSON.stringify(next));
     } catch {
       // Kept until the screen is closed.
     }
@@ -320,7 +311,15 @@ function Alone({ kind }: { kind: Building }) {
   const plan = planOf(kind, w, d);
   if (!house) return null;
   return (
-    <OrderPage title={plan.name} about={plan.note} wanted={{ house: house.input, part: kind }} after={<Notice>Bu eskiz loyiha. Poydevor va armaturani tuproqqa qarab muhandis tasdiqlaydi.</Notice>}>
+    <OrderPage title={plan.name} about={plan.note} wanted={{ house: house.input, part: kind }} after={
+        <>
+          <Notice>Bu eskiz loyiha. Poydevor va armaturani tuproqqa qarab muhandis tasdiqlaydi.</Notice>
+          <Group title="Keyin nima?">
+            <NavRow to="/start/building" title="Boshqa bino" about="Garaj, molxona, tandir va boshqalar" />
+            <NavRow to="/start?goal=hovli" title="Butun hovlini loyihalash" about="Uy, darvoza, bog‘ va binolar birga" />
+          </Group>
+        </>
+      }>
       <Outside3D house={house} yard={kind} />
       {THINGS[kind].range.w[0] !== THINGS[kind].range.w[1] && (
         <div className="card stack">

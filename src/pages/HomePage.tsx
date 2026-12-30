@@ -1,14 +1,14 @@
-import { BookOpen, ChevronRight, Images, Plus } from 'lucide-react';
+import { ChevronRight, Images, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, sizeText } from '../../shared/drawing.js';
-import { styleById } from '../../shared/domain.js';
 import { formatNumber } from '../../shared/format.js';
 import { api } from '../api/client.js';
 import { Button } from '../components/Button.js';
+import { OtherProjects } from '../components/OtherProjects.js';
 import { SheetSvg } from '../components/SheetSvg.js';
 import { Logo } from '../components/Logo.js';
 import { StoryCard } from '../components/StoryCard.js';
-import { Failed, Group, Loading, NavRow, Page } from '../components/ui.js';
+import { Failed, Loading, NavRow, Page } from '../components/ui.js';
 import { useAsync } from '../hooks/useAsync.js';
 import { EMPTY_HOUSE, houseOf, savedHouse } from '../lib/house.js';
 
@@ -20,8 +20,6 @@ const EXAMPLE = houseOf({ ...EMPTY_HOUSE, plotLength: '30', plotWidth: '20', sto
 export function HomePage() {
   const navigate = useNavigate();
   const { data, error, reload } = useAsync(api.home, 'home');
-  // Only a shortcut: the screen is complete without it.
-  const last = useAsync(api.projects, 'last-catalog').data?.[0];
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!data) return <Loading />;
   const { people, catalogs, stories } = data;
@@ -57,16 +55,7 @@ export function HomePage() {
       <Button onClick={() => navigate('/start')}>
         <Plus size={20} aria-hidden="true" /> Yangi loyiha
       </Button>
-      {last && (
-        <Group title="Davom ettirish">
-          <NavRow
-            to={`/projects/${last.id}`}
-            icon={<BookOpen size={22} aria-hidden="true" />}
-            title="Hammom katalogi"
-            about={`${formatNumber(last.input.length, 2)} × ${formatNumber(last.input.width, 2)} m, ${styleById(last.input.style).name}`}
-          />
-        </Group>
-      )}
+      <OtherProjects title="Davom ettirish" />
       <section className="group">
         <h2>Mijozlar uylari</h2>
         {stories.slice(0, SHOWN).map((s) => (

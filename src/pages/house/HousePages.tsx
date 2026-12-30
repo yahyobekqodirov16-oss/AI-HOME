@@ -1,20 +1,21 @@
-import { ArrowRight, Bath, BookOpen, Box, House as HouseIcon, LayoutPanelLeft, ListChecks, MapPinned, Pencil } from 'lucide-react';
+import { ArrowRight, Bath, BookOpen, Box, House as HouseIcon, LayoutPanelLeft, ListChecks, MapPinned, Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, planSheet, sectionSheet, sizeText, type Sheet } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
 import { FOR_ENGINEER, houseAreas, quantities, roomRows } from '../../../shared/house-lists.js';
-import { styleOf } from '../../../shared/house-look.js';
 import { FRONTS, PLANS, makeHouse, plotSotix, type House, type HouseSpace } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
 import { Outside3D } from '../../components/House3D.js';
+import { OtherProjects } from '../../components/OtherProjects.js';
 import { SheetCard, SheetSvg } from '../../components/SheetSvg.js';
 import { Chevron, Group, NavRow, Notice, Page, Segments } from '../../components/ui.js';
 import { BY_HAND } from '../../lib/house.js';
 import { useSession } from '../../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft, sizeText as typed } from '../../lib/sizes.js';
 import { Designer } from '../design/Designer.js';
-import { useHouse } from './data.js';
+import { HOUSE_STEPS, stepsOf, type HouseStep } from '../../lib/steps.js';
+import { Next, Steps, useHouse } from './data.js';
 import { PlanEditor } from './PlanEditor.js';
 
 const IN_MM = 'Zanjirdagi raqamlar millimetrda';
@@ -47,10 +48,14 @@ function useBathCatalog() {
 }
 const bathsOf = (house: House) => house.floors.flatMap((f) => f.rooms.filter((r) => r.use === 'bathroom'));
 
+const STEP_ICONS = { size: Pencil, rooms: LayoutPanelLeft, front: HouseIcon, plot: MapPinned, catalog: BookOpen } satisfies Record<HouseStep, typeof Bath>;
+
 export function HousePage() {
   const navigate = useNavigate();
-  const { house, draft } = useHouse();
+  const { house, draft, change } = useHouse();
   const { input } = house;
+  const steps = stepsOf(draft.goal);
+  const open = steps.find((s) => s.id === draft.at) ?? steps[1] ?? HOUSE_STEPS[1];
   const areas = houseAreas(house);
   const openBath = useBathCatalog();
   return (
@@ -83,31 +88,37 @@ export function HousePage() {
           <dd>{formatNumber(plotSotix(input), 1)} sotix</dd>
         </div>
       </dl>
-      <Group title="Tartib bilan">
-        <NavRow to="/house/plan" icon={icon(LayoutPanelLeft)} title="1. 2D chizma" about="Devor, eshik, deraza, xona o‘lchami" />
-        <NavRow to="/house/design" icon={icon(Box)} title="2. 3D va dizayn" about={`${styleOf(input).name}: devor, pol, gilam, mebel`} />
-        <NavRow to="/house/front" icon={icon(HouseIcon)} title="3. Tashqi ko‘rinish" about={`${FRONTS.find((f) => f.id === input.front)?.name}, 3D va fasadlar`} />
-        <NavRow to="/house/catalog" icon={icon(BookOpen)} title="4. Katalogni olish" about="Chizma, rasm va miqdorlar bitta PDF da" />
+      <Button onClick={() => navigate(open.to)}>
+        Davom etish: {open.name} <ArrowRight size={20} aria-hidden="true" />
+      </Button>
+      <Group title="Loyiha qadamlari">
+        {steps.map((s, i) => (
+          <NavRow key={s.id} to={s.to} icon={icon(STEP_ICONS[s.id])} title={`${i + 1}. ${s.name}`} about={s.about} />
+        ))}
+        {steps.length < HOUSE_STEPS.length && (
+          <button type="button" className="row nav" onClick={() => change({ goal: 'uy' })}>
+            <span className="row-icon">{icon(Plus)}</span>
+            <span className="row-text">
+              <span>Qolgan qadamlarni ham qo‘shish</span>
+              <span className="muted">Butun uy loyihasi bo‘ladi</span>
+            </span>
+          </button>
+        )}
       </Group>
-      <Group title="Qurilish uchun">
-        <NavRow to="/house/plot" icon={icon(MapPinned)} title="Yer va hovli" about="Uy yerning qayerida turadi" />
+      <Group title="Shu uy uchun">
         <NavRow to="/house/materials" icon={icon(ListChecks)} title="Material miqdori" about="G‘isht, suvoq, bo‘yoq, laminat, plitka" />
-      </Group>
-      <Group title="Hammom">
         {bathsOf(house).map((room) => (
           <button key={room.id} type="button" className="row nav" onClick={() => openBath(house, room)}>
             <span className="row-icon">{icon(Bath)}</span>
             <span className="row-text">
-              <span>{room.name}</span>
-              <span className="muted">{sizeText(room.w, room.d)}, jihoz narxi va katalogi</span>
+              <span>{room.name} jihozi va narxi</span>
+              <span className="muted">{sizeText(room.w, room.d)}, alohida katalog</span>
             </span>
+            <Chevron />
           </button>
         ))}
-        <NavRow to="/catalogs" icon={icon(BookOpen)} title="Hammom kataloglarim" />
       </Group>
-      <Group>
-        <NavRow to="/house/edit" icon={icon(Pencil)} title="O‘lchamlarni o‘zgartirish" about="Uy eni va bo‘yi, qavat, yotoqxona, yer" />
-      </Group>
+      <OtherProjects title="Boshqa loyihalarim" />
     </Page>
   );
 }
@@ -135,18 +146,19 @@ function PlanOrModel({ now }: { now: 'plan' | 'design' }) {
 }
 export function HouseSchemePage() {
   const navigate = useNavigate();
-  const { house, draft, change } = useHouse();
+  const { house, change } = useHouse();
   const [floor, setFloor] = useState(0);
   const plans = useMemo(() => PLANS.flatMap((p) => makeHouse({ ...house.input, ...BY_HAND, plan: p.id }) ?? []), [house]);
   return (
     <Page
-      title={draft.name}
+      title="Xonalar"
       action={
         <Button onClick={() => navigate('/house/design', { replace: true })}>
           3D rejimga o‘tish <ArrowRight size={20} aria-hidden="true" />
         </Button>
       }
     >
+      <Steps now="rooms" />
       <PlanOrModel now="plan" />
       <Floors house={house} value={floor} onChange={setFloor} />
       <PlanEditor house={house} floor={floor} change={change} />
@@ -208,7 +220,8 @@ export function HouseFrontPage() {
   const [view, setView] = useState<View>('3d');
   const sheet: Sheet | null = view === '3d' ? null : view === 'kesim' ? sectionSheet(house) : frontSheet(house, view);
   return (
-    <Page title="Tashqi ko‘rinish">
+    <Page title="Tashqi ko‘rinish" action={<Next now="front" />}>
+      <Steps now="front" />
       <Segments label="Ko‘rinish" options={VIEWS} value={view} onChange={setView} />
       {sheet ? (
         <SheetCard key={view} sheet={sheet} note={`${IN_MM}, balandlik metrda`} />
@@ -220,48 +233,34 @@ export function HouseFrontPage() {
       )}
       <section className="group">
         <h2>Uslubni almashtirish</h2>
-        <div className="chips">
-          {FRONTS.map(({ id, name }) => (
-            <button
-              key={id}
-              type="button"
-              className="chip"
-              aria-pressed={house.input.front === id}
-              disabled={!makeHouse({ ...house.input, front: id })}
-              onClick={() => change({ front: id })}
-            >
-              {name}
-            </button>
-          ))}
+        <div className="strip">
+          {FRONTS.map(({ id, name }) => {
+            const own = makeHouse({ ...house.input, front: id });
+            return (
+              <button key={id} type="button" className="style-pick front-pick" aria-pressed={house.input.front === id} disabled={!own} onClick={() => change({ front: id })}>
+                {own && <SheetSvg sheet={frontSheet(own, 'old', true)} />}
+                {name}
+                {!own && <span className="muted">Bu yerga sig‘maydi</span>}
+              </button>
+            );
+          })}
         </div>
       </section>
-      <Group>
-        <NavRow
-          to="/house/catalog"
-          icon={icon(BookOpen)}
-          title="Katalogni olish"
-          about="Hamma tafsilot bitta PDF da"
-        />
-      </Group>
     </Page>
   );
 }
 
 export function HouseDesignPage() {
-  const { house, draft, change } = useHouse();
+  const { house, change } = useHouse();
   return (
-    <Page title={draft.name} action={<ToOrder />}>
+    <Page title="Xonalar" action={<Next now="rooms" />}>
+      <Steps now="rooms" />
       <PlanOrModel now="design" />
       <Designer house={house} make={(look) => makeHouse({ ...house.input, look })} onLook={(look) => change({ look })} />
       <p className="muted inset">Telefonda sodda ko‘rinadi. Kompyuter shu tanlovdan yorug‘lik va soyali rasm chizib, katalogga qo‘yadi.</p>
     </Page>
   );
 }
-function ToOrder() {
-  const navigate = useNavigate();
-  return <Button onClick={() => navigate('/house/catalog')}>Shu holatda katalog olish</Button>;
-}
-
 export function HouseListsPage() {
   const { house } = useHouse();
   return (

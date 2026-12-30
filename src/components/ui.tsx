@@ -38,7 +38,7 @@ export function Page({
 
 const TABS = [
   ['/', 'Bosh sahifa', House],
-  ['/house', 'Uyim', Box],
+  ['/house', 'Loyiham', Box],
   ['/materials', 'Narxlar', Tag],
   ['/tools', 'Yana', LayoutGrid],
 ] as const;
@@ -46,7 +46,7 @@ function Tabs() {
   return (
     <nav className="tabs" aria-label="Asosiy bo‘limlar">
       {TABS.map(([to, name, Icon]) => (
-        <NavLink key={to} to={to} end replace>
+        <NavLink key={to} to={to} end replace state={{ tab: true }}>
           <Icon size={24} aria-hidden="true" />
           {name}
         </NavLink>

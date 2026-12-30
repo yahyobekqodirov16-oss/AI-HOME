@@ -1,10 +1,14 @@
 import { House as HouseIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useNavigate, useOutletContext } from 'react-router-dom';
 import type { House } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
-import { Empty, Group, NavRow, Page } from '../../components/ui.js';
+import { OtherProjects } from '../../components/OtherProjects.js';
+import { StepBar } from '../../components/StepBar.js';
+import { Empty, Page } from '../../components/ui.js';
 import { houseOf, saveHouse, savedHouse, type HouseDraft } from '../../lib/house.js';
+import { nextStep, type HouseStep } from '../../lib/steps.js';
 
 interface Context {
   house: House;
@@ -20,14 +24,12 @@ export function HouseData() {
   const house = useMemo(() => (draft.done ? houseOf(draft) : null), [draft]);
   if (!house)
     return (
-      <Page title="Uyim" tabs>
+      <Page title="Loyiham" tabs>
         <Empty icon={<HouseIcon size={28} aria-hidden="true" />} title="Hali uy yo‘q">
           Yer o‘lchamini yozing. Dastur uy rejasini, 3D ko‘rinishini va katalogini tuzib beradi.
         </Empty>
         <Button onClick={() => navigate('/start')}>Boshlash</Button>
-        <Group>
-          <NavRow to="/catalogs" title="Hammom kataloglarim" />
-        </Group>
+        <OtherProjects title="Boshqa loyihalarim" />
       </Page>
     );
   const change = (part: Partial<HouseDraft>) => {
@@ -36,4 +38,24 @@ export function HouseData() {
     saveHouse(next);
   };
   return <Outlet context={{ house, draft, change } satisfies Context} />;
+}
+
+/** The steps on top of a screen of the house; the open one is remembered for the next visit. */
+export function Steps({ now }: { now: HouseStep }) {
+  const { draft, change } = useHouse();
+  useEffect(() => {
+    if (draft.at !== now) change({ at: now });
+  }, [draft.at, now]);
+  return <StepBar draft={draft} now={now} />;
+}
+/** The one button at the bottom of every step. */
+export function Next({ now }: { now: HouseStep }) {
+  const navigate = useNavigate();
+  const next = nextStep(useHouse().draft.goal, now);
+  if (!next) return null;
+  return (
+    <Button onClick={() => navigate(next.to, { replace: true })}>
+      Keyingi: {next.name} <ArrowRight size={20} aria-hidden="true" />
+    </Button>
+  );
 }

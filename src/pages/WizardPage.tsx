@@ -14,7 +14,7 @@ import { useSession } from '../lib/session.js';
 import { SIZES, emptyDraft, isSize, readDraft, saveDraft, savedDraft, sizeText, type Draft, type SizeKey } from '../lib/sizes.js';
 
 const STEPS = [
-  { title: 'Xona o‘lchami qancha?', about: 'Devordan devorgacha, metrda.' },
+  { title: 'Hammom o‘lchami qancha?', about: 'Devordan devorgacha, metrda.' },
   { title: 'Dush yoki vanna?', about: 'Keyin o‘zgartirsa bo‘ladi.' },
   { title: 'Qaysi uslub yoqadi?', about: 'Devor, pol va jihozlar rangi. Narxga ta’sir qilmaydi.' },
 ] as const;
