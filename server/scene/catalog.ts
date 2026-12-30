@@ -11,7 +11,8 @@ import { stagePictureIds, type StagePicture } from '../../shared/stage-pictures.
 import type { CatalogPart } from '../../shared/domain.js';
 import { planOf } from '../../shared/buildings.js';
 import { isBuilding, sized, type Building } from '../../shared/yard-things.js';
-import { makeYard } from '../../shared/yard.js';
+import { CAR_FORMS } from '../../shared/car-shape.js';
+import { makeYard, type Yard, type YardCar } from '../../shared/yard.js';
 import { detailModel } from '../../src/three/house-details.js';
 import { stageModel } from '../../src/three/house-stages.js';
 import { aim, stageOf } from './models.js';
@@ -35,8 +36,24 @@ export interface PictureSet {
   pictures: string[];
   make: () => { scene: SceneFile; shots: Record<string, Shot> };
 }
-/** The yard from its five places, then every building of it by itself. */
-export const yardPictures = (house: House): string[] => ['muqova', 'kocha', 'tepa', 'orqa', 'dam', ...makeYard(house).sheds.flatMap((s) => (isBuilding(s.kind) ? [`bino-${s.kind}`] : []))];
+type Tall = Box & { h: number };
+const carBox = (c: YardCar): Tall => ({ x: c.x - CAR_FORMS[c.body].w / 2, y: c.y - CAR_FORMS[c.body].l / 2, w: CAR_FORMS[c.body].w, d: CAR_FORMS[c.body].l, h: CAR_FORMS[c.body].h });
+const outside = (yard: Yard): Tall[] => yard.cars.filter((c) => c.place !== 'garaj').map(carBox);
+const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.d && b.y < a.y + a.d;
+/** What the picture of the smaller things shows: the side of the house where most of them stand, with the cars there. */
+function goods(yard: Yard): Tall | null {
+  const own = yard.house;
+  const sides: ((t: Box) => boolean)[] = [(t) => t.y >= own.y + own.d, (t) => t.y + t.d <= own.y, (t) => t.x >= own.x + own.w, (t) => t.x + t.w <= own.x];
+  const count = (extras: Tall[], cars: Tall[]) => extras.length * 10 + cars.length;
+  const groups = sides.map((on) => ({ extras: yard.extras.filter(on), cars: outside(yard).filter(on) }));
+  const most = groups.reduce((a, b) => (count(b.extras, b.cars) > count(a.extras, a.cars) ? b : a));
+  const all = [...most.extras, ...most.cars];
+  if (!all.length) return null;
+  const [x, y] = [Math.min(...all.map((a) => a.x)), Math.min(...all.map((a) => a.y))];
+  return { x, y, w: Math.max(...all.map((a) => a.x + a.w)) - x, d: Math.max(...all.map((a) => a.y + a.d)) - y, h: Math.max(...all.map((a) => a.h)) };
+}
+/** The yard from its five places, its smaller things, then every building of it by itself. */
+export const yardPictures = (house: House): string[] => ['muqova', 'kocha', 'tepa', 'orqa', 'dam', ...(goods(makeYard(house)) ? ['jihoz'] : []), ...makeYard(house).sheds.flatMap((s) => (isBuilding(s.kind) ? [`bino-${s.kind}`] : []))];
 
 const HOURS = ['peshin', 'oqshom', 'tong'] as const;
 /** The hour of the day when the sun lights what is in the picture. `way`: from the thing towards the light, on the plot. */
@@ -68,13 +85,15 @@ export function yardShots(house: House, at: (x: number, up: number, y: number) =
     camera.from[1] = Math.max(1.7, camera.from[1]);
     return { ...big, camera, sun: bestSun(house, [way[0], way[2]]), blades: 420_000, ...more };
   };
-  const seat = yard.sheds.find((s) => s.kind === 'ayvoncha') ?? { x: W * 0.3, y: D * 0.8, w: 3000, d: 3000, h: 2600 };
+  const seat = yard.sheds.find((s) => s.kind === 'ayvoncha') ?? (own.y > 2600 ? { x: W * 0.25, y: 700, w: W * 0.5, d: own.y - 1700, h: 1500 } : { x: W * 0.25, y: own.y + own.d + 700, w: W * 0.5, d: Math.max(600, D - own.y - own.d - 1700), h: 1500 });
   const walls = [{ ...own, h: top }, ...yard.sheds.filter((k) => k.kind !== 'so‘ri' && k.kind !== 'hovuz')];
+  // Smaller things too: a camera must not stand in them or look through a car.
+  const small: Tall[] = [...yard.extras, ...outside(yard)];
   /** Whether the thing is seen: nothing stands between it and the camera, and the camera is not inside something. */
-  const seen = (thing: Box, { camera }: Shot) => {
+  const seen = (thing: Box, { camera }: Shot, things: Tall[]) => {
     const zero = at(0, 0, 0);
     const eye = [(camera.from[0] - zero[0]) * 1000, (camera.from[2] - zero[2]) * 1000] as const;
-    const others = walls.filter((k) => k.x !== thing.x || k.y !== thing.y);
+    const others = things.filter((k) => k === walls[0] || !meets(k, thing));
     // Its middle and its two sides: a wall must not hide a half of it.
     return [0.15, 0.5, 0.85].every((part) => {
       const [cx, cy] = [thing.x + thing.w * part, thing.y + thing.d / 2];
@@ -92,14 +111,17 @@ export function yardShots(house: House, at: (x: number, up: number, y: number) =
     const to = thing.x + thing.w / 2 > W / 2 ? -1 : 1;
     const frame = box(thing.x - 300, thing.y, thing.x + thing.w + 300, thing.y + thing.d + 600, low ? 300 : thing.h + 200);
     const turns: [number, number][] = [[to * 0.55, 1], [-to * 0.55, 1], [to, 0.5], [-to, 0.5], [to * 0.15, 1], [to, 0.1], [-to, 0.1], [to, -0.5], [-to, -0.5], [to * 0.55, -1], [-to * 0.55, -1]];
-    for (const rise of [low ? 0.6 : 0.2, 0.45, 0.8, 1.2, 2])
-      for (const fov of [50, 66])
-        for (const [x, z] of turns) {
-          const one = shot([x, rise, z], frame, fov, fill, size);
-          if (seen(thing, one)) return one;
-        }
+    // Where nothing else is possible, a car may cover a corner of it.
+    for (const things of [[...walls, ...small], walls])
+      for (const rise of [low ? 0.6 : 0.2, 0.45, 0.8, 1.2, 2])
+        for (const fov of [50, 66])
+          for (const [x, z] of turns) {
+            const one = shot([x, rise, z], frame, fov, fill, size);
+            if (seen(thing, one, things)) return one;
+          }
     return shot([to * 0.2, 3, 1], frame, 50, fill, size);
   };
+  const group = goods(yard);
   return {
     muqova: shot([side * 0.72, 0.24, 1], home, 56, 0.86, { w: 2100, h: 1485 }),
     kocha: shot([side * 0.62, 0.02, 1], [p(0, 0, D), p(W, 0, D), p(0, 2600, D), p(W, 2600, D), p(own.x + own.w / 2, top, own.y + own.d / 2)], 58, 0.93),
@@ -107,6 +129,7 @@ export function yardShots(house: House, at: (x: number, up: number, y: number) =
     orqa: shot([side * 0.62, 0.42, -1], home, 54, 0.84),
     ...Object.fromEntries(yard.sheds.flatMap((s) => (isBuilding(s.kind) ? [[`bino-${s.kind}`, thingShot(s, s.kind === 'hovuz', 0.84, { w: 1600, h: 1000 })]] : []))),
     dam: thingShot(seat, false, 0.8, big),
+    ...(group && { jihoz: thingShot(group, false, 0.88, big) }),
   };
 }
 

@@ -1084,6 +1084,7 @@ function lookPages(house: House, pictures: HousePictures): CatalogPage[] {
     ['orqa', 'Uyning orqa tomoni', 'Bog‘ tomondan'],
     ['tepa', 'Hovli tepadan', `Butun yer: ${metres(yard.W, 1)} × ${metres(yard.D, 1)} m`],
     ['dam', 'Hovlida dam olish joyi', yard.sheds.filter((x) => x.kind === 'ayvoncha' || x.kind === 'so‘ri').map((x) => x.name).join(', ') || 'Bog‘ tomon'],
+    ['jihoz', yard.extras.length ? 'Hovli jihozlari' : 'Mashina joyi', yard.extras.length ? 'Nomi va o‘lchami hovli rejasidan keyingi betda' : 'Mashina rasmi namuna'],
   ];
   return list.flatMap(([name, title, note]) => (has(pictures, name) ? [{ part, title, note, body: full(pictures, name, 433) }] : []));
 }

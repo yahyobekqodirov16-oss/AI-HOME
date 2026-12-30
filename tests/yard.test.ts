@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blocksOfBuilding, buildingAmounts, buildingSheet, planOf } from '../shared/buildings.js';
-import { BUILDINGS, THINGS, THING_KINDS, isBuilding } from '../shared/yard-things.js';
+import { BUILDINGS, THINGS, THING_KINDS, YARD_EXTRAS, isBuilding } from '../shared/yard-things.js';
 import { FRONTS, STREET_SIDES, makeHouse, type House, type YardWish } from '../shared/house-maker.js';
 import { electricSheet, gardenSheet, heatSheet, pipesSheet, raySheet, sunAt, sunSheet, waterSheet } from '../shared/system-drawings.js';
 import { electricPlan, heatRows, placements, radiators, socketsNeeded, streetOf, sunDays, worldSide } from '../shared/systems.js';
@@ -191,10 +191,11 @@ it('never writes one label of a picture over another', () => {
     }
 }, 60_000);
 it('puts no camera of the yard into a building', () => {
-  for (const house of houses) {
+  const full = makeHouse({ plotLength: 40, plotWidth: 27, storeys: 1, bedrooms: 3, front: FRONTS[0].id, yard: { things: Object.fromEntries(YARD_EXTRAS.map((k) => [k, {}])) } });
+  for (const house of [...houses, ...(full ? [full] : [])]) {
     const yard = makeYard(house);
     const shots = yardShots(house, (x, up, y) => [x / 1000, up / 1000, y / 1000]);
-    const walls = [{ ...yard.house, h: 1e5 }, ...yard.sheds.filter((s) => s.kind !== 'so‘ri' && s.kind !== 'hovuz')];
+    const walls = [{ ...yard.house, h: 1e5 }, ...yard.sheds.filter((s) => s.kind !== 'so‘ri' && s.kind !== 'hovuz'), ...yard.extras];
     for (const [name, { camera }] of Object.entries(shots)) {
       const [x, up, y] = camera.from.map((v) => v * 1000) as [number, number, number];
       const inside = walls.find((w) => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.d && up < w.h);
