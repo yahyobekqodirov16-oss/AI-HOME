@@ -75,20 +75,22 @@ export function ShopsPage() {
       about="Narxini o‘zgartirish uchun do‘konni tanlang."
       action={<Button onClick={() => navigate('/admin/shops/new')}>Do‘kon qo‘shish</Button>}
     >
-      <Group>
-        {/* Sample shops last. */}
-        {[...data.shops]
-          .sort((a, b) => Number(a.isDemo) - Number(b.isDemo))
-          .map((s) => (
-            <NavRow
-              key={s.id}
-              to={s.id}
-              title={s.name}
-              about={s.city + (s.active ? '' : ', yashirilgan')}
-              value={priceCount(data.offers.filter((o) => o.shopId === s.id).length)}
-            />
-          ))}
-      </Group>
+      <div className="split">
+        <Group>
+          {/* Sample shops last. */}
+          {[...data.shops]
+            .sort((a, b) => Number(a.isDemo) - Number(b.isDemo))
+            .map((s) => (
+              <NavRow
+                key={s.id}
+                to={s.id}
+                title={s.name}
+                about={s.city + (s.active ? '' : ', yashirilgan')}
+                value={priceCount(data.offers.filter((o) => o.shopId === s.id).length)}
+              />
+            ))}
+        </Group>
+      </div>
     </Page>
   );
 }
@@ -104,17 +106,19 @@ export function ShopPage() {
         <NavRow to="edit" title="Do‘kon ma’lumoti" about={shop.active ? 'Mijozlarga ko‘rinadi' : 'Mijozlardan yashirilgan'} />
         <NavRow to="import" title="Narxlarni jadvaldan yuklash" about="Excel yoki Google Sheets" />
       </Group>
-      <Group title="Material narxlari" note="Narx bitta qadoq uchun, so‘mda. Maydondan chiqsangiz, o‘zi saqlanadi.">
-        {data.materials.map((m) => (
-          <PriceRow
-            key={m.id}
-            material={m}
-            shopId={shop.id}
-            offer={data.offers.find((o) => o.shopId === shop.id && o.materialId === m.id)}
-            onSaved={reload}
-          />
-        ))}
-      </Group>
+      <div className="split">
+        <Group title="Material narxlari" note="Narx bitta qadoq uchun, so‘mda. Maydondan chiqsangiz, o‘zi saqlanadi.">
+          {data.materials.map((m) => (
+            <PriceRow
+              key={m.id}
+              material={m}
+              shopId={shop.id}
+              offer={data.offers.find((o) => o.shopId === shop.id && o.materialId === m.id)}
+              onSaved={reload}
+            />
+          ))}
+        </Group>
+      </div>
     </Page>
   );
 }

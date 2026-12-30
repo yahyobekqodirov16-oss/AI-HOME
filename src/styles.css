@@ -1686,3 +1686,170 @@ progress.wide::-moz-progress-bar {
 .row.outside {
   color: var(--accent);
 }
+
+/* The admin on a phone: one column, as every screen. On a computer: a menu at the side, tables and several columns. */
+.tiles {
+  display: grid;
+  gap: 16px;
+}
+.page-top {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px 16px 0;
+}
+.admin .page-top + .page {
+  min-height: 0;
+}
+@media (min-width: 900px) {
+  .admin {
+    /* In full screen Telegram's own buttons lie over the top of the page. */
+    --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    font-size: 16px;
+  }
+  .side {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    height: 100vh;
+    padding: calc(16px + var(--top)) 12px 16px;
+    border-right: 1px solid var(--line);
+    background: var(--surface);
+    overflow-y: auto;
+  }
+  .side p {
+    padding: 0 12px 4px;
+    font-size: 13px;
+  }
+  .app .side a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .app .side a:hover {
+    background: var(--field);
+  }
+  .app .side a.active {
+    background: var(--brand-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .side .badge {
+    margin-left: auto;
+    font-size: 13px;
+  }
+  .side-end {
+    display: grid;
+    gap: 8px;
+    margin-top: auto;
+  }
+  /* The customer's app is another place, not the open section. */
+  .app .side-end a.active {
+    background: none;
+    color: var(--ink);
+    font-weight: 400;
+  }
+  .admin .page {
+    max-width: 1240px;
+    margin: 0;
+  }
+  .admin .content {
+    gap: 24px;
+    padding: calc(28px + var(--top)) 32px 40px;
+  }
+  .admin.slim .page {
+    max-width: 700px;
+  }
+  .admin .action {
+    justify-content: start;
+    padding: 12px 32px 24px;
+  }
+  .admin.slim .content {
+    flex: none;
+    padding-bottom: 12px;
+  }
+  .admin .segments {
+    justify-self: start;
+    align-self: start;
+    min-width: 420px;
+  }
+  .admin .tiles .segments {
+    justify-self: stretch;
+    align-self: auto;
+    min-width: 0;
+  }
+  .admin .search,
+  .admin .content > .field {
+    max-width: 420px;
+    width: 100%;
+  }
+  .admin .kpis {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  /* Columns, not rows: a short card leaves no hole beside a long one. */
+  .tiles {
+    display: block;
+    columns: 380px;
+    column-gap: 20px;
+  }
+  .tiles > * {
+    break-inside: avoid;
+    margin-bottom: 20px;
+  }
+  /* Where the order matters it reads from left to right. */
+  .tiles.even {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    align-items: start;
+    gap: 20px;
+  }
+  .tiles.even > * {
+    margin: 0;
+  }
+  .split .rows {
+    columns: 460px;
+    column-gap: 0;
+  }
+  .split .row {
+    break-inside: avoid;
+  }
+  .admin .row:is(button, a):hover,
+  .admin button.tile:hover,
+  .list tbody tr:hover {
+    background: var(--field);
+  }
+}
+.list {
+  width: 100%;
+  border-collapse: collapse;
+}
+.list :is(th, td) {
+  padding: 12px clamp(8px, 1.1vw, 16px);
+  text-align: left;
+  vertical-align: middle;
+}
+.list :is(th, td):first-child {
+  padding-left: 16px;
+}
+.rows:has(> .list) {
+  overflow-x: auto;
+}
+.list :is(th, td).value {
+  text-align: right;
+}
+.list th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.list tbody tr {
+  border-top: 1px solid var(--line);
+}

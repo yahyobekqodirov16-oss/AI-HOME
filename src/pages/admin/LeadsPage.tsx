@@ -63,9 +63,11 @@ export function LeadsPage() {
   if (!data) return <Loading />;
   return (
     <Page title="Arizalar" about={data.length === 0 ? 'Hozircha ariza yo‘q.' : ''}>
-      {data.map((lead) => (
-        <LeadCard key={lead.id} lead={lead} onChanged={reload} />
-      ))}
+      <div className="tiles even">
+        {data.map((lead) => (
+          <LeadCard key={lead.id} lead={lead} onChanged={reload} />
+        ))}
+      </div>
     </Page>
   );
 }

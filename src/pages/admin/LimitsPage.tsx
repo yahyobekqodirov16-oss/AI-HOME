@@ -40,7 +40,17 @@ const Row = ({ name, about, value }: { name: string; about?: string; value: stri
     <span className="value">{value}</span>
   </div>
 );
-const Service = ({ title, link, children, note }: { title: string; link?: readonly [string, string]; children: ReactNode; note?: string }) => (
+const Service = ({
+  title,
+  link,
+  children,
+  note,
+}: {
+  title: string;
+  link?: readonly [string, string];
+  children: ReactNode;
+  note?: string;
+}) => (
   <section className="group">
     <h2>{title}</h2>
     <div className="card rows">
@@ -64,54 +74,60 @@ export function LimitsPage() {
   return (
     <Page title="Limitlar" about="Ilova o‘zi o‘lchay olganlari raqam bilan, qolgani xizmatning o‘z sahifasida.">
       {part > NEAR && <Notice title="Baza to‘lib boryapti">Eski ma’lumotni tozalash yoki Neon tarifini oshirish kerak.</Notice>}
-      <Service
-        title="Neon baza"
-        link={['Soat va trafikni Neon’da ko‘rish', 'https://console.neon.tech/app/projects']}
-        note={`Bepul tarif: 1 GB joy, oyiga ${NEON.hours} hisoblash soati va ${NEON.transferGb} GB trafik.`}
-      >
-        <div className="row">
-          <span className="row-text">
-            <span>Band joy</span>
-            <span className="muted">
-              {megabytes(database.bytes)} / {megabytes(NEON.bytes)}
+      <div className="tiles">
+        <Service
+          title="Neon baza"
+          link={['Soat va trafikni Neon’da ko‘rish', 'https://console.neon.tech/app/projects']}
+          note={`Bepul tarif: 1 GB joy, oyiga ${NEON.hours} hisoblash soati va ${NEON.transferGb} GB trafik.`}
+        >
+          <div className="row">
+            <span className="row-text">
+              <span>Band joy</span>
+              <span className="muted">
+                {megabytes(database.bytes)} / {megabytes(NEON.bytes)}
+              </span>
+              <progress className="wide" max={1} value={Math.min(1, part)} aria-label="Band joy" />
             </span>
-            <progress className="wide" max={1} value={Math.min(1, part)} aria-label="Band joy" />
-          </span>
-        </div>
-        {database.tables
-          .filter((t) => t.bytes >= MB / 10)
-          .map((t) => (
-            <Row key={t.name} name={TABLES[t.name] ?? 'Boshqa'} value={megabytes(t.bytes)} />
+          </div>
+          {database.tables
+            .filter((t) => t.bytes >= MB / 10)
+            .map((t) => (
+              <Row key={t.name} name={TABLES[t.name] ?? 'Boshqa'} value={megabytes(t.bytes)} />
+            ))}
+        </Service>
+        <Service
+          title="Gemini AI"
+          link={['Qolgan limitni Google AI Studio’da ko‘rish', 'https://aistudio.google.com/usage']}
+          note="Google bepul limitni faqat o‘z sahifasida ko‘rsatadi. Bu yerda ilova yuborgan so‘rovlar sanaladi."
+        >
+          <Row name="Holati" about={ai.model} value={ai.on ? 'Ulangan' : 'Kalit kiritilmagan'} />
+          <Row name="Bugun" value={`${ai.today} ta so‘rov`} />
+          <Row name="30 kunda" value={`${ai.month} ta so‘rov`} />
+        </Service>
+        <Service
+          title="Vercel server"
+          link={['Sarfni Vercel’da ko‘rish', 'https://vercel.com/dashboard/usage']}
+          note="Bepul tarifning bir oylik chegarasi. Sarfni ilova o‘zi o‘qiy olmaydi."
+        >
+          {VERCEL.map(([name, value]) => (
+            <Row key={name} name={name} value={value} />
           ))}
-      </Service>
-      <Service
-        title="Gemini AI"
-        link={['Qolgan limitni Google AI Studio’da ko‘rish', 'https://aistudio.google.com/usage']}
-        note="Google bepul limitni faqat o‘z sahifasida ko‘rsatadi. Bu yerda ilova yuborgan so‘rovlar sanaladi."
-      >
-        <Row name="Holati" about={ai.model} value={ai.on ? 'Ulangan' : 'Kalit kiritilmagan'} />
-        <Row name="Bugun" value={`${ai.today} ta so‘rov`} />
-        <Row name="30 kunda" value={`${ai.month} ta so‘rov`} />
-      </Service>
-      <Service title="Vercel server" link={['Sarfni Vercel’da ko‘rish', 'https://vercel.com/dashboard/usage']} note="Bepul tarifning bir oylik chegarasi. Sarfni ilova o‘zi o‘qiy olmaydi.">
-        {VERCEL.map(([name, value]) => (
-          <Row key={name} name={name} value={value} />
-        ))}
-      </Service>
-      <Service title="Rasm chizadigan kompyuter" note="Navbat turib qolsa, noutbukda boshlash.bat ni oching.">
-        <Row name="Chizilishi kerak" value={`${drawing.waiting} ta rasm`} />
-        {drawing.lastTaken && <Row name="Oxirgi marta ish olgan" value={formatTime(drawing.lastTaken)} />}
-        <Row name="30 kunda yuborilgan katalog" value={`${data.month.sent} ta`} />
-        <Row name="30 kunda chiqmagan" value={`${data.month.failed} ta`} />
-      </Service>
-      <Service title="Bitta mijozga bir kunda">
-        <Row name="AI so‘rovi" about={`Bugun hammadan ${ai.today} ta`} value={`${perCustomer.ai} ta`} />
-        <Row name="Katalog hisobi" about={`Bugun hammadan ${data.today.catalog} ta`} value={`${perCustomer.catalog} ta`} />
-        <Row name="PDF" about={`Bugun hammadan ${data.today.pdf} ta`} value={`${perCustomer.pdf} ta`} />
-      </Service>
-      <Service title="Notion">
-        <Row name="Ilovaga ulanmagan" about="Hamma ma’lumot Neon bazada turadi, shuning uchun limiti yo‘q" value="" />
-      </Service>
+        </Service>
+        <Service title="Rasm chizadigan kompyuter" note="Navbat turib qolsa, noutbukda boshlash.bat ni oching.">
+          <Row name="Chizilishi kerak" value={`${drawing.waiting} ta rasm`} />
+          {drawing.lastTaken && <Row name="Oxirgi marta ish olgan" value={formatTime(drawing.lastTaken)} />}
+          <Row name="30 kunda yuborilgan katalog" value={`${data.month.sent} ta`} />
+          <Row name="30 kunda chiqmagan" value={`${data.month.failed} ta`} />
+        </Service>
+        <Service title="Bitta mijozga bir kunda">
+          <Row name="AI so‘rovi" about={`Bugun hammadan ${ai.today} ta`} value={`${perCustomer.ai} ta`} />
+          <Row name="Katalog hisobi" about={`Bugun hammadan ${data.today.catalog} ta`} value={`${perCustomer.catalog} ta`} />
+          <Row name="PDF" about={`Bugun hammadan ${data.today.pdf} ta`} value={`${perCustomer.pdf} ta`} />
+        </Service>
+        <Service title="Notion">
+          <Row name="Ilovaga ulanmagan" about="Hamma ma’lumot Neon bazada turadi, shuning uchun limiti yo‘q" value="" />
+        </Service>
+      </div>
     </Page>
   );
 }

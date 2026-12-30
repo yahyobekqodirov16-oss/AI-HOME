@@ -11,8 +11,13 @@ interface WebApp {
   /** Bot API 7.7 and newer. */
   disableVerticalSwipes?(): void;
   enableVerticalSwipes?(): void;
-  onEvent(event: 'themeChanged', handler: () => void): void;
-  offEvent(event: 'themeChanged', handler: () => void): void;
+  /** Bot API 8.0 and newer. */
+  isFullscreen?: boolean;
+  requestFullscreen?(): void;
+  exitFullscreen?(): void;
+  isVersionAtLeast?(version: string): boolean;
+  onEvent(event: 'themeChanged' | 'fullscreenChanged', handler: () => void): void;
+  offEvent(event: 'themeChanged' | 'fullscreenChanged', handler: () => void): void;
   /** These return the button itself. "unknown" stops an effect from returning it: React would call it as a clean-up and crash. */
   BackButton: { show(): unknown; hide(): unknown; onClick(cb: () => void): unknown; offClick(cb: () => void): unknown };
 }

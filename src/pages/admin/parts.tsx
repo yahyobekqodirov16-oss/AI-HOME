@@ -10,10 +10,16 @@ export const formatTime = (iso: string) => `${formatDate(iso)}, ${clock.format(n
 
 export const personName = (p: { firstName: string; username: string | null }) => p.firstName + (p.username ? ` (@${p.username})` : '');
 
+export const Badge = ({ n }: { n: number }) => (n > 0 ? <b className="badge">{n}</b> : null);
+
+export const orderSize = ({ part, house }: AdminOrder) =>
+  isBuilding(part) ? '' : `Yer ${formatNumber(house.plotWidth, 1)} × ${formatNumber(house.plotLength, 1)} m, ${house.storeys} qavat, ${house.bedrooms} yotoqxona`;
+export const isOpen = (order: AdminOrder) => order.status === 'navbatda' || order.status === 'chizilmoqda';
+
 /** What was ordered and how far it is; who ordered it is written by the screen around it. */
 export function OrderFacts({ order }: { order: AdminOrder }) {
-  const { house } = order;
-  const open = order.status === 'navbatda' || order.status === 'chizilmoqda';
+  const open = isOpen(order);
+  const size = orderSize(order);
   return (
     <>
       <div className="between">
@@ -21,7 +27,7 @@ export function OrderFacts({ order }: { order: AdminOrder }) {
         <span className={order.status === 'xato' ? 'error' : 'muted'}>{ORDER_STATUS_NAMES[order.status]}</span>
       </div>
       <p className="muted">
-        {!isBuilding(order.part) && `Yer ${formatNumber(house.plotWidth, 1)} × ${formatNumber(house.plotLength, 1)} m, ${house.storeys} qavat, ${house.bedrooms} yotoqxona. `}
+        {size && `${size}. `}
         Berilgan: {formatTime(order.createdAt)}.{!open && ` Yopilgan: ${formatTime(order.updatedAt)}.`}
       </p>
       {open && (
