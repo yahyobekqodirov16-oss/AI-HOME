@@ -3,7 +3,7 @@ import { mistakes } from '../shared/house-check.js';
 import { houseAreas } from '../shared/house-lists.js';
 import { homeRules } from '../shared/house-norms.js';
 import { PLACES, STYLES } from '../shared/house-look.js';
-import { CEILINGS, PLANS, SLAB, STAIR, WALL, houseInput, makeHouse, makeRoom, type House, type HouseInput } from '../shared/house-maker.js';
+import { CEILINGS, PLANS, SLAB, STAIR, WALL, houseInput, makeHouse, roomAnswers, type House, type HouseInput } from '../shared/house-maker.js';
 import { openPlan } from '../shared/open-plan.js';
 
 const base: HouseInput = { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'milliy' };
@@ -150,7 +150,7 @@ describe('makeHouse', () => {
     expect(houseInput.safeParse({ ...base, ceiling: 2800 }).success).toBe(false);
   });
   it('gives the 3D viewer ids that are not repeated and a place for everything', () => {
-    for (const house of [...all.filter((_, i) => i % 5 === 0), makeRoom('living', 4500, 4000), makeRoom('kitchen', 3300, 3700)]) {
+    for (const house of [...all.filter((_, i) => i % 5 === 0), makeHouse(roomAnswers({ use: 'living', w: 4500, d: 4000 }))!, makeHouse(roomAnswers({ use: 'kitchen', w: 3300, d: 3700 }))!]) {
       const { floors, aiHome } = openPlan(house) as { floors: Record<'walls' | 'doors' | 'windows' | 'rooms', { id: string }[]>[]; aiHome: { floors: { pieces: { wood: string }[] }[] } };
       const ids = floors.flatMap((f) => [...f.walls, ...f.doors, ...f.windows, ...f.rooms].map((x) => x.id));
       expect(new Set(ids).size).toBe(ids.length);

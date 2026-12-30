@@ -1,6 +1,7 @@
 /** The rooms for the catalog pictures: walls with their real openings, floors, windows, radiators, doors, lamps and furniture. */
 import { PLINTH, SLAB, STAIR, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from '../../shared/house-maker.js';
 import { RUGS, by, lookOf, openingsLook } from '../../shared/house-look.js';
+import { radiators } from '../../shared/systems.js';
 import { gapsOf } from '../../shared/house-norms.js';
 import { clothOf, furnish, type Tone } from './furniture.js';
 import { looks } from './looks.js';
@@ -54,9 +55,8 @@ function around(side: Side, high: number, put: (a: number, up: number, len: numb
 }
 
 /** A steel panel radiator under a window. */
-export function radiator(side: Side, g: HouseGap): void {
-  const len = Math.min(Math.max(600, g.width - 200), 1800);
-  const from = along(g) - len / 2;
+export function radiator(side: Side, at: number, len: number): void {
+  const from = at - len / 2;
   side.put('white', from, 150, len, 500, 40, 70, 8);
   for (let i = 0; i < len / 50 - 1; i++) side.put('white', from + 22 + i * 50, 170, 20, 460, 106, 10, 4);
   side.put('skirting', from - 6, 646, len + 12, 14, 34, 82, 4);
@@ -107,7 +107,7 @@ function doorAt(st: Stage, house: House, g: HouseGap, thickness: number, high: n
 }
 
 /** The finish of one room: thin sheets on the walls, floor, skirting, cornice, sockets, radiators, curtains and all furniture. */
-function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, high: number, skip?: SideId): void {
+function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, high: number, skip?: SideId, hide?: SideId): void {
   const { ceiling } = house.tall;
   const tone = toneOf(house, room);
   const bath = room.use === 'bathroom';
@@ -125,6 +125,8 @@ function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, hi
     st.box('oak', room.x, STAIR.rail - 46, from + 20, STAIR.width + 80, 46, 60, 8);
     for (let k = 0; k <= 10; k++) st.box('dark', room.x + 40 + k * 100, 0, from + 43, 14, STAIR.rail - 40, 14);
   } else st.box(floorOf(house, room), room.x, -30, room.y, room.w, 30, room.d);
+  // The same ones that the drawings show.
+  const heating = radiators(house).filter((r) => r.room === room.id && house.floors[r.floor] === floor && r.kind === 'radiator');
   for (const side of sides) {
     if (side.id === skip) continue;
     around(side, top, (a, up, len, h) => side.put(bath ? 'wallTile' : tone.wall, a, up, len, h, -9, 10));
@@ -132,8 +134,8 @@ function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, hi
       around({ ...side, gaps: side.gaps.map((g) => ({ ...g, width: g.width + (g.kind === 'window' ? 0 : 120) })) }, 80, (a, up, len, h) => side.put('skirting', a, up, len, h, 1, 14, 3));
       if (high >= ceiling) for (const [k, s] of [90, 60, 32].entries()) side.put('ceiling', side.from, ceiling - 30 * (k + 1), side.to - side.from, 30, 1, s, 5);
     }
+    for (const r of heating) if (r.edge === side.id) radiator(side, r.at, r.length);
     for (const g of side.gaps) {
-      if (g.kind === 'window' && g.height > 1000 && !(room.use === 'kitchen' && !g.vertical) && !below) radiator(side, g);
       if (g.kind === 'window' && high >= ceiling && (room.use === 'bedroom' || room.use === 'living')) curtainAt(st, house, g, 0, room.use === 'living' ? 'linenBeige' : 'curtain', false);
       if (g.kind === 'door') side.put('white', along(g) + g.width / 2 + 170, 900, 85, 85, 1, 10, 6);
     }
@@ -143,6 +145,8 @@ function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, hi
   for (const item of items) {
     // Its back wall, and where that has no window.
     const back = ({ 0: 'yuqori', 90: 'ong', 180: 'quyi', 270: 'chap' } as const)[item.turn];
+    const gap = { yuqori: item.y - room.y, quyi: room.y + room.d - item.y, chap: item.x - room.x, ong: room.x + room.w - item.x }[back] - item.d / 2;
+    if (back === hide && gap < 250 && item.type !== 'rug') continue;
     const side = sides.find((s) => s.id === back);
     const middle = item.turn % 180 ? item.y : item.x;
     // Along the piece its left is on the left for 0 and 90 degrees, on the right for the others.
@@ -226,8 +230,8 @@ export function floorStage(house: House, index: number): Stage {
   return st;
 }
 const OUT = 2600;
-/** One room from the side of the wall that is taken away; behind the camera stands a soft white light, as at a photographer's. */
-export function roomShot(house: House, index: number, room: HouseSpace, size: { w: number; h: number; spp: number }, sun: [number, number]): SceneFile {
+/** One room from the side of the wall that is taken away, `turned`: from the window towards the door; behind the camera stands a soft white light, as at a photographer's. */
+export function roomShot(house: House, index: number, room: HouseSpace, size: { w: number; h: number; spp: number }, sun: [number, number], turned = false): SceneFile {
   const { ceiling } = house.tall;
   const floor = house.floors[index] as HouseFloor;
   const gaps = gapsOf(floor, room);
@@ -235,7 +239,7 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
   const { x, y, w, d } = room;
   const window = gaps.find((g) => g.kind === 'window') ?? gaps.find((g) => g.kind === 'entry');
   const facing = window ? sideOf(room, window) : 'yuqori';
-  const skip = ({ yuqori: 'quyi', quyi: 'yuqori', chap: 'ong', ong: 'chap' } as const)[facing];
+  const skip = turned ? facing : ({ yuqori: 'quyi', quyi: 'yuqori', chap: 'ong', ong: 'chap' } as const)[facing];
   const edge = { yuqori: y, quyi: y + d, chap: x, ong: x + w }[skip];
   // Only what stands around this room, without the wall that is taken away.
   shell(st, house, floor, ceiling, (_id, x1, y1, x2, y2) => {
@@ -244,7 +248,8 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
     const taken = lengthwise ? y1 === y2 && Math.abs(y1 - edge) < 500 : x1 === x2 && Math.abs(x1 - edge) < 500;
     return near && !taken;
   });
-  finish(st, house, floor, room, ceiling, skip);
+  // Seen from the window, what stands along it would only show its back.
+  finish(st, house, floor, room, ceiling, skip, turned ? skip : undefined);
   // Panes and thin cloth would only make the light grainy.
   for (const g of gaps) if (g.kind !== 'door' && sideOf(room, g) !== skip) openingParts(st, house, g, 0, false, false);
   const upstairs = room.use === 'stairs' && index + 1 < house.floors.length;
@@ -272,8 +277,13 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
   if (upstairs) st.box(wall, x - 120, ceiling, y - 130, w + 240, ceiling + SLAB, 130);
   st.box('lawn', -40_000, -PLINTH - index * (ceiling + SLAB) - 100, -40_000, 80_000 + house.w, 100, 80_000 + house.d);
 
+  if (turned && facing === 'yuqori') {
+    // What is behind the door, so that no daylight comes under it.
+    st.box(floorOf(house, room), x, -30, y + d, w, 30, 1600);
+    st.box(tone.wall, x - 500, -30, y + d + 1600, w + 1000, top + 30, 60);
+  }
   // Something green to look at through the window.
-  if (window) {
+  if (window && !turned) {
     const ground = -PLINTH - index * (ceiling + SLAB);
     for (let i = 0; i < 9; i++) {
       const [far, wide] = [7500 + (i % 3) * 2600, (i - 4) * 2600];

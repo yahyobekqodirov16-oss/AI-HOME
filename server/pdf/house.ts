@@ -54,10 +54,12 @@ import type { CatalogPart } from '../../shared/domain.js';
 import { buildingAmounts, buildingFacts, buildingSheet, planOf } from '../../shared/buildings.js';
 import { isBuilding, sized, type Building } from '../../shared/yard-things.js';
 import { YARD_NORM, makeYard, yardAreas, yardList, yardRules } from '../../shared/yard.js';
+import { ROOM_NORM, ROOM_TAKEN, chosenRows, pieceRows, roomAmounts, roomDays, roomOf, roomPoints, roomRules, roomStages, roomWallSheet } from '../../shared/room-project.js';
 import type { PictureMark } from '../scene/catalog.js';
 import { detailSheets, legendSheet } from '../../shared/detail-drawings.js';
 import { details, type Detail } from '../../shared/house-details.js';
 import { HOME_NORM, HOME_NORM_URL, homeRules, roomChecks } from '../../shared/house-norms.js';
+import { styleOf } from '../../shared/house-look.js';
 import { muted, rule, s, warn } from './look.js';
 
 /** Renders by their names, as `pictureIds` in server/scene/catalog.ts gives them. */
@@ -279,6 +281,11 @@ const PART = {
   details: 'Har bir qism yaqindan',
   build: 'Qurilish, bosqichma-bosqich',
   sums: 'Material va tekshirish',
+  room: 'Xona tayyor holda',
+  plan: 'Reja va mebel',
+  walls: 'Devorlar va simlar',
+  finish: 'Pardoz va material',
+  work: 'Ish tartibi va tekshirish',
 } as const;
 
 const PICTURE_OF: Record<Stage['id'], StagePicture> = {
@@ -1165,22 +1172,7 @@ function systemPages(house: House): CatalogPage[] {
   const many = house.floors.length > 1;
   const on = (i: number) => (many ? `, ${i + 1}-qavat` : '');
   const heat = heatRows(house);
-  const signs = (
-    [
-      ['rozetka', 'Rozetka, poldan 0,3 m, stol ustida 1,1 m'],
-      ['nam', 'Hammom rozetkasi, IP54'],
-      ['plita', 'Elektr plita, 32 A, alohida sim'],
-      ['kalit', 'Chiroq kaliti, poldan 0,9 m'],
-      ['chiroq', 'Shift chirog‘i'],
-    ] as const
-  ).map(([kind, text]) =>
-    h(
-      View,
-      { key: kind, style: [s.row, { alignItems: 'center', gap: 8, marginBottom: 5 }] },
-      h(Svg, { width: 22, height: 18, viewBox: '-250 -200 500 410' }, socketSign({ x: 0, y: kind === 'chiroq' ? 0 : -150, edge: 'yuqori', kind }).map(draw)),
-      h(Text, { style: { flex: 1, fontSize: 8.5 } }, text),
-    ),
-  );
+  const signs = socketKey();
   return [
     {
       part,
@@ -1258,11 +1250,178 @@ function systemPages(house: House): CatalogPage[] {
   ];
 }
 
+/** What each sign of the electric plan is. */
+const socketKey = (without: string[] = []) =>
+  (
+    [
+      ['rozetka', 'Rozetka, poldan 0,3 m, stol ustida 1,1 m'],
+      ['nam', 'Hammom rozetkasi, IP54'],
+      ['plita', 'Elektr plita, 32 A, alohida sim'],
+      ['kalit', 'Chiroq kaliti, poldan 0,9 m'],
+      ['chiroq', 'Shift chirog‘i'],
+    ] as const
+  ).filter(([kind]) => !without.includes(kind)).map(([kind, text]) =>
+    h(
+      View,
+      { key: kind, style: [s.row, { alignItems: 'center', gap: 8, marginBottom: 5 }] },
+      h(Svg, { width: 22, height: 18, viewBox: '-250 -200 500 410' }, socketSign({ x: 0, y: kind === 'chiroq' ? 0 : -150, edge: 'yuqori', kind }).map(draw)),
+      h(Text, { style: { flex: 1, fontSize: 8.5 } }, text),
+    ),
+  );
+/** One room ordered by itself. */
+function onlyRoomPages(house: House, pictures: HousePictures): CatalogPage[] {
+  const { floor, room, row } = roomOf(house);
+  const points = roomPoints(house);
+  const { work, dry } = roomDays(house);
+  const range = ([a, b]: [number, number]) => (a === b ? `${a} kun` : `${a}–${b} kun`);
+  const look = (name: string, title: string, note: string): CatalogPage[] => (has(pictures, name) ? [{ part: PART.room, title, note, body: full(pictures, name, 433) }] : []);
+  const cm = (x: number) => `${formatNumber(x / 10, 0)} sm`;
+  const walls = (from: number, letters: string) => {
+    const own = points.filter((p) => p.wall && letters.includes(p.wall));
+    return h(
+      View,
+      null,
+      h(View, { style: [s.row, { gap: 10 }] }, [from, from + 1].map((i) => h(Drawing, { key: i, sheet: roomWallSheet(house, i), width: 380, height: 255 }))),
+      h(
+        View,
+        { style: { marginTop: 8 } },
+        own.length
+          ? h(Table, {
+              tight: true,
+              columns: [['Belgi', 0.5], ['Nima', 1.7], ['Devorning chap burchagidan', 1.4, 'num'], ['Poldan', 0.8, 'num'], ['   Izoh', 2.6]],
+              rows: own.map((p) => [p.mark, p.name, cm(p.along), cm(p.up), `   ${p.note}`]),
+            })
+          : h(Text, { style: s.muted }, 'Bu ikki devorda rozetka, kalit va radiator yo‘q.'),
+        small('Devorga yuzma-yuz turib, chap burchakdan o‘lchang. Balandlik tayyor poldan. Kulrang shakllar: shu devor oldida turadigan mebel.'),
+      ),
+    );
+  };
+  const amounts = roomAmounts(house);
+  const verdict = (r: { fits: boolean }) => (r.fits ? 'Joyida' : 'Yetmaydi');
+  return [
+    ...look('xona101', 'Eshikdan qaraganda', `${row.name}, ${row.size}`),
+    ...look('xona101-orqa', 'Derazadan qaraganda', 'Deraza oldidagi mebel rasmda ko‘rsatilmagan'),
+    ...(has(pictures, 'qavat1')
+      ? [{ part: PART.room, title: 'Tepadan, 3D', note: 'Shifti olingan holda', body: h(View, { style: { alignItems: 'center' } }, h(Image, { src: { data: pictures.files?.qavat1 as Buffer, format: 'jpg' }, style: { width: WIDE, height: FULL, objectFit: 'contain' } })) }]
+      : []),
+    {
+      part: PART.plan,
+      title: 'Mebelli reja',
+      note: MM,
+      body: beside(
+        planSheet(house, 0),
+        430,
+        h(
+          View,
+          null,
+          h(Heading, null, 'Mebel ro‘yxati'),
+          h(Table, { tight: true, columns: [['Nima', 1.5], ['Eni × chuqurligi', 1.3], ['Soni', 0.5, 'num'], ['   Rangi va turi', 2.2]], rows: pieceRows(house).map((p) => [p.name, p.size, String(p.count), `   ${p.look}`]) }),
+          small('Mebelni buyurtma qilishdan oldin suvoq va pol tugagach xonani qayta o‘lchang: suvoq har devordan 1,5 sm oladi.'),
+        ),
+      ),
+    },
+    {
+      part: PART.plan,
+      title: 'O‘lchamli reja',
+      note: MM,
+      body: beside(
+        roomSheet(floor, room),
+        450,
+        h(
+          View,
+          null,
+          h(Table, {
+            columns: [['Xona', 1.4], ['Qiymati', 1, 'num']],
+            rows: [
+              ['Eni × bo‘yi', row.size],
+              ['Shift balandligi', `${metres(house.tall.ceiling)} m`],
+              ['Pol', m2(row.floor)],
+              ['Devor, eshik va derazasiz', m2(row.walls)],
+              ['Havo hajmi', `${formatNumber((row.floor * house.tall.ceiling) / 1000, 0)} m³`],
+              ...floor.gaps.map((g) => [KINDS[g.kind], `${g.width} × ${g.height}`]),
+            ],
+          }),
+          h(View, { style: { marginTop: 14 } }, h(Heading, null, 'Nima deb olindi')),
+          ROOM_TAKEN.map((t, i) => h(View, { key: i, style: [s.row, { marginBottom: 4 }] }, h(Text, { style: { width: 13, fontSize: 8.5 } }, '•'), h(Text, { style: { flex: 1, fontSize: 8.5 } }, t))),
+        ),
+      ),
+    },
+    { part: PART.walls, title: 'A va B devor', note: MM, body: walls(0, 'AB') },
+    { part: PART.walls, title: 'V va G devor', note: MM, body: walls(2, 'VG') },
+    {
+      part: PART.walls,
+      title: 'Rozetka, kalit va chiroq rejada',
+      note: 'Joylari mebelga moslangan',
+      body: beside(electricSheet(house, 0), 450, h(View, null, socketKey(['nam', ...(room.use === 'kitchen' ? [] : ['plita'])]), small('Aniq masofalar devor chizmalari ostidagi jadvalda.'), h(Text, { style: { marginTop: 8, fontSize: 8.5, color: warn } }, 'Sim yo‘g‘onligi, avtomatlar va yerga ulashni elektrik hisoblaydi.'))),
+    },
+    {
+      part: PART.finish,
+      title: 'Tanlangan pardoz va ranglar',
+      note: 'Do‘konda namunani kunduzgi yorug‘da solishtiring',
+      body: h(
+        View,
+        null,
+        chosenRows(house).map((r) =>
+          h(
+            View,
+            { key: r.what, style: [s.row, { alignItems: 'center', gap: 14, paddingVertical: 6, borderBottomWidth: 0.5, borderBottomColor: rule }] },
+            h(View, { style: { width: 54, height: 30, borderRadius: 3, ...(r.color && { backgroundColor: r.color, borderWidth: 0.5, borderColor: rule }) } }),
+            h(Text, { style: { width: 120, fontWeight: 700 } }, r.what),
+            h(Text, { style: { width: 190 } }, r.name),
+            h(Text, { style: [s.muted, { flex: 1 }] }, r.about),
+          ),
+        ),
+        small('Rang bosma va ekranda biroz o‘zgaradi. Bo‘yoqni devorga 50 × 50 sm surtib, quriganidan keyin tanlang.'),
+      ),
+    },
+    {
+      part: PART.finish,
+      title: 'Kerakli material',
+      note: 'Narxsiz: narx do‘kondan so‘raladi',
+      body: h(Table, {
+        columns: [['Nima', 2], ['Kerak', 0.8, 'num'], ['Olish', 1.1, 'num'], ['   Hisobi', 2.6]],
+        rows: amounts.map((l) => [...line(l), `   ${l.how}`]),
+      }),
+    },
+    ...detailPages(house, pictures, 'interyer'),
+    {
+      part: PART.work,
+      title: 'Ish tartibi',
+      note: `Ish ${range(work)}, styajka va pol qurishi yana ${dry} kun. Chamalab olingan`,
+      body: h(
+        View,
+        null,
+        h(Table, {
+          tight: true,
+          columns: [['№', 0.25], ['Ish', 1.3], ['Vaqti', 0.9], ['Nima qilinadi', 2.8], ['Qabul qilishda tekshiring', 3]],
+          rows: roomStages(house).map((x, i) => [String(i + 1), x.name, `${range(x.days)}${x.dry ? `, qurishi ${x.dry} kun` : ''}`, x.what, x.check]),
+        }),
+        small('Kunlar bitta xona va 2 ta usta uchun chamalangan. Styajka 28 kun quriydi, shu vaqtda suvoq va shpaklyovka qilinadi. Eski styajka qolsa, muddat ancha qisqaradi.'),
+      ),
+    },
+    {
+      part: PART.work,
+      title: 'Me’yor va avtomatik tekshiruv',
+      note: ROOM_NORM,
+      body: h(
+        View,
+        null,
+        h(Table, { tight: true, columns: [['Qoida', 2.2], ['Kerak', 1.8], ['Bu xonada', 1.1], ['Nima uchun', 2.2], ['Natija', 0.7]], rows: roomRules(house).map((r) => [r.rule, r.norm, r.here, r.plain, verdict(r)]) }),
+        h(View, { style: { marginTop: 14 } }, h(Heading, null, 'Dastur katalogni yuborishdan oldin o‘zi tekshirgan')),
+        h(Table, { tight: true, columns: [['Nima tekshirildi', 1.4], ['Nima bilan solishtirildi', 4], ['Natija', 0.9]], rows: checkHouse(house).map((c) => [c.name, c.how, c.result === 'qarang' ? 'Qarang' : RESULT[c.result]]) }),
+        small(`Me’yor matni: ${HOME_NORM_URL}`),
+        h(Text, { style: { marginTop: 8, color: warn } }, 'Tekshiruv raqamlar va chizmalar bir-biriga mosligini ko‘rsatadi. Devorning mustahkamligi va elektr yuki hisoblanmagan.'),
+      ),
+    },
+  ];
+}
+
 function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart): CatalogPage[] {
   const section: CatalogPage = { part: PART.outside, title: 'Uy kesimi', note: `${MM}, balandlik belgilari metrda`, body: one(sectionSheet(house)) };
   const legend = (part: string): CatalogPage => ({ part, title: 'Chizma qanday o‘qiladi', note: 'Qalin yozuv: hamma uchun, kulrang: usta tilida', body: one(legendSheet()) });
   if (isBuilding(scope)) return buildingPages(house, pictures, scope);
   if (scope === 'hovli') return [...lookPages(house, pictures), legend(PART.plot), ...plotPages(house), ...buildingPages(house, pictures)];
+  if (scope === 'xona') return onlyRoomPages(house, pictures);
   const close = detailPages(house, pictures, scope);
   if (scope === 'interyer') return [legend(PART.plans), ...planPages(house, pictures), ...roomPages(house, pictures), ...close, ...normPages(house), ...sumPages(house, scope)];
   if (scope === 'eksteryer')
@@ -1295,7 +1454,8 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
   ];
 }
 
-const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi', hovli: 'Hovli loyihasi', garaj: 'Garaj loyihasi', oshxona: 'Yozgi oshxona loyihasi', molxona: 'Molxona loyihasi', tovuqxona: 'Tovuqxona loyihasi', tandir: 'Tandir joyi loyihasi', hovuz: 'Hovuz loyihasi' };
+const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi', hovli: 'Hovli loyihasi', garaj: 'Garaj loyihasi', oshxona: 'Yozgi oshxona loyihasi', molxona: 'Molxona loyihasi', tovuqxona: 'Tovuqxona loyihasi', tandir: 'Tandir joyi loyihasi', hovuz: 'Hovuz loyihasi', xona: 'Xona loyihasi' };
+const titleOf = (house: House, scope: CatalogPart) => (scope === 'xona' ? `${roomOf(house).room.name} loyihasi` : TITLES[scope]);
 
 function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }) {
   const names = [...new Set(pages.map((p) => p.part))];
@@ -1304,7 +1464,7 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
     ...pages.flatMap((p, k) => (p.part === name && !p.more ? [{ text: p.title, page: k + 3 }] : [])),
   ]);
   const columns = entries.length > 84 ? 4 : entries.length > 56 ? 3 : 2;
-  const perColumn = Math.max(20, Math.ceil(entries.length / columns));
+  const perColumn = Math.max(26, Math.ceil(entries.length / columns));
   const column = (list: typeof entries, key: number) =>
     h(
       View,
@@ -1348,10 +1508,17 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
   const { input } = house;
   const areas = houseAreas(house);
   const only = isBuilding(scope) ? planOf(scope, ...(Object.values(sized(scope, input.yard?.things?.[scope] || undefined)) as [number, number])) : null;
-  const name = scope === 'interyer' ? 'xona105' : only ? 'bino' : scope === 'hovli' ? 'tepa' : 'muqova';
+  const name = scope === 'xona' ? 'xona101' : scope === 'interyer' ? 'xona105' : only ? 'bino' : scope === 'hovli' ? 'tepa' : 'muqova';
   const src = pictures.files?.[name] ?? pictures.files?.muqova ?? pictures.files?.qavat1;
+  const alone = scope === 'xona' ? roomOf(house) : null;
   const yard = makeYard(house);
-  const facts: [string, string][] = only ? [[`${metres(only.w, 1)} × ${metres(only.d, 1)} m`, 'Tashqi o‘lchami'], [`${metres(only.h, 1)} m`, only.kind === 'hovuz' ? 'Chuqurligi' : 'Balandligi'], [m2((only.w * only.d) / 1e6), 'Egallagan joyi']] : scope === 'hovli' ? [[`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`], [m2(yardAreas(yard).green), 'Ko‘kalam'], [m2(yardAreas(yard).paved), 'Yo‘l va yo‘laklar'], [String(yard.sheds.filter((x) => x.kind !== 'so‘ri').length), 'Hovlidagi bino va soyabon'], [String(yard.trees.filter((x) => x.kind !== 'atirgul').length), 'Daraxt']] : [
+  const facts: [string, string][] = alone ? [
+    [`${metres(alone.room.w)} × ${metres(alone.room.d)} m`, 'Eni va bo‘yi'],
+    [m2(alone.row.floor), 'Pol'],
+    [`${metres(ceiling)} m`, 'Shift balandligi'],
+    [String(alone.floor.items.filter((t) => t.type !== 'rug').length), 'Mebel va jihoz'],
+    [`${roomDays(house).work.join('–')} kun`, 'Ish vaqti, qurishidan tashqari'],
+  ] : only ? [[`${metres(only.w, 1)} × ${metres(only.d, 1)} m`, 'Tashqi o‘lchami'], [`${metres(only.h, 1)} m`, only.kind === 'hovuz' ? 'Chuqurligi' : 'Balandligi'], [m2((only.w * only.d) / 1e6), 'Egallagan joyi']] : scope === 'hovli' ? [[`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`], [m2(yardAreas(yard).green), 'Ko‘kalam'], [m2(yardAreas(yard).paved), 'Yo‘l va yo‘laklar'], [String(yard.sheds.filter((x) => x.kind !== 'so‘ri').length), 'Hovlidagi bino va soyabon'], [String(yard.trees.filter((x) => x.kind !== 'atirgul').length), 'Daraxt']] : [
     [`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`],
     [m2(areas.living), 'Xonalar maydoni'],
     [`${metres(house.outerW, 1)} × ${metres(house.outerD, 1)} m`, 'Uy tashqi o‘lchami'],
@@ -1364,12 +1531,12 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
     { size: 'A4', orientation: 'landscape', style: { fontFamily: 'Noto Sans', backgroundColor: '#ffffff' } },
     src
       ? h(Image, { src: { data: src, format: 'jpg' }, style: { position: 'absolute', left: 0, top: 0, width: 841, height: 594, objectFit: 'cover' } })
-      : h(View, { style: { position: 'absolute', left: 60, top: 110 } }, h(Drawing, { sheet: only ? buildingSheet(only) : scope === 'hovli' ? gardenSheet(house) : frontSheet(house, 'old'), width: 722, height: 340 })),
+      : h(View, { style: { position: 'absolute', left: 60, top: 110 } }, h(Drawing, { sheet: alone ? roomSheet(alone.floor, alone.room) : only ? buildingSheet(only) : scope === 'hovli' ? gardenSheet(house) : frontSheet(house, 'old'), width: 722, height: 340 })),
     h(
       View,
       { style: { position: 'absolute', left: 0, top: 0, right: 0, paddingHorizontal: 36, paddingVertical: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff' } },
-      h(Text, { style: { fontSize: 20, fontWeight: 700 } }, TITLES[scope]),
-      h(Text, { style: { fontSize: 9 } }, `AI HOME  ·  ${FRONTS.find((f) => f.id === input.front)?.name ?? ''}  ·  ${formatDate(new Date().toISOString())}`),
+      h(Text, { style: { fontSize: 20, fontWeight: 700 } }, titleOf(house, scope)),
+      h(Text, { style: { fontSize: 9 } }, `AI HOME  ·  ${alone ? styleOf(input).name : (FRONTS.find((f) => f.id === input.front)?.name ?? '')}  ·  ${formatDate(new Date().toISOString())}`),
     ),
     h(
       View,
@@ -1379,7 +1546,7 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
         { style: { flexDirection: 'row', gap: 14 } },
         facts.map(([value, what]) => h(View, { key: what, style: { flex: 1 } }, h(Text, { style: { fontSize: 14, fontWeight: 700 } }, value), h(Text, { style: { fontSize: 7.5, marginTop: 2, color: '#cfcfcf' } }, what))),
       ),
-      h(Text, { style: { fontSize: 6.8, marginTop: 9, color: '#cfcfcf' } }, `Eskiz loyiha: arxitektor bilan gaplashish va xarajatni chamalash uchun. ${FOR_ENGINEER}`),
+      h(Text, { style: { fontSize: 6.8, marginTop: 9, color: '#cfcfcf' } }, alone ? 'Eskiz loyiha: usta bilan gaplashish va material olish uchun. Buyurtmadan oldin xonani joyida qayta o‘lchang.' : `Eskiz loyiha: arxitektor bilan gaplashish va xarajatni chamalash uchun. ${FOR_ENGINEER}`),
     ),
   );
 }

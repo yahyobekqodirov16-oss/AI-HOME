@@ -4,7 +4,7 @@
  * computer draws later.
  */
 import { SLAB, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
-import { DOORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, by, lookOf, openingsLook } from './house-look.js';
+import { DOORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, by, lookOf, frameOf, openingsLook } from './house-look.js';
 
 const cm = (mm: number) => mm / 10;
 const BATH = { id: 'devor-hammom', color: '#e8e6df', map: 'grey_tiles', size: 1.8 };
@@ -54,7 +54,7 @@ function pieces(house: House, floor: HouseFloor) {
 /** `aiHome` is read by our viewer only (vendor/openplan3d/src/viewer.ts); the rest is a plain project of the program. */
 export function openPlan(house: House, name = 'Uyim'): Record<string, unknown> {
   const { ceiling, steps } = house.tall;
-  const { door, doorColor, frame } = openingsLook(house.input);
+  const { door, doorColor } = openingsLook(house.input);
   const floors = house.floors.map((floor, level) => {
     const own = (id: string) => `q${level + 1}-${id}`;
     const walls = centred(house, floor);
@@ -141,7 +141,7 @@ export function openPlan(house: House, name = 'Uyim'): Record<string, unknown> {
     updatedAt: new Date(0).toISOString(),
     aiHome: {
       finishes: [BATH, ...WALLS.map((x) => ({ ...x, id: `devor-${x.id}` })), ...FLOORS.map((x) => ({ ...x, id: `pol-${x.id}` }))],
-      frame: frame?.color ?? '#f4f3ee',
+      frame: frameOf(house.input).color,
       floors: house.floors.map((floor, i) => ({
         rooms: floor.rooms.map(area),
         outer: floor.walls.filter((w) => w.outer).map((w) => `q${i + 1}-${w.id}`),
