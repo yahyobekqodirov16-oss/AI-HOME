@@ -127,6 +127,8 @@ function stagePicture(house: House, id: StagePicture): { model: ReturnType<typeo
   const frame = soil ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(k & 1 ? soil.max.x : soil.min.x, k & 2 ? soil.max.y : soil.min.y, k & 4 ? soil.max.z : soil.min.z)) : model.frame;
   return { model, shot: { w, h, spp: 48, camera: aim(frame, model.way, w, h, 30, 0.9), sun, contrast: 1.2, clear: true, key: 0.3 } };
 }
+/** The parts of one room are the inside parts of a house. */
+const partsOf = (scope: 'uy' | 'interyer' | 'eksteryer' | 'xona') => (scope === 'xona' ? 'interyer' : scope);
 function detailPicture(house: House, d: Detail): { model: ReturnType<typeof detailModel>; shot: Shot } {
   const model = detailModel(house, d);
   const [w, h] = [1300, 860];
@@ -177,7 +179,7 @@ function buildingSet(house: House, kind: Building): PictureSet {
 export function pictureSets(house: House, scope: CatalogScope = 'uy'): PictureSet[] {
   const sets: PictureSet[] = [];
   if (isBuilding(scope)) return [buildingSet(house, scope)];
-  if (scope !== 'interyer')
+  if (scope !== 'interyer' && scope !== 'xona')
     sets.push({
       id: 'hovli',
       pictures: yardPictures(house),
@@ -206,14 +208,19 @@ export function pictureSets(house: House, scope: CatalogScope = 'uy'): PictureSe
       });
       floor.rooms.forEach((room, k) => {
         const name = `xona${roomNumber(i, k)}`;
-        sets.push({
-          id: name,
-          pictures: [name],
-          make: () => {
-            const scene = roomShot(house, i, room, roomSize, roomSun(house, i, room));
-            return { scene, shots: { [name]: { ...roomSize, camera: scene.camera } } };
-          },
-        });
+        // The only room of a catalog is also its cover.
+        const size = scope === 'xona' ? { w: 1900, h: 1190, spp: 84 } : roomSize;
+        for (const turned of scope === 'xona' ? [false, true] : [false]) {
+          const own = turned ? `${name}-orqa` : name;
+          sets.push({
+            id: own,
+            pictures: [own],
+            make: () => {
+              const scene = roomShot(house, i, room, size, roomSun(house, i, room), turned);
+              return { scene, shots: { [own]: { ...size, camera: scene.camera } } };
+            },
+          });
+        }
       });
     });
   if (scope === 'uy')
@@ -226,7 +233,7 @@ export function pictureSets(house: House, scope: CatalogScope = 'uy'): PictureSe
           return { scene: stageOf(model.group).shot(shot), shots: { [`bosqich-${id}`]: shot } };
         },
       });
-  for (const d of details(house, scope))
+  for (const d of details(house, partsOf(scope)))
     sets.push({
       id: `qism-${d.id}`,
       pictures: [`qism-${d.id}`],
@@ -252,7 +259,7 @@ export function pictureMarks(house: House, scope: CatalogScope = 'uy'): Record<s
       const { model, shot } = stagePicture(house, id);
       list[`bosqich-${id}`] = flat(model.marks, shot);
     }
-  for (const d of details(house, scope)) {
+  for (const d of details(house, partsOf(scope))) {
     const { model, shot } = detailPicture(house, d);
     list[`qism-${d.id}`] = flat(model.marks, shot);
   }

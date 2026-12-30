@@ -3,6 +3,7 @@ import { BoxGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape,
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FRONT_LOOK } from '../../shared/drawing.js';
 import { LAYER_INK } from '../../shared/detail-drawings.js';
+import { frameOf, openingsLook } from '../../shared/house-look.js';
 import { DOOR, ENTRY, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type LayerLook } from '../../shared/house-details.js';
 import { ENTRY_STEPS, STAIR, type House, type Tall } from '../../shared/house-maker.js';
 import { formatNumber } from '../../shared/format.js';
@@ -50,14 +51,14 @@ class Part {
     this.frame.push(...points);
   }
 }
-const plastic = (): Paint => ({ material: new MeshStandardMaterial({ color: '#f4f4f1', roughness: 0.35 }) });
+const plastic = (color = '#f4f4f1'): Paint => ({ material: new MeshStandardMaterial({ color, roughness: 0.35 }) });
 const metal = (color = '#a9adb1', roughness = 0.3): Paint => ({ material: new MeshStandardMaterial({ color, roughness, metalness: 0.85 }) });
 const dark: () => Paint = () => ({ material: matte('#2b2c2e') });
 
-function windowPart(b: Part, d: Detail): Shot['way'] {
+function windowPart(b: Part, d: Detail, color: string): Shot['way'] {
   if (!d.type) throw new Error('No size');
   const p = windowParts(d.type);
-  const white = plastic();
+  const white = plastic(color);
   const rubber = dark();
   const steel = metal();
   const glass: Paint = { material: new MeshStandardMaterial({ color: '#cfe6f0', roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.32, envMapIntensity: 3 }) };
@@ -108,11 +109,11 @@ function windowPart(b: Part, d: Detail): Shot['way'] {
   return [-0.42, 0.34, 1];
 }
 
-function doorPart(b: Part, d: Detail): Shot['way'] {
+function doorPart(b: Part, d: Detail, color: string): Shot['way'] {
   if (!d.type) throw new Error('No size');
   const p = doorParts(d.type);
   const { w, h, leaf, leafHeight: tall, box: bar, boxDepth: deep, thick, under } = p;
-  const wood: Paint = { material: new MeshStandardMaterial({ color: '#d9bd95', map: b.maps.grain, roughness: 0.45 }), size: [0.35, 2.2] };
+  const wood: Paint = { material: new MeshStandardMaterial({ color, map: b.maps.grain, roughness: 0.45 }), size: [0.35, 2.2] };
   const steel = metal();
   const frame = p.entry ? metal('#4b4e52', 0.5) : wood;
   const skin = p.entry ? ({ material: new MeshStandardMaterial({ color: '#5b4335', map: b.maps.grain, roughness: 0.4 }), size: [0.35, 2.2] } as Paint) : wood;
@@ -310,7 +311,7 @@ function floorPart(b: Part, d: Detail, house: House): Shot['way'] {
         if (k < w) b.box(k, up + t - 1, 0, 4, 2, D, joint);
         if (k < D) b.box(0, up + t - 1, k, w, 2, 4, joint);
       }
-    b.note(`${i + 1}. ${x.thick} mm`, v(i ? w - (W * 0.66) / layers.length / 2 : w * 0.45, up + t, D * (i % 2 ? 0.3 : 0.72)));
+    b.note(x.there ? `${i + 1}. joyida` : `${i + 1}. ${x.thick} mm`, v(i ? w - (W * 0.66) / layers.length / 2 : w * 0.45, up + t, D * (i % 2 ? 0.3 : 0.72)));
   });
   b.see(v(0, 0, D), v(W, 0, D), v(0, high + 60, 0), v(W, 0, 0), v(0, high, D));
   return [0.55, 0.75, 1];
@@ -340,9 +341,9 @@ function wallPart(b: Part, d: Detail, house: House): Shot['way'] {
 
 function partOf(b: Part, d: Detail, house: House): Shot['way'] {
   return d.kind === 'window'
-    ? windowPart(b, d)
+    ? windowPart(b, d, frameOf(house.input).color)
     : d.kind === 'door'
-      ? doorPart(b, d)
+      ? doorPart(b, d, openingsLook(house.input).doorColor.color)
       : d.kind === 'stairs'
         ? stairsPart(b, house.tall)
         : d.kind === 'step'

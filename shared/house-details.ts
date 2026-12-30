@@ -40,7 +40,10 @@ export interface Layer {
   /** Why it is there, in everyday words. */
   why: string;
   look: LayerLook;
+  /** It is there already: how thick it is nobody has measured. */
+  there?: true;
 }
+export const layerText = (x: Layer): string => (x.there ? x.name : `${x.name}, ${x.thick} mm`);
 export type LayerLook = 'laminate' | 'foam' | 'level' | 'screed' | 'tile' | 'glue' | 'seal' | 'concrete' | 'gravel' | 'soil' | 'fill' | 'plaster' | 'brick' | 'paint' | 'facing';
 
 const row = (name: string, value: string, plain: string, basis: Basis = 'aniq'): DetailRow => ({ name, value, plain, basis });
@@ -265,7 +268,9 @@ function floorDetails(house: House): Detail[] {
       const rooms = floor.rooms.filter((r) => buildOf(house, r) === build && !(i && r.use === 'stairs'));
       if (!rooms.length) return [];
       const area = rooms.reduce((a, r) => a + (r.w * r.d) / 1e6, 0);
-      const under: Layer[] = i
+      const under: Layer[] = house.input.room
+        ? [{ ...L('Tayyor asos: beton yoki plita', BASE.floorConcrete, 'Eski pol olingach qoladi. Yorig‘i va namini usta ko‘radi', 'concrete'), there: true }]
+        : i
         ? [
             L('Yengil to‘ldirgich (keramzit)', SLAB - PLATE.thickness - BASE.floorFinish, 'Quvurlar joyi va tovush to‘sig‘i', 'fill'),
             L('Temir-beton plita', PLATE.thickness, 'Qavatlararo yopma, yukni ko‘taradi', 'concrete'),
@@ -283,7 +288,7 @@ function floorDetails(house: House): Detail[] {
           title: `${BUILD_NAMES[build]}${many ? `, ${i + 1}-qavat` : ''}`,
           note: `${formatNumber(area, 1)} m². ${rooms.map((r) => r.name).join(', ')}`,
           layers,
-          rows: layers.map((x) => row(x.name, `${x.thick} mm${x.look === 'soil' ? ' dan' : ''}`, x.why, 'odatiy')),
+          rows: layers.map((x) => row(x.name, x.there ? 'joyida' : `${x.thick} mm${x.look === 'soil' ? ' dan' : ''}`, x.why, 'odatiy')),
           steps: [
             `Pardoz qatlami hamma xonada ${BASE.floorFinish} mm: shunda xonadan xonaga ostona chiqmaydi.`,
             `Styajka 28 kun quriydi. ${build === 'laminat' || build === 'parket' ? `${build === 'parket' ? 'Parket' : 'Laminat'} qo‘yishdan` : 'Pardozdan'} oldin namini tekshiring.`,

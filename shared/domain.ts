@@ -439,15 +439,17 @@ const photo = z
   .max(1_600_000, 'Rasm juda katta')
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'Rasm o‘qilmadi, boshqasini tanlang');
 export const pdfInput = z.object({ picture: photo.optional() });
-/** The whole house, one side of it, the yard, or one building of the yard by itself. */
-export const CATALOG_PARTS = ['uy', 'interyer', 'eksteryer', 'hovli', ...BUILDINGS] as const;
+/** The whole house, one side of it, the yard, one room, or one building of the yard by itself. */
+export const CATALOG_PARTS = ['uy', 'interyer', 'eksteryer', 'hovli', 'xona', ...BUILDINGS] as const;
 export type CatalogPart = (typeof CATALOG_PARTS)[number];
 /** The house itself is made again on the server from the answers, so that nobody can send other numbers. */
-export const houseCatalogInput = z.object({
+export const houseCatalogInput = z
+  .object({
   house: houseInput,
   /** The whole album, or only what is needed for the rooms or the outside. */
   part: z.enum(CATALOG_PARTS).default('uy'),
-});
+})
+  .refine(({ house, part }) => (part === 'xona') === !!house.room, 'Bitta xona faqat xona katalogi bo‘lib chiqadi');
 export type HouseCatalogInput = z.output<typeof houseCatalogInput>;
 /** A catalog with renders, prepared in the background and sent to the chat. */
 export interface CatalogOrder extends HouseCatalogInput {

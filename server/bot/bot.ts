@@ -38,6 +38,7 @@ interface Deps {
   configure?: (bot: Bot) => void;
 }
 
+const ROOM_FILES = { living: 'mehmonxona', bedroom: 'yotoqxona', kitchen: 'oshxona', office: 'ish-xonasi' } as const;
 const CONSENT_TEXT =
   'Rasmni sun’iy intellekt ko‘rib, qisqa izoh yozib berishi mumkin.\n\n' +
   'Buning uchun rasm Google Gemini xizmatiga yuboriladi. Google bepul tarifdagi ma’lumotlardan o‘z mahsulotlarini yaxshilashda foydalanadi. ' +
@@ -322,10 +323,12 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
       const size = isBuilding(part) ? sized(part, yard?.things?.[part] || undefined) : { w: 0, d: 0 };
       const [what, file] = isBuilding(part)
         ? [`${THINGS[part].name} loyihasi: ${sizeText(size.w, size.d)}`, `${part}-loyihasi.pdf`]
+        : part === 'xona' && house.floors[0]?.rooms[0]
+          ? [`${house.floors[0].rooms[0].name} loyihasi: ${sizeText(house.floors[0].rooms[0].w, house.floors[0].rooms[0].d)}`, `${ROOM_FILES[house.input.room?.use ?? 'living']}-loyihasi.pdf`]
         : part === 'hovli'
           ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
           : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedrooms} yotoqxona`, 'uy-loyihasi.pdf'];
-      await sendPdf(chatId, pdf, file, `${what}\n\nBu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.`);
+      await sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
     },
   };
 }

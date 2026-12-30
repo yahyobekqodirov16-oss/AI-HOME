@@ -76,6 +76,15 @@ export const yardInput = z.object({
   things: z.partialRecord(z.enum(THING_KINDS), z.union([z.literal(false), z.object({ x: onPlot, y: onPlot, w: onPlot, d: onPlot }).partial()])).optional(),
 });
 export type YardWish = z.infer<typeof yardInput>;
+/** A room by itself: the furniture needs the least, a smaller room is refused and not drawn wrongly. Millimetres. */
+export const ROOM_SIZE = { w: [3300, 8000], d: [3700, 8000] } as const;
+export const ROOM_USES = ['living', 'bedroom', 'kitchen', 'office'] as const;
+export const roomInput = z.object({
+  use: z.enum(ROOM_USES),
+  /** Along the wall with the window, and from the door to the window. */
+  w: z.number().int().min(ROOM_SIZE.w[0]).max(ROOM_SIZE.w[1]),
+  d: z.number().int().min(ROOM_SIZE.d[0]).max(ROOM_SIZE.d[1]),
+});
 export const houseInput = z.object({
   /** Metres, from the street to the far end. */
   plotLength: plotSide,
@@ -107,6 +116,8 @@ export const houseInput = z.object({
   look: lookInput.optional(),
   /** The yard: where the house stands, the side of the car gate, what is in it and where. Millimetres on the plot. */
   yard: yardInput.optional(),
+  /** Only this room is wanted: there is no house around it, and what is said about the plot means nothing. */
+  room: roomInput.optional(),
 });
 export type HouseInput = z.infer<typeof houseInput>;
 
@@ -627,6 +638,7 @@ export const widthRange = (gap: Pick<HouseGap, 'kind'>, room: HouseSpace): [numb
 
 /** Null: a house like this does not fit the plot, even with the smallest rooms. */
 export function makeHouse(input: HouseInput): House | null {
+  if (input.room) return roomAlone(input, input.room);
   const found = frame(input);
   if (!found) return null;
   const { rows, size, porch, setback, sideways, tight, limits } = found;
@@ -762,18 +774,31 @@ export function makeHouse(input: HouseInput): House | null {
   return { input, tall: tallOf(input.ceiling ?? CEILING), w, d, outerW: w + 2 * WALL.outer, outerD, limits, setback, sideways, porch, roof, floors };
 }
 
+/** The answers for one room by itself. */
+export const roomAnswers = (room: z.infer<typeof roomInput>, more: Pick<HouseInput, 'look' | 'ceiling' | 'gaps'> = {}): HouseInput => ({
+  plotLength: 20,
+  plotWidth: 20,
+  storeys: 1,
+  bedrooms: 2,
+  front: 'zamonaviy',
+  ...(more.look && { look: more.look }),
+  ...(more.ceiling && { ceiling: more.ceiling }),
+  ...(more.gaps && { gaps: more.gaps }),
+  room,
+});
 /** One room by itself, for a customer who needs only that: a door on the corridor side, a window across from it. */
-export function makeRoom(use: 'living' | 'bedroom' | 'kitchen' | 'office', w: number, d: number, look?: HouseInput['look'], ceiling?: number): House {
-  const plan = { living: LIVING, bedroom: bed(1), kitchen: KITCHEN, office: ['ish', 'Ish xonasi', 'office'] as Plan }[use];
+function roomAlone(input: HouseInput, { use, w, d }: z.infer<typeof roomInput>): House {
+  const plan = { living: LIVING, bedroom: ['yotoq1', 'Yotoqxona', 'bedroom'] as Plan, kitchen: KITCHEN, office: ['ish', 'Ish xonasi', 'office'] as Plan }[use];
   const room: HouseSpace = { id: plan[0], name: plan[1], use, x: 0, y: 0, w, d };
-  const input: HouseInput = { plotLength: 20, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy', ...(look && { look }), ...(ceiling && { ceiling }) };
   const half = WALL.outer / 2;
   const line = (id: string, x1: number, y1: number, x2: number, y2: number): HouseWall => ({ id, x1, y1, x2, y2, thickness: WALL.outer, outer: true });
   const gap = { x: 0, vertical: false, sill: 0 };
-  const gaps: HouseGap[] = [
+  const usual: HouseGap[] = [
     { ...gap, id: `${room.id}-eshik`, kind: 'door', wall: 'janub', x: 600, y: d + half, width: 900, height: 2100, into: 'up' },
     { ...gap, id: `${room.id}-deraza`, kind: 'window', wall: 'shimol', x: round(w / 2), y: -half, width: windowOf(w, d), sill: 900, height: 1500 },
   ];
+  // A room where people live keeps its window.
+  const gaps = usual.map((g) => placed(g, room, input) ?? g);
   return {
     input,
     tall: tallOf(input.ceiling ?? CEILING),
