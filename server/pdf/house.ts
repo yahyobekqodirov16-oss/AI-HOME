@@ -4,7 +4,7 @@
  * house, so all numbers agree. Without renders the pages of drawings stand alone.
  */
 import { Circle, Document, Image, Line, Link, Page, Path, Polygon, Rect, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
-import { createElement as h, type ReactNode } from 'react';
+import { createElement as h, type ReactElement, type ReactNode } from 'react';
 import {
   FRONT_LOOK,
   frontSheet,
@@ -27,7 +27,7 @@ import {
   roomRows,
   type QuantityLine,
 } from '../../shared/house-lists.js';
-import { FRONTS, plotSotix, type House, type HouseFloor } from '../../shared/house-maker.js';
+import { FRONTS, bedroomCount, plotSotix, type House, type HouseFloor } from '../../shared/house-maker.js';
 import { BASIS_NAMES, NORM, NORM_URL, cores, lintels, rules, stages, type Basis, type Stage } from '../../shared/house-stages.js';
 import {
   apronSection,
@@ -52,14 +52,16 @@ import { checkHouse, forEngineer, mistakes } from '../../shared/house-check.js';
 import { SITE_CHECKS, SOURCES, WATER, WEATHER } from '../../shared/site-checks.js';
 import type { CatalogPart } from '../../shared/domain.js';
 import { buildingAmounts, buildingFacts, buildingSheet, planOf } from '../../shared/buildings.js';
-import { isBuilding, sized, type Building } from '../../shared/yard-things.js';
+import { APRON, isBuilding, sized, type Building } from '../../shared/yard-things.js';
+import { rainSheet } from '../../shared/water-drawings.js';
 import { YARD_NORM, makeYard, yardAreas, yardList, yardRules } from '../../shared/yard.js';
 import { ROOM_NORM, ROOM_TAKEN, chosenRows, pieceRows, roomAmounts, roomDays, roomOf, roomPoints, roomRules, roomStages, roomWallSheet } from '../../shared/room-project.js';
-import type { PictureMark } from '../scene/catalog.js';
+import { LETTERS, OVERVIEW, WATER_WIDE, type PictureMark } from '../scene/picture-sizes.js';
 import { detailSheets, legendSheet } from '../../shared/detail-drawings.js';
 import { details, type Detail } from '../../shared/house-details.js';
 import { HOME_NORM, HOME_NORM_URL, homeRules, roomChecks } from '../../shared/house-norms.js';
 import { styleOf } from '../../shared/house-look.js';
+import { closeUps, type CloseUp } from '../scene/closeups.js';
 import { muted, rule, s, warn } from './look.js';
 
 /** Renders by their names, as `pictureIds` in server/scene/catalog.ts gives them. */
@@ -195,36 +197,48 @@ const line = (l: QuantityLine) => [l.name, `${formatNumber(l.value, l.digits)} $
 const BASIS: Record<Basis, string> = { aniq: 'aniq', meyor: 'me’yor', odatiy: 'odatiy' };
 const MM = 'Zanjirdagi o‘lchamlar millimetrda';
 const FULL = 452;
-/** A render as wide as its place, with its sizes over it as sharp text. */
-/** Labels that would cover one another move apart; a thin line leads back to the place each one is about. */
+/** Labels that would cover one another or the line of another size move apart; a thin line leads back to the place each one is about. */
 export function placeMarks(marks: readonly PictureMark[], width: number, height: number, size: number) {
-  const tall = size * 1.56;
-  const taken: { x: number; y: number; wide: number }[] = [];
-  return marks.map(({ text, from, to }) => {
+  const taken: { x: number; y: number; wide: number; tall: number }[] = [];
+  const lines = marks.map((m) => (m.to ? ([m.from[0] * width, m.from[1] * height, m.to[0] * width, m.to[1] * height] as const) : null));
+  return marks.map(({ text, from, to, near, at }, own) => {
+    const words = text.split('\n');
+    const tall = size * (0.28 + 1.28 * words.length);
     const [x1, y1] = [from[0] * width, from[1] * height];
     const [x2, y2] = to ? [to[0] * width, to[1] * height] : [x1, y1];
-    const wide = text.length * size * 0.56 + 6;
-    const inside = (x: number, y: number): [number, number] => [Math.max(wide / 2 + 2, Math.min(width - wide / 2 - 2, x)), Math.max(size, Math.min(height - size, y))];
-    const free = (x: number, y: number) => taken.every((t) => Math.abs(t.x - x) > (t.wide + wide) / 2 + 3 || Math.abs(t.y - y) > tall + 2);
-    const [startX, startY] = inside((x1 + x2) / 2, (y1 + y2) / 2);
+    const wide = Math.max(...words.map((w) => w.length)) * size * 0.56 + 6;
+    const inside = (x: number, y: number): [number, number] => [Math.max(wide / 2 + 2, Math.min(width - wide / 2 - 2, x)), Math.max(tall / 2 + 2, Math.min(height - tall / 2 - 2, y))];
+    const free = (x: number, y: number) =>
+      taken.every((t) => Math.abs(t.x - x) > (t.wide + wide) / 2 + 3 || Math.abs(t.y - y) > (t.tall + tall) / 2 + 2) &&
+      lines.every((l, i) => {
+        if (!l || i === own) return true;
+        // Points along the other line: none of them may be under these words.
+        return Array.from({ length: 41 }, (_, k) => k / 40).every((k) => Math.abs(l[0] + (l[2] - l[0]) * k - x) > wide / 2 + 1 || Math.abs(l[1] + (l[3] - l[1]) * k - y) > tall / 2 + 1);
+      });
+    const [startX, startY] = inside(at ? at[0] * width : (x1 + x2) / 2, at ? at[1] * height : (y1 + y2) / 2);
     let [x, y] = [startX, startY];
     // Rings around the first place, wider and wider.
-    search: for (let ring = 1; !free(x, y) && ring < 14; ring++)
+    search: for (let ring = 1; !free(x, y) && ring < 40; ring++)
       for (const [dx, dy] of [[0, -1], [0, 1], [-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8], [-1, 0], [1, 0]] as const) {
-        const [a, b] = inside(startX + dx * ring * tall * 1.4, startY + dy * ring * tall * 1.1);
+        const [a, b] = inside(startX + dx * ring * size * 1.1, startY + dy * ring * size * 0.8);
         if (!free(a, b)) continue;
         [x, y] = [a, b];
         break search;
       }
-    taken.push({ x, y, wide });
-    return { text, to, x1, y1, x2, y2, wide, x, y, moved: x !== startX || y !== startY };
+    taken.push({ x, y, wide, tall });
+    return { words, to, near: near?.map(([a, b]): [number, number] => [a * width, b * height]), x1, y1, x2, y2, wide, tall, x, y, moved: Math.hypot(x - startX, y - startY) > size * 1.5 || Boolean(at && !to) };
   });
 }
+/** A render as wide as its place, with its sizes over it as sharp text: first every line, then every label. */
 function Render({ pictures, name, width, height }: { pictures: HousePictures; name: string; width: number; height: number }) {
   const data = pictures.files?.[name];
   if (!data) return null;
   const marks = pictures.marks?.[name] ?? [];
-  const size = Math.max(6.2, Math.min(8.5, width / 70));
+  const placed = placeMarks(marks, width, height, LETTERS);
+  const stroke = (key: string, x1: number, y1: number, x2: number, y2: number, wide = 0.9, halo = 2.6) => [
+    h(Line, { key: `${key}w`, x1, y1, x2, y2, stroke: '#ffffff', strokeWidth: halo }),
+    h(Line, { key: `${key}b`, x1, y1, x2, y2, stroke: '#0a0a0a', strokeWidth: wide }),
+  ];
   return h(
     View,
     { style: { width, height } },
@@ -233,30 +247,31 @@ function Render({ pictures, name, width, height }: { pictures: HousePictures; na
       h(
         Svg,
         { width, height, viewBox: `0 0 ${width} ${height}`, style: { position: 'absolute', left: 0, top: 0 } },
-        placeMarks(marks, width, height, size).flatMap(({ text, to, x1, y1, x2, y2, wide, x, y, moved }, i) => {
+        placed.flatMap(({ to, near, x1, y1, x2, y2, x, y, moved }, i) => {
+          // Short strokes across both ends, as on a drawing.
+          const long = Math.hypot(x2 - x1, y2 - y1) || 1;
+          const [tx, ty] = [(-(y2 - y1) / long) * 3, ((x2 - x1) / long) * 3];
           return [
-            ...(moved
-              ? [
-                  h(Line, { key: `${i}g`, x1: (x1 + x2) / 2, y1: (y1 + y2) / 2, x2: x, y2: y, stroke: '#ffffff', strokeWidth: 2 }),
-                  h(Line, { key: `${i}h`, x1: (x1 + x2) / 2, y1: (y1 + y2) / 2, x2: x, y2: y, stroke: '#0a0a0a', strokeWidth: 0.6 }),
-                  ...(to ? [] : [h(Circle, { key: `${i}k`, cx: x1, cy: y1, r: 1.8, fill: '#0a0a0a' })]),
-                ]
-              : []),
-            ...(to
-              ? [
-                  h(Line, { key: `${i}a`, x1, y1, x2, y2, stroke: '#ffffff', strokeWidth: 2.4 }),
-                  h(Line, { key: `${i}b`, x1, y1, x2, y2, stroke: '#0a0a0a', strokeWidth: 0.9 }),
-                  h(Circle, { key: `${i}c`, cx: x1, cy: y1, r: 1.8, fill: '#0a0a0a' }),
-                  h(Circle, { key: `${i}d`, cx: x2, cy: y2, r: 1.8, fill: '#0a0a0a' }),
-                ]
-              : []),
-            h(Rect, { key: `${i}e`, x: x - wide / 2, y: y - size * 0.78, width: wide, height: size * 1.56, rx: 2, fill: '#ffffff', stroke: '#0a0a0a', strokeWidth: 0.5 }),
-            h(Text, { key: `${i}f`, x, y: y + size * 0.36, textAnchor: 'middle', fill: '#0a0a0a', style: { fontSize: size, fontFamily: 'Noto Sans', fontWeight: 700 } }, text),
+            ...(near ? [stroke(`${i}n`, near[0]![0], near[0]![1], x1, y1, 0.4, 1.2), stroke(`${i}m`, near[1]![0], near[1]![1], x2, y2, 0.4, 1.2)].flat() : []),
+            ...(to ? [...stroke(`${i}a`, x1, y1, x2, y2), ...stroke(`${i}s`, x1 - tx, y1 - ty, x1 + tx, y1 + ty), ...stroke(`${i}e`, x2 - tx, y2 - ty, x2 + tx, y2 + ty)] : []),
+            ...(moved ? [...stroke(`${i}l`, (x1 + x2) / 2, (y1 + y2) / 2, x, y, 0.6, 2), ...(to ? [] : [h(Circle, { key: `${i}k`, cx: x1, cy: y1, r: 1.9, fill: '#0a0a0a' })])] : []),
           ];
         }),
+        placed.flatMap(({ words, x, y, wide, tall }, i): ReactElement[] =>
+          /^\d$/.test(words[0] ?? '')
+            ? [
+                h(Circle, { key: `${i}c`, cx: x, cy: y, r: 9, fill: ACCENT, stroke: '#ffffff', strokeWidth: 1.6 }),
+                h(Text, { key: `${i}t`, x, y: y + 4, textAnchor: 'middle', fill: '#ffffff', style: { fontSize: 11, fontFamily: 'Noto Sans', fontWeight: 700 } }, words[0]),
+              ]
+            : [
+                h(Rect, { key: `${i}r`, x: x - wide / 2, y: y - tall / 2, width: wide, height: tall, rx: 2, fill: '#ffffff', stroke: '#0a0a0a', strokeWidth: 0.4 }),
+                ...words.map((w, k) => h(Text, { key: `${i}t${k}`, x, y: y - tall / 2 + LETTERS * (1.14 + 1.28 * k), textAnchor: 'middle', fill: '#0a0a0a', style: { fontSize: LETTERS, fontFamily: 'Noto Sans', fontWeight: k ? 400 : 700 } }, w)),
+              ],
+        ),
       ),
   );
 }
+const ACCENT = '#c2562b';
 const has = (pictures: HousePictures, name: string) => Boolean(pictures.files?.[name]);
 /** A render on a page of its own. */
 const full = (pictures: HousePictures, name: string, height = FULL) => h(Render, { pictures, name, width: WIDE, height });
@@ -366,15 +381,34 @@ function stagePages(house: House, pictures: HousePictures): CatalogPage[] {
   const part = PART.build;
   const rafters = rafterSheet(house);
   const drawings: Record<Stage['id'], Omit<CatalogPage, 'part'>[]> = {
-    yer: [{ title: 'Yer rejasi va belgilash', note: MM, body: two(gardenSheet(house), pegSheet(house)) }],
+    yer: [
+      {
+        title: 'Belgilash chizmasi',
+        note: MM,
+        body: beside(
+          pegSheet(house),
+          500,
+          h(
+            View,
+            { style: { paddingTop: 20 } },
+            [
+              ['Doiradagi raqam va harf', 'O‘q nomi. O‘q: devorning o‘rtasidan o‘tadigan chiziq. Keyingi chizmalarda ham shu nomlar.'],
+              ['Qora nuqtalar', 'Uyning to‘rt burchagi. Shu yerda iplar kesishadi.'],
+              ['Qizil punktir', 'Diagonallar. Ikkalasi teng chiqsa, burchaklar to‘g‘ri. Teng bo‘lmasa, qoziqlarni suring.'],
+              ...(house.porch ? [['Kulrang joy', `Ayvon, eni ${metres(house.porch)} m. Uyning o‘zi ${metres(house.outerW)} × ${metres(house.outerD)} m, ayvon bilan ${metres(house.outerW)} × ${metres(house.outerD + house.porch)} m.`]] : []),
+            ].map(([a, b]) => h(View, { key: a, style: { marginBottom: 12 } }, h(Text, { style: { fontSize: 10.5, fontWeight: 700, marginBottom: 2 } }, a), h(Text, { style: { fontSize: 9.5 } }, b))),
+          ),
+        ),
+      },
+    ],
     qazish: [{ title: 'Xandaq rejasi', note: MM, body: one(trenchSheet(house)) }],
     poydevor: [
       { title: 'Poydevor rejasi', note: MM, body: one(foundationSheet(house)) },
       { title: 'Poydevor kesimi', note: MM, body: one(foundationDetail(house)) },
     ],
     devor: [
-      ...(has(pictures, 'bosqich-devor2')
-        ? [{ title: '2-qavat devorlari, 3D', note: 'O‘lchamlar rasmda yozilgan', body: full(pictures, 'bosqich-devor2', 441) }]
+      ...(has(pictures, 'bosqich-devor2-tepa')
+        ? [{ title: '2-qavat devorlari: tepadan', note: 'To‘g‘ri tepadan qaralgan', body: full(pictures, 'bosqich-devor2-tepa', 441) }]
         : []),
       ...house.floors.map((_, i) => ({
         title: many ? `Terish rejasi, ${i + 1}-qavat` : 'Terish rejasi',
@@ -449,16 +483,54 @@ function stagePages(house: House, pictures: HousePictures): CatalogPage[] {
     const name = `bosqich-${PICTURE_OF[stage.id]}`;
     const title = `${i + 1}-bosqich. ${stage.name}`;
     const shown = has(pictures, name);
+    // The same numbers as on the picture, also when one of them did not come out.
+    const close = closeUps(house).filter((c) => c.stage === PICTURE_OF[stage.id]).map((c, n) => ({ ...c, n: n + 1 })).filter((c) => has(pictures, `yaqin-${c.id}`));
+    const above = `${name}-tepa`;
     return [
-      ...(shown ? [{ part, title, note: 'O‘lchamlar rasmda yozilgan', body: full(pictures, name, 441) }] : []),
+      ...(shown ? [{ part, title, note: 'Umumiy ko‘rinish. O‘lchamlar keyingi betlarda', body: h(StageOverview, { pictures, name, close }) }] : []),
+      ...(has(pictures, above) ? [{ part, title: `${title}: tepadan`, more: true, note: 'To‘g‘ri tepadan qaralgan, hamma o‘lcham shu yerda', body: full(pictures, above, 441) }] : []),
+      ...pairs(close).map((list): CatalogPage => ({ part, title: `${title}: yaqindan`, more: true, note: 'Raqamlar umumiy rasmdagi joyni bildiradi', body: h(CloseTwo, { pictures, list }) })),
       { part, title: shown ? `${title}: miqdor va ish tartibi` : title, more: shown, note: 'O‘lchamlar, miqdor, tekshirish', body: h(StageStart, { stage }) },
       ...drawings[stage.id].map((page) => ({ part, ...page })),
     ];
   });
 }
+type Numbered = CloseUp & { n: number };
+const pairs = <T,>(list: T[]): T[][] => Array.from({ length: Math.ceil(list.length / 2) }, (_, i) => list.slice(i * 2, i * 2 + 2));
+const Badge = ({ n }: { n: number }) =>
+  h(View, { style: { width: 17, height: 17, borderRadius: 9, backgroundColor: ACCENT, alignItems: 'center', justifyContent: 'center', marginRight: 7 } }, h(Text, { style: { fontSize: 9.5, fontWeight: 700, color: '#ffffff' } }, String(n)));
+/** The whole of a stage at an angle: only numbers on it, and beside it what stands under each number. */
+function StageOverview({ pictures, name, close }: { pictures: HousePictures; name: string; close: Numbered[] }) {
+  return h(
+    View,
+    { style: [s.row, { gap: 22 }] },
+    h(View, { style: { width: OVERVIEW, paddingTop: 30 } }, h(Render, { pictures, name, width: OVERVIEW, height: OVERVIEW * 0.64 })),
+    h(
+      View,
+      { style: { flex: 1, paddingTop: 30 } },
+      close.map((c) => h(View, { key: c.id, style: [s.row, { marginBottom: 14 }] }, h(Badge, { n: c.n }), h(View, { style: { flex: 1 } }, h(Text, { style: { fontSize: 10.5, fontWeight: 700, marginBottom: 2 } }, c.title), h(Text, { style: { fontSize: 9 } }, c.plain)))),
+    ),
+  );
+}
+/** Two places from near, each with its own words under it. */
+function CloseTwo({ pictures, list }: { pictures: HousePictures; list: Numbered[] }) {
+  return h(
+    View,
+    { style: [s.row, { gap: 10, justifyContent: list.length > 1 ? 'space-between' : 'center' }] },
+    list.map((c) =>
+      h(
+        View,
+        { key: c.id, style: { width: 380 } },
+        h(View, { style: [s.row, { alignItems: 'center', height: 24 }] }, h(Badge, { n: c.n }), h(Text, { style: { flex: 1, fontSize: 11.5, fontWeight: 700 } }, c.title)),
+        h(Render, { pictures, name: `yaqin-${c.id}`, width: 380, height: 380 * (980 / 1200) }),
+        h(Text, { style: { fontSize: 10, marginTop: 10, paddingHorizontal: 6 } }, c.plain),
+      ),
+    ),
+  );
+}
 
 /** What the master and the customer look at together, water, weather: what books and real cases say, with their sources. */
-function sitePages(house: House): CatalogPage[] {
+function sitePages(house: House, pictures: HousePictures): CatalogPage[] {
   const part = PART.build;
   const source = (...ids: (keyof typeof SOURCES)[]) =>
     h(
@@ -494,23 +566,63 @@ function sitePages(house: House): CatalogPage[] {
     { part, title: 'Tekshiruv varaqasi: devor, yopma, tom', note, body: h(View, null, half(SITE_CHECKS.slice(3), 3), source('norm')) },
     {
       part,
-      title: 'Suvni uydan uzoqlashtirish',
-      note: MM,
+      title: 'Otmostka: yomg‘ir suvi uy tagiga kirmasin',
+      note: 'Uy atrofidagi beton yo‘lak',
+      body: h(
+        View,
+        { style: [s.row, { gap: 20 }] },
+        h(
+          View,
+          { style: { width: WATER_WIDE } },
+          has(pictures, 'yaqin-suv') ? h(Render, { pictures, name: 'yaqin-suv', width: WATER_WIDE, height: WATER_WIDE * 0.6 }) : h(Drawing, { sheet: apronSection(), width: WATER_WIDE, height: 312 }),
+          h(Text, { style: { fontSize: 9, marginTop: 8 } }, 'Uyning bir burchagi kesib ko‘rsatilgan. Ko‘k chiziqlar: suv qayoqqa oqadi.'),
+        ),
+        h(
+          View,
+          { style: { flex: 1, paddingTop: 14 } },
+          h(Heading, null, 'Otmostka nima?'),
+          h(Text, { style: { fontSize: 10.5, marginBottom: 14 } }, `Uyni aylanib chiqadigan, eni ${metres(APRON.width, 1)} m beton yo‘lak. Yomg‘ir va qor suvini devordan uzoqqa oqizadi.`),
+          h(Heading, null, 'Suv qanday ketadi'),
+          [
+            'Tomdagi suv tarnovga yig‘iladi va quvurdan pastga tushadi.',
+            `Otmostka uydan tashqariga qiya: devor yonida ${Math.round(APRON.width * APRON.slope)} mm baland.`,
+            'Suv shu qiyalikdan oqib, ariqqa tushadi. Devor tagi quruq qoladi.',
+          ].map((t, i) => h(View, { key: i, style: [s.row, { marginBottom: 6 }] }, h(Text, { style: { width: 16, fontWeight: 700, fontSize: 10.5 } }, String(i + 1)), h(Text, { style: { flex: 1, fontSize: 10.5 } }, t))),
+          h(View, { style: { marginTop: 10 } }, h(Heading, null, 'Qachon qilinadi')),
+          h(Text, { style: { fontSize: 10.5 } }, 'Tom yopilib, tarnov osilgandan keyin.'),
+        ),
+      ),
+    },
+    {
+      part,
+      title: 'Otmostka bo‘lmasa nima bo‘ladi',
+      more: true,
+      note: 'Chapda otmostkasiz uy, o‘ngda otmostkali uy',
       body: h(
         View,
         null,
         h(
-          Text,
-          { style: { marginBottom: 6 } },
-          'Sharqiy O‘zbekistonda cho‘kuvchan lyoss tuproq uchraydi: ivisa bo‘shashadi va uy cho‘kadi. Rishtonda 2019-yilda topshirilgan uylarda pol 5–10 sm cho‘kkani, devorlar yorilgani yozilgan; sababi aniq tasdiqlanmagan, quruvchi poydevorga suv tushganini aytgan.',
-        ),
-        h(
           View,
           { style: [s.row, { gap: 14 }] },
-          h(Drawing, { sheet: apronSection(), width: 450, height: 300 }),
-          h(View, { style: { flex: 1 } }, h(Table, { tight: true, columns: [['Nima', 1], ['Qanday bo‘ladi', 2.3]], rows: WATER.map((w) => [w.what, w.how]) })),
+          ([[false, 'Otmostka yo‘q: suv poydevor tagiga kiradi', warn], [true, 'Otmostka bor: suv ariqqa ketadi', '#2e7d5b']] as const).map(([paved, words, tint]) =>
+            h(View, { key: words, style: { width: 378 } }, h(Text, { style: { fontSize: 11.5, fontWeight: 700, color: tint, marginBottom: 5 } }, words), h(Drawing, { sheet: rainSheet(paved), width: 378, height: 360 })),
+          ),
         ),
-        source('water', 'loess', 'rishton'),
+        h(Text, { style: { marginTop: 8, fontSize: 8.5 } }, 'Sharqiy O‘zbekistonda cho‘kuvchan lyoss tuproq uchraydi: ivisa bo‘shashadi va uy cho‘kadi. Rishtonda 2019-yilda topshirilgan uylarda pol 5–10 sm cho‘kkani, devorlar yorilgani yozilgan; sababi aniq tasdiqlanmagan, quruvchi poydevorga suv tushganini aytgan.'),
+        h(View, { style: [s.row, { gap: 16 }] }, source('loess'), source('rishton')),
+      ),
+    },
+    {
+      part,
+      title: 'Otmostka o‘lchamlari, usta uchun',
+      more: true,
+      note: MM,
+      body: h(
+        View,
+        null,
+        h(Drawing, { sheet: apronSection(), width: WIDE, height: 262 }),
+        h(Table, { tight: true, columns: [['Nima', 1], ['Qanday bo‘ladi', 3.3]], rows: WATER.map((w) => [w.what, w.how]) }),
+        source('water'),
       ),
     },
     {
@@ -971,7 +1083,8 @@ function lookPages(house: House, pictures: HousePictures): CatalogPage[] {
     ['kocha', 'Ko‘chadan ko‘rinishi', `Darvoza, ko‘cha bog‘i, yo‘lak va ariq. Devor balandligi ko‘cha tomonda ${metres(yard.fence.frontHeight, 1)} m`],
     ['orqa', 'Uyning orqa tomoni', 'Bog‘ tomondan'],
     ['tepa', 'Hovli tepadan', `Butun yer: ${metres(yard.W, 1)} × ${metres(yard.D, 1)} m`],
-    ['dam', 'Hovlida dam olish joyi', 'Ishkom, so‘ri va avto soyaboni'],
+    ['dam', 'Hovlida dam olish joyi', yard.sheds.filter((x) => x.kind === 'ayvoncha' || x.kind === 'so‘ri').map((x) => x.name).join(', ') || 'Bog‘ tomon'],
+    ['jihoz', yard.extras.length ? 'Hovli jihozlari' : 'Mashina joyi', yard.extras.length ? 'Nomi va o‘lchami hovli rejasidan keyingi betda' : 'Mashina rasmi namuna'],
   ];
   return list.flatMap(([name, title, note]) => (has(pictures, name) ? [{ part, title, note, body: full(pictures, name, 433) }] : []));
 }
@@ -1467,7 +1580,7 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
     section,
     ...close,
     ...stagePages(house, pictures),
-    ...sitePages(house),
+    ...sitePages(house, pictures),
     ...normPages(house),
     ...sumPages(house, scope),
   ];
@@ -1543,7 +1656,7 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
     [m2(areas.living), 'Xonalar maydoni'],
     [`${metres(house.outerW, 1)} × ${metres(house.outerD, 1)} m`, 'Uy tashqi o‘lchami'],
     [String(house.floors.length), 'Qavat'],
-    [String(input.bedrooms), 'Yotoqxona'],
+    [String(bedroomCount(input)), 'Yotoqxona'],
     [`${metres(ceiling, 1)} m`, 'Shift balandligi'],
   ];
   return h(

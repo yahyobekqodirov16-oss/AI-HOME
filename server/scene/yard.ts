@@ -83,10 +83,12 @@ function fence(st: Stage, y: Yard): void {
         for (const a of [x + 260, x + w - 300]) st.box('trim', a, 700, z + d - 4, 40, high - 1000, 34, 8);
       }
     }
-    for (let i = 0; i <= n; i++) {
-      const [x, z, w, d] = put(from + Math.min(i * step, to - from - 300), 300);
-      st.box('fenceStone', x - 30, -200, z - 45, Math.min(w, 400) + (front ? 0 : 60), high + 300, front ? d + 90 : Math.min(d, 400));
-      st.box('trim', x - 60, high + 100, z - 75, (front ? 300 : w) + 120, 60, (front ? d : 300) + 150, 12);
+    // Beside the gate there is room for one pillar only: two would stand in each other and be drawn black.
+    const posts: [number, number][] = to - from < 700 ? [[from, to - from]] : Array.from({ length: n + 1 }, (_, i) => [from + Math.min(i * step, to - from - 300), 300]);
+    for (const [a, long] of posts) {
+      const [x, z, w, d] = put(a, long);
+      st.box('fenceStone', x - 30, -200, z - 45, front ? w : Math.min(w, 400) + 60, high + 300, front ? d + 90 : Math.min(d, 400));
+      st.box('trim', x - 60, high + 100, z - 75, w + 120, 60, (front ? d : 300) + 150, 12);
     }
     const [x, z, w, d] = put(from, to - from);
     st.box('trim', x - 25, high, z - 25, w + 50, 55, d + 50, 10);

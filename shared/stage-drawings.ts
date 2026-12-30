@@ -323,7 +323,17 @@ export function masonrySheet(house: House, index: number): Sheet {
     const upper = i === 0;
     const row = floor.rooms.filter((r) => (upper ? r.y === 0 : r.y > 0 && r.y + r.d === d));
     const doors = floor.gaps.filter((g) => g.kind === 'door' && Math.abs(g.y - y) < 1).flatMap((g) => [g.x - g.width / 2, g.x + g.width / 2]);
-    shapes.push(...chain([...row.flatMap((r) => [r.x, r.x + r.w]), ...doors], y + (upper ? -1 : 1) * 620, false, 220));
+    // A notch of the outline parts the row: each part has its own chain, the notch has one outside.
+    const parts: (typeof row)[] = [];
+    for (const r of [...row].sort((a, b) => a.x - b.x)) {
+      const before = parts.at(-1)?.at(-1);
+      if (before && r.x - before.x - before.w < 1000) parts.at(-1)?.push(r);
+      else parts.push([r]);
+    }
+    for (const part of parts) {
+      const [from, to] = [Math.min(...part.map((r) => r.x)), Math.max(...part.map((r) => r.x + r.w))];
+      shapes.push(...chain([...part.flatMap((r) => [r.x, r.x + r.w]), ...doors.filter((x) => x > from && x < to)], y + (upper ? -1 : 1) * 620, false, 220));
+    }
   });
   for (const r of floor.rooms) {
     const flat = r.d < 2000;
@@ -732,9 +742,9 @@ export function apronSection(): Sheet {
   const notes: [number, number, string][] = [
     [stem + 60, wall + 20, 'Devor bilan chok bitum bilan to‘ldiriladi'],
     [end - 300, out + slab / 2 - 8, `Beton yoki plitka ${slab} mm`],
-    [end - 450, base - 60, `Shibbalangan tuproq, kamida ${base} mm`],
     [end - 10, out + 10, `Cheti hovlidan ${edge} mm baland`],
   ];
+  shapes.push(line(end - 450, base - 40, end - 450, 330, 'ink', 5), { t: 'circle', x: end - 450, y: base - 40, r: s / 6, fill: 'ink' }, text(end - 560, 410, `Shibbalangan tuproq, ${base} mm`, s, 'ink'));
   notes.forEach(([x, y, words], i) => shapes.push(...note(x, y, right, -330 + i * 150, words, s)));
   return { name: 'Otmostka kesimi', x: -950, y: -PLINTH - 750, w: end + 1250 + 950 + 1650, h: PLINTH + 750 + BASE.depth + 450, shapes };
 }
