@@ -141,8 +141,10 @@ export async function finishOrder(db: Database, id: string, send: (userId: numbe
   try {
     await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part));
   } catch (error) {
-    // The customer blocked the bot: asking again and again would not help. Anything else is tried again later, a few times.
-    if ((error as { code?: string }).code !== 'bot_blocked' && order.tries + 1 < MAX_TRIES) throw error;
+    // The customer blocked the bot, or the numbers do not agree: asking again would not help. Anything else is tried again later, a few times.
+    const { code } = error as { code?: string };
+    if (code === 'catalog_mistake') console.error('Catalog check failed:', id, (error as Error).message);
+    if (code !== 'bot_blocked' && code !== 'catalog_mistake' && order.tries + 1 < MAX_TRIES) throw error;
     status = 'xato';
   }
   await setStatus(db, id, status);
