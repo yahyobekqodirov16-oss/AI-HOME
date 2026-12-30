@@ -1,5 +1,5 @@
 /**
- * Makes light copies of the models of the Amazon Berkeley Objects for the phone: at most 6000 triangles, one 512 px picture,
+ * Makes light copies of the models of the Amazon Berkeley Objects for the phone: at most 3000 triangles, one 512 px picture,
  * meshopt. Its packages are not packages of the app: npm i @gltf-transform/core @gltf-transform/extensions
  * @gltf-transform/functions meshoptimizer sharp in a folder of its own, and run it there.
  *
@@ -60,7 +60,7 @@ for (const id of list) {
       dedup(),
       prune(),
       weld(),
-      simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, 6000 / tris), error: 0.02 }),
+      simplify({ simplifier: MeshoptSimplifier, ratio: Math.min(1, 3000 / tris), error: 0.02 }),
       prune({ keepAttributes: false }),
       reorder({ encoder: MeshoptEncoder }),
       quantize({ quantizePosition: 12, quantizeNormal: 8, quantizeTexcoord: 11 }),
