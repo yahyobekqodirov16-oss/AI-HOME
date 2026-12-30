@@ -656,7 +656,7 @@ describe.skipIf(!url)('app with Postgres', () => {
     let drawn = 0;
     for (let job = await next(); job; job = await next()) {
       if (job.kind === 'finish') {
-        expect(await (await ask('POST', `orders/${job.order}/finish`)).json()).toEqual({ sent: true });
+        expect(await (await ask('POST', `orders/${job.order}/finish`)).json()).toEqual({ sent: true, again: false });
         break;
       }
       expect(job.scene_data.meshes.length).toBeGreaterThan(0);
@@ -684,14 +684,36 @@ describe.skipIf(!url)('app with Postgres', () => {
     await signIn(78);
     const id = await createOrder(db, 78, house, 'eksteryer');
     if (!id) throw new Error('No order');
-    await db.update(schema.catalogPictures).set({ skipped: true });
+    await db.update(schema.catalogPictures).set({ data: await sharpDot() });
     const fails = async () => {
       throw new Error('Telegram does not answer');
     };
     for (let k = 0; k < 3; k++) await expect(finishOrder(db, id, fails)).rejects.toThrow();
-    expect(await finishOrder(db, id, fails)).toBe(false);
+    expect(await finishOrder(db, id, fails)).toBe('failed');
     expect((await lastOrder(db, 78))?.status).toBe('xato');
     expect(await nextJob(db)).toBeNull();
+  }, 60_000);
+  it('never sends a catalog whose pictures did not come out', async () => {
+    const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' });
+    if (!house) throw new Error('No house');
+    await signIn(78);
+    const id = await createOrder(db, 78, house, 'eksteryer');
+    if (!id) throw new Error('No order');
+    const send = async () => {
+      throw new Error('Must not be sent');
+    };
+    const lose = () => db.update(schema.catalogPictures).set({ skipped: true });
+    for (let k = 0; k < 3; k++) {
+      await lose();
+      expect(await finishOrder(db, id, send)).toBe('again');
+      expect(await nextJob(db)).toMatchObject({ kind: 'draw', order: id });
+    }
+    // Switching the drawing computer on again gives lost pictures another chance.
+    await lose();
+    expect(await nextJob(db, { restart: true })).toMatchObject({ kind: 'draw', order: id });
+    await lose();
+    expect(await finishOrder(db, id, send)).toBe('failed');
+    expect((await lastOrder(db, 78))?.status).toBe('xato');
   }, 60_000);
   it('gives the key of the drawing computer only to an admin', async () => {
     calls.length = 0;

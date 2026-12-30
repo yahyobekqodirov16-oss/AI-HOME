@@ -22,6 +22,15 @@ if not exist assets\tayyor.txt (
   echo ok> assets\tayyor.txt
 )
 muhit\Scripts\python.exe worker.py
+if not "%errorlevel%"=="3" goto tugadi
+if exist vc-ornatildi.txt goto tugadi
+echo.
+echo Windows uchun Microsoft Visual C++ qoshimchasi yetishmayotgan bolishi mumkin, 25 MB. Hozir ornatiladi.
+echo Windows ruxsat sorasa, Ha ni bosing.
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.x64.exe -OutFile vc.exe; $p = Start-Process .\vc.exe -ArgumentList '/install','/passive','/norestart' -Verb RunAs -Wait -PassThru; Remove-Item vc.exe; Write-Host ('Ornatish tugadi: ' + $p.ExitCode)" || goto xato
+echo ok> vc-ornatildi.txt
+muhit\Scripts\python.exe worker.py
+:tugadi
 pause
 exit /b
 :xato

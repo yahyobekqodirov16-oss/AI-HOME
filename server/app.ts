@@ -350,9 +350,17 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     const { id, name } = c.req.valid('param');
     return c.json({ skipped: await skipPicture(db, id, name) });
   });
-  app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) =>
-    c.json({ sent: await finishOrder(db, c.req.valid('param').id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf)) }),
-  );
+  app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) => {
+    const { id } = c.req.valid('param');
+    const end = await finishOrder(db, id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf));
+    if (end === 'failed')
+      defer(
+        bot
+          .notifyAdmins(`Katalog buyurtmasi ${id.slice(0, 8)} mijozga yuborilmadi: rasmlari chiqmagan, hisobi mos kelmagan yoki mijoz botni to‘xtatgan.`)
+          .catch((error: unknown) => console.error('Order notice failed:', error)),
+      );
+    return c.json({ sent: end === 'sent', again: end === 'again' });
+  });
 
   app.post('/projects/:id/lead', auth, check('param', idParam), check('json', leadInput), async (c) => {
     const userId = c.get('userId');
