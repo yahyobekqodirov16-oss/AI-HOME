@@ -2,7 +2,7 @@
  * All pictures of one catalog: what each shows, from where, and in which light. The program in render/ draws them one by
  * one; the PDF puts the numbers over them. Both get everything from the same house, so nothing can differ.
  */
-import { Box3, Color, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
+import { Color, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
 import { roomNumber } from '../../shared/drawing.js';
 import { details, type Detail } from '../../shared/house-details.js';
 import { PLINTH, SLAB, type House, type HouseSpace } from '../../shared/house-maker.js';
@@ -15,18 +15,20 @@ import { makeYard } from '../../shared/yard.js';
 import { detailModel } from '../../src/three/house-details.js';
 import { stageModel } from '../../src/three/house-stages.js';
 import { aim, stageOf } from './models.js';
+import { CELL, LETTERS, OVERVIEW, TOP, WATER_WIDE, type PictureMark } from './picture-sizes.js';
 import { floorStage, roomShot, sideOf } from './rooms.js';
-import { project, type Camera, type SceneFile } from './stage.js';
+import { CLOSE_LOOKS, closeUps, placeOf, waterCloseUp, type CloseUp } from './closeups.js';
+import { Stage, project, type Camera, type SceneFile } from './stage.js';
 import { buildingStage, plotStage, sunWay } from './yard.js';
 
 export type CatalogScope = CatalogPart;
-type Shot = { w: number; h: number; spp: number; camera: Camera } & Partial<SceneFile>;
-/** A number over a picture: places in shares of its width and height. */
-export interface PictureMark {
-  text: string;
-  from: [number, number];
-  to?: [number, number];
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
 }
+type Shot = { w: number; h: number; spp: number; camera: Camera } & Partial<SceneFile>;
 /** Pictures of one scene: it is built once and drawn from several places. */
 export interface PictureSet {
   id: string;
@@ -49,7 +51,8 @@ function bestSun(house: House, way: [number, number]): [number, number] {
   return HOURS.map((h) => sunWay(street, h)).reduce((a, b) => (good(b) > good(a) ? b : a));
 }
 
-function yardShots(house: House, at: (x: number, up: number, y: number) => [number, number, number]): Record<string, Shot> {
+/** The cameras of the pictures of the yard; exported for the tests. */
+export function yardShots(house: House, at: (x: number, up: number, y: number) => [number, number, number]): Record<string, Shot> {
   const yard = makeYard(house);
   const { W, D } = yard;
   const own = yard.house;
@@ -66,40 +69,44 @@ function yardShots(house: House, at: (x: number, up: number, y: number) => [numb
     return { ...big, camera, sun: bestSun(house, [way[0], way[2]]), blades: 420_000, ...more };
   };
   const seat = yard.sheds.find((s) => s.kind === 'ayvoncha') ?? { x: W * 0.3, y: D * 0.8, w: 3000, d: 3000, h: 2600 };
-  const inner = seat.x + seat.w / 2 > W / 2 ? -1 : 1;
+  const walls = [{ ...own, h: top }, ...yard.sheds.filter((k) => k.kind !== 'so‘ri' && k.kind !== 'hovuz')];
+  /** Whether the thing is seen: nothing stands between it and the camera, and the camera is not inside something. */
+  const seen = (thing: Box, { camera }: Shot) => {
+    const zero = at(0, 0, 0);
+    const eye = [(camera.from[0] - zero[0]) * 1000, (camera.from[2] - zero[2]) * 1000] as const;
+    const others = walls.filter((k) => k.x !== thing.x || k.y !== thing.y);
+    // Its middle and its two sides: a wall must not hide a half of it.
+    return [0.15, 0.5, 0.85].every((part) => {
+      const [cx, cy] = [thing.x + thing.w * part, thing.y + thing.d / 2];
+      return Array.from({ length: 48 }, (_, i) => (i + 1) / 48).every((k) => {
+        const [x, y] = [cx + (eye[0] - cx) * k, cy + (eye[1] - cy) * k];
+        const high = 1000 + (camera.from[1] * 1000 - 1000) * k;
+        // Outside the plot is fine only when looking over the fence.
+        if ((x < 300 || x > W - 300 || y < 300 || y > D - 300) && high < 2900) return false;
+        return others.every((r) => x < r.x - 400 || x > r.x + r.w + 400 || y < r.y - 400 || y > r.y + r.d + 400 || high > r.h + 400);
+      });
+    });
+  };
+  /** One thing of the yard: low and from afar looks best; in a crowded yard from nearer with a wider lens, then from higher. */
+  const thingShot = (thing: Box & { h: number }, low: boolean, fill: number, size: { w: number; h: number }): Shot => {
+    const to = thing.x + thing.w / 2 > W / 2 ? -1 : 1;
+    const frame = box(thing.x - 300, thing.y, thing.x + thing.w + 300, thing.y + thing.d + 600, low ? 300 : thing.h + 200);
+    const turns: [number, number][] = [[to * 0.55, 1], [-to * 0.55, 1], [to, 0.5], [-to, 0.5], [to * 0.15, 1], [to, 0.1], [-to, 0.1], [to, -0.5], [-to, -0.5], [to * 0.55, -1], [-to * 0.55, -1]];
+    for (const rise of [low ? 0.6 : 0.2, 0.45, 0.8, 1.2, 2])
+      for (const fov of [50, 66])
+        for (const [x, z] of turns) {
+          const one = shot([x, rise, z], frame, fov, fill, size);
+          if (seen(thing, one)) return one;
+        }
+    return shot([to * 0.2, 3, 1], frame, 50, fill, size);
+  };
   return {
-    muqova: shot([side * 0.72, 0.11, 1], home, 56, 0.86, { w: 2100, h: 1485 }),
+    muqova: shot([side * 0.72, 0.24, 1], home, 56, 0.86, { w: 2100, h: 1485 }),
     kocha: shot([side * 0.62, 0.02, 1], [p(0, 0, D), p(W, 0, D), p(0, 2600, D), p(W, 2600, D), p(own.x + own.w / 2, top, own.y + own.d / 2)], 58, 0.93),
     tepa: shot([side * 0.5, 1.05, 1], [...box(0, 0, W, D + yard.street.garden + yard.street.walk, 0), p(own.x + own.w / 2, top, own.y + own.d / 2)], 38, 0.94, { blades: 650_000 }),
     orqa: shot([side * 0.62, 0.42, -1], home, 54, 0.84),
-    ...Object.fromEntries(
-      yard.sheds.flatMap((s) => {
-        if (!isBuilding(s.kind)) return [];
-        const low = s.kind === 'hovuz';
-        const to = s.x + s.w / 2 > W / 2 ? -1 : 1;
-        const frame = box(s.x - 300, s.y, s.x + s.w + 300, s.y + s.d + 600, low ? 300 : s.h + 200);
-        const [cx, cy] = [s.x + s.w / 2, s.y + s.d / 2];
-        const tall = [{ ...own, h: top }, ...yard.sheds.filter((k) => k !== s && k.kind !== 'so‘ri' && k.kind !== 'hovuz')];
-        /** Whether something stands between the camera and the building, or the camera is inside something. */
-        const open = ({ camera }: Shot) => {
-          const zero = at(0, 0, 0);
-          const eye = [(camera.from[0] - zero[0]) * 1000, (camera.from[2] - zero[2]) * 1000] as const;
-          return Array.from({ length: 24 }, (_, i) => (i + 1) / 24).every((k) => {
-            const [x, y] = [cx + (eye[0] - cx) * k, cy + (eye[1] - cy) * k];
-            const high = 1000 + (camera.from[1] * 1000 - 1000) * k;
-            // Outside the plot is fine only when looking over the fence.
-            if ((x < 300 || x > W - 300 || y < 300 || y > D - 300) && high < 2900) return false;
-            return tall.every((r) => x < r.x - 400 || x > r.x + r.w + 400 || y < r.y - 400 || y > r.y + r.d + 400 || high > r.h + 400);
-          });
-        };
-        const up = low ? 0.6 : 0.2;
-        const turns: [number, number][] = [[to * 0.55, 1], [-to * 0.55, 1], [to, 0.5], [-to, 0.5], [to * 0.15, 1], [to, 0.1], [-to, 0.1]];
-        // Low and from afar looks best; in a crowded yard from nearer with a wider lens, then from higher.
-        const shots = [up, 0.45, 0.8, 1.2, 2].flatMap((rise) => [50, 66].flatMap((fov) => turns.map(([x, z]) => shot([x, rise, z], frame, fov, 0.84, { w: 1600, h: 1000 }))));
-        return [[`bino-${s.kind}`, shots.find(open) ?? shot([to * 0.2, 3, 1], frame, 50, 0.84, { w: 1600, h: 1000 })]];
-      }),
-    ),
-    dam: shot([inner * 0.3, 0.16, 1], box(seat.x, seat.y, seat.x + seat.w, seat.y + seat.d, seat.h), 52, 0.8),
+    ...Object.fromEntries(yard.sheds.flatMap((s) => (isBuilding(s.kind) ? [[`bino-${s.kind}`, thingShot(s, s.kind === 'hovuz', 0.84, { w: 1600, h: 1000 })]] : []))),
+    dam: thingShot(seat, false, 0.8, big),
   };
 }
 
@@ -118,15 +125,89 @@ const flat = (list: { text: string; from: Vector3; to?: Vector3 }[], shot: Shot)
   const place = project(shot.camera, shot.w, shot.h);
   return list.map(({ text, from, to }) => ({ text, from: place(from.toArray()), ...(to && { to: place(to.toArray()) }) }));
 };
-function stagePicture(house: House, id: StagePicture): { model: ReturnType<typeof stageModel>; shot: Shot } {
-  const model = stageModel(house, id);
-  const [w, h] = [1500, 860];
-  const sun: [number, number] = [model.way[0] - 0.9, 1];
-  // The block of soil around a trench has edges: all of it has to be in the picture.
-  const soil = id === 'qazish' || id === 'poydevor' ? new Box3().setFromObject(model.group) : null;
-  const frame = soil ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(k & 1 ? soil.max.x : soil.min.x, k & 2 ? soil.max.y : soil.min.y, k & 4 ? soil.max.z : soil.min.z)) : model.frame;
-  return { model, shot: { w, h, spp: 48, camera: aim(frame, model.way, w, h, 30, 0.9), sun, contrast: 1.2, clear: true, key: 0.3 } };
+interface Placed {
+  text: string;
+  from: Vector3;
+  to?: Vector3;
+  near?: [Vector3, Vector3];
+  at?: Vector3;
 }
+/** Half a label, in shares of a picture that the page prints `cell` points wide. */
+function half(text: string, cell: number, ratio: number): [number, number] {
+  const lines = text.split('\n');
+  return [(Math.max(...lines.map((x) => x.length)) * LETTERS * 0.56 + 6) / 2 / cell, (LETTERS * (0.28 + 1.28 * lines.length)) / 2 / cell / ratio];
+}
+/** The camera from which the thing and all its labels are in the picture, as large as they can be, and where every label stands. */
+function framed(solid: Vector3[], list: Placed[], way: [number, number, number], w: number, h: number, fov: number, cell: number): { camera: Camera; marks: PictureMark[] } {
+  const ratio = h / w;
+  const own = [...solid, ...list.flatMap((m) => [m.from, m.to, m.at].filter((x): x is Vector3 => Boolean(x)))];
+  const look = (camera: Camera) => {
+    const place = project(camera, w, h);
+    const on = (p: Vector3) => place(p.toArray());
+    const marks = list.map((m): PictureMark => {
+      const from = on(m.from);
+      if (!m.to || !m.near) return { text: m.text, from, ...(m.at && { at: on(m.at) }) };
+      const [to, near] = [on(m.to), [on(m.near[0]), on(m.near[1])] as [[number, number], [number, number]]];
+      // The words stand beyond the line, on the side away from the thing, so that the line stays whole.
+      const [dx, dy] = [from[0] - near[0][0], (from[1] - near[0][1]) * ratio];
+      const [hx, hy] = half(m.text, cell, ratio);
+      const side = Math.abs(dx) > Math.abs(dy);
+      const at: [number, number] = [(from[0] + to[0]) / 2 + (side ? Math.sign(dx) * (hx + 5 / cell) : 0), (from[1] + to[1]) / 2 + (side ? 0 : Math.sign(dy) * (hy + 5 / cell / ratio))];
+      return { text: m.text, from, to, near, at };
+    });
+    return marks;
+  };
+  let camera = aim(own, way, w, h, fov, 0.96);
+  // A label has its size on paper, not in metres: its corners are put into the scene and the camera steps back until they fit.
+  for (let i = 0; i < 6; i++) {
+    const [from, to] = [new Vector3(...camera.from), new Vector3(...camera.to)];
+    const ahead = to.clone().sub(from);
+    const k = 2 * ahead.length() * Math.tan((fov * Math.PI) / 360);
+    ahead.normalize();
+    const right = ahead.clone().cross(Math.abs(ahead.y) > 0.999 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0)).normalize();
+    const top = right.clone().cross(ahead);
+    const corners = look(camera).flatMap(({ text, from: f, at: [x, y] = f }) => {
+      const [hx, hy] = half(text, cell, ratio);
+      return [-1, 1].map((s) => to.clone().addScaledVector(right, (x + s * hx - 0.5) * k).addScaledVector(top, (0.5 - y - s * hy) * k * ratio));
+    });
+    camera = aim([...own, ...corners], way, w, h, fov, 0.96);
+  }
+  return { camera, marks: look(camera) };
+}
+const LIGHT = { contrast: 1.2, clear: true, key: 0.34 } as const;
+/** A stage twice: at an angle with numbers of the places that follow from near, and from straight above with the sizes. */
+function stagePictures(house: House, id: StagePicture): { model: ReturnType<typeof stageModel>; st: Stage; shots: Record<string, Shot>; marks: Record<string, PictureMark[]> } {
+  const model = stageModel(house, id);
+  const st = stageOf(model.group);
+  const solid = st.outline();
+  const spots = closeUps(house).filter((c) => c.stage === id).map((c, i): Placed => ({ text: String(i + 1), from: model.at(placeOf(house, c.id)) }));
+  const [w, h] = [1500, 960];
+  const side = framed(solid, spots, model.way, w, h, 24, OVERVIEW);
+  const [tw, th] = [1900, 1088];
+  const above = framed(solid, model.marks, [0, 1, 0], tw, th, 5, TOP);
+  const name = `bosqich-${id}`;
+  return {
+    model,
+    st,
+    shots: {
+      [name]: { w, h, spp: 48, camera: side.camera, sun: [model.way[0] - 0.9, 1], ...LIGHT },
+      [`${name}-tepa`]: { w: tw, h: th, spp: 48, camera: above.camera, sun: [-0.8, 1], ...LIGHT },
+    },
+    marks: { [name]: side.marks, [`${name}-tepa`]: above.marks },
+  };
+}
+/** One place of the site from near, on white paper, with its sizes. */
+function closePicture(c: CloseUp): { st: Stage; shot: Shot; marks: PictureMark[] } {
+  const st = new Stage({ ...CLOSE_LOOKS });
+  c.build(st);
+  const [w, h, cell] = c.stage === 'suv' ? [1500, 900, WATER_WIDE] : [1200, 980, CELL];
+  const own = ([x, up, y]: readonly [number, number, number]) => new Vector3(...st.world(x, up, y));
+  const list = c.marks.map((m): Placed => ({ text: m.text, from: own(m.from), ...(m.to && { to: own(m.to) }), ...(m.near && { near: [own(m.near[0]), own(m.near[1])] as [Vector3, Vector3] }), ...(m.at && { at: own(m.at) }) }));
+  const { camera, marks } = framed(st.outline(), list, c.way, w, h, 16, cell);
+  return { st, shot: { w, h, spp: 64, camera, sun: [-0.7, 1], ...LIGHT }, marks };
+}
+const closeOnes = (house: House): CloseUp[] => [...closeUps(house), waterCloseUp()];
+
 /** The parts of one room are the inside parts of a house. */
 const partsOf = (scope: 'uy' | 'interyer' | 'eksteryer' | 'xona') => (scope === 'xona' ? 'interyer' : scope);
 function detailPicture(house: House, d: Detail): { model: ReturnType<typeof detailModel>; shot: Shot } {
@@ -227,10 +308,20 @@ export function pictureSets(house: House, scope: CatalogScope = 'uy'): PictureSe
     for (const id of stagePictureIds(house))
       sets.push({
         id: `bosqich-${id}`,
-        pictures: [`bosqich-${id}`],
+        pictures: [`bosqich-${id}`, `bosqich-${id}-tepa`],
         make: () => {
-          const { model, shot } = stagePicture(house, id);
-          return { scene: stageOf(model.group).shot(shot), shots: { [`bosqich-${id}`]: shot } };
+          const { st, shots } = stagePictures(house, id);
+          return { scene: st.shot(shots[`bosqich-${id}`]!), shots };
+        },
+      });
+  if (scope === 'uy')
+    for (const c of closeOnes(house))
+      sets.push({
+        id: `yaqin-${c.id}`,
+        pictures: [`yaqin-${c.id}`],
+        make: () => {
+          const { st, shot } = closePicture(c);
+          return { scene: st.shot(shot), shots: { [`yaqin-${c.id}`]: shot } };
         },
       });
   for (const d of details(house, partsOf(scope)))
@@ -255,10 +346,8 @@ export function pictureMarks(house: House, scope: CatalogScope = 'uy'): Record<s
   const list: Record<string, PictureMark[]> = {};
   if (scope === 'hovli' || isBuilding(scope)) return list;
   if (scope === 'uy')
-    for (const id of stagePictureIds(house)) {
-      const { model, shot } = stagePicture(house, id);
-      list[`bosqich-${id}`] = flat(model.marks, shot);
-    }
+    for (const id of stagePictureIds(house)) Object.assign(list, stagePictures(house, id).marks);
+  if (scope === 'uy') for (const c of closeOnes(house)) list[`yaqin-${c.id}`] = closePicture(c).marks;
   for (const d of details(house, partsOf(scope))) {
     const { model, shot } = detailPicture(house, d);
     list[`qism-${d.id}`] = flat(model.marks, shot);

@@ -6,7 +6,7 @@ import { electricSheet, gardenSheet, heatSheet, pipesSheet, raySheet, sunAt, sun
 import { electricPlan, heatRows, placements, radiators, socketsNeeded, streetOf, sunDays, worldSide } from '../shared/systems.js';
 import { makeYard, yardAreas, yardList, yardRules } from '../shared/yard.js';
 import { placeMarks } from '../server/pdf/house.js';
-import { pictureMarks, pictureSets } from '../server/scene/catalog.js';
+import { pictureMarks, pictureSets, yardShots } from '../server/scene/catalog.js';
 
 type Box = { x: number; y: number; w: number; d: number };
 const houses: House[] = [];
@@ -23,6 +23,11 @@ for (const { id: front } of FRONTS)
       const house = makeHouse({ plotLength, plotWidth, storeys, bedrooms, front, street });
       if (house) houses.push(house);
     }
+/** Building scenes takes time: every size of plot and nearly every front once, and the other shapes and heights. */
+const some: House[] = [
+  ...houses.filter((h) => h.input.street === 'garb').filter((_, i) => i % 7 === 0),
+  ...(['l-ong', 'u', 't'] as const).flatMap((shape) => makeHouse({ plotLength: 40, plotWidth: 30, storeys: shape === 'u' ? 1 : 2, bedrooms: 4, front: FRONTS[0].id, shape }) ?? []),
+];
 
 describe('yard', () => {
   it('stays on its plot and keeps to the norm where the plot is large enough', () => {
@@ -163,7 +168,7 @@ describe('sun, heating and electricity', () => {
 });
 
 it('describes every picture of the catalog to the drawing program', () => {
-  for (const house of houses.filter((h) => h.input.street === 'garb')) {
+  for (const house of some) {
     for (const set of pictureSets(house)) {
       if (house.input.front !== 'milliy' && !set.id.startsWith('hovli')) continue;
       const { scene, shots } = set.make();
@@ -174,13 +179,34 @@ it('describes every picture of the catalog to the drawing program', () => {
     expect(JSON.stringify(pictureMarks(house))).not.toMatch(/null|NaN/);
   }
 }, 120_000);
+const paper = (name: string): [number, number] => (name.endsWith('-tepa') ? [770, 441] : name.startsWith('bosqich') ? [500, 320] : name === 'yaqin-suv' ? [520, 312] : name.startsWith('yaqin') ? [380, 310] : [470, 311]);
 it('never writes one label of a picture over another', () => {
-  for (const house of houses.filter((h) => h.input.street === 'garb'))
+  for (const house of some)
     for (const [name, marks] of Object.entries(pictureMarks(house))) {
       const size = 8.5;
-      const all = placeMarks(marks, name.startsWith('bosqich') ? 770 : 440, name.startsWith('bosqich') ? 441 : 291, size);
+      const all = placeMarks(marks, ...paper(name), size);
       all.forEach((a, i) =>
-        all.slice(i + 1).forEach((b) => expect(Math.abs(a.x - b.x) >= (a.wide + b.wide) / 2 || Math.abs(a.y - b.y) >= size * 1.56, `${JSON.stringify(house.input)} ${name}: ${a.text} / ${b.text}`).toBe(true)),
+        all.slice(i + 1).forEach((b) => expect(Math.abs(a.x - b.x) >= (a.wide + b.wide) / 2 || Math.abs(a.y - b.y) >= (a.tall + b.tall) / 2, `${JSON.stringify(house.input)} ${name}: ${a.words} / ${b.words}`).toBe(true)),
       );
     }
 }, 60_000);
+it('puts no camera of the yard into a building', () => {
+  for (const house of houses) {
+    const yard = makeYard(house);
+    const shots = yardShots(house, (x, up, y) => [x / 1000, up / 1000, y / 1000]);
+    const walls = [{ ...yard.house, h: 1e5 }, ...yard.sheds.filter((s) => s.kind !== 'so‘ri' && s.kind !== 'hovuz')];
+    for (const [name, { camera }] of Object.entries(shots)) {
+      const [x, up, y] = camera.from.map((v) => v * 1000) as [number, number, number];
+      const inside = walls.find((w) => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.d && up < w.h);
+      expect(inside, `${JSON.stringify(house.input)} ${name}`).toBeUndefined();
+    }
+  }
+});
+it('shows each stage from above and its places from near', () => {
+  const names = some.map((house) => pictureSets(house).flatMap((s) => s.pictures));
+  for (const list of names) {
+    expect(new Set(list).size).toBe(list.length);
+    for (const stage of ['yer', 'qazish', 'poydevor', 'devor1', 'tom']) expect(list).toEqual(expect.arrayContaining([`bosqich-${stage}`, `bosqich-${stage}-tepa`]));
+    expect(list).toEqual(expect.arrayContaining(['yaqin-xandaq', 'yaqin-tovon', 'yaqin-gisht', 'yaqin-suv']));
+  }
+});

@@ -238,6 +238,23 @@ export class Stage {
     const [wx, wy, wz] = this.world(x, up, y);
     this.plants.push({ kind, x: wx, y: wy, z: wz, ...more, turn: this.turned + (more.turn ?? 0) });
   }
+  /** The farthest points of everything that stands here, in metres: what a camera has to keep in the picture. */
+  outline(): Vector3[] {
+    const ways = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new Vector3(x, y, z)))).filter((w) => w.lengthSq() > 0);
+    const best = ways.map((w) => ({ x: w.x, y: w.y, z: w.z, far: -Infinity, at: [0, 0, 0] as Vec }));
+    for (const { points } of this.parts.values())
+      for (let i = 0; i < points.length; i += 3) {
+        const [x, y, z] = [points[i] as number, points[i + 1] as number, points[i + 2] as number];
+        for (const b of best) {
+          const far = x * b.x + y * b.y + z * b.z;
+          if (far > b.far) {
+            b.far = far;
+            b.at = [x, y, z];
+          }
+        }
+      }
+    return best.map((b) => new Vector3(...b.at));
+  }
   lawn(x: number, y: number, w: number, d: number): void {
     const [a, b] = [this.world(x, 0, y), this.world(x + w, 0, y + d)];
     this.grass.push([Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.abs(b[0] - a[0]), Math.abs(b[2] - a[2])]);

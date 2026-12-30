@@ -122,6 +122,7 @@ export function gardenSheet(house: House): Sheet {
   const size = total(yard) / 62;
   const shapes = ground(yard, false);
   shapes.push(text(h.x + h.w / 2, h.y + h.d / 2, 'UY', size * 1.9, { bold: true }), text(h.x + h.w / 2, h.y + h.d / 2 + size * 1.7, sizeText(h.w, h.d), size * 1.05));
+  if (house.porch) shapes.push(text(h.x + h.w / 2, h.y + h.d / 2 + size * 3.1, `shundan ayvon ${metres(house.porch)} m`, size * 0.9));
   shapes.push(text(W / 2, total(yard) - yard.street.road * 0.42, `Ko‘cha (${SIDE_NAME[streetOf(house)]} tomon)`, size * 1.2));
   for (const i of plotItems(house)) shapes.push(...badge(i.x, i.y, i.n, size));
   shapes.push(...chains(yard, size, [0, h.x, h.x + h.w, W], [0, h.y, h.y + h.d, D]));
