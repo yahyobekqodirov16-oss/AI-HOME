@@ -5,7 +5,7 @@ const INK: Partial<Record<Ink, string>> = {
   ink: 'var(--ink)',
   soft: 'var(--muted)',
   line: 'var(--line)',
-  wall: 'var(--ink)',
+  wall: 'var(--wall)',
   paper: 'var(--sheet)',
   floor: 'var(--field)',
   glass: 'var(--glass)',
@@ -13,7 +13,7 @@ const INK: Partial<Record<Ink, string>> = {
 };
 const color = (ink: Ink | undefined) => (ink ? (INK[ink] ?? ink) : 'none');
 
-function draw(s: Shape, i: number) {
+export function drawShape(s: Shape, i: number) {
   if (s.t === 'poly')
     return (
       <polygon
@@ -63,7 +63,7 @@ export const SheetSvg = ({ sheet, wide }: { sheet: Sheet; wide?: number }) => (
     aria-label={sheet.name}
     style={{ display: 'block', width: wide ?? '100%', maxWidth: 'none' }}
   >
-    {sheet.shapes.map(draw)}
+    {sheet.shapes.map(drawShape)}
   </svg>
 );
 

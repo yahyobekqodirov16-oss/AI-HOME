@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { FRONT_LOOK } from '../../shared/drawing.js';
 import { LAYER_INK } from '../../shared/detail-drawings.js';
 import { DOOR, ENTRY, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type LayerLook } from '../../shared/house-details.js';
-import { ENTRY_STEPS, FLIGHT, RISE, STAIR, type House } from '../../shared/house-maker.js';
+import { ENTRY_STEPS, STAIR, type House, type Tall } from '../../shared/house-maker.js';
 import { formatNumber } from '../../shared/format.js';
 import { type Mark3D, type Shot } from './still.js';
 import { brickTexture, grainTexture, matte, photoSize, realSize, woodTexture, type Photo } from './surfaces.js';
@@ -160,34 +160,34 @@ function doorPart(b: Part, d: Detail): Shot['way'] {
 }
 
 /** Points of a flight from the side, [along, up], as on the drawing of the section. */
-function flight(count: number): [number, number][] {
-  const lean = Math.hypot(1, RISE / STAIR.going) * STAIR.slab;
+function flight(count: number, riser: number): [number, number][] {
+  const lean = Math.hypot(1, riser / STAIR.going) * STAIR.slab;
   const points: [number, number][] = [[0, 0]];
   for (let i = 1; i <= count; i++) {
-    points.push([(i - 1) * STAIR.going, i * RISE]);
-    points.push([i * STAIR.going, i * RISE]);
+    points.push([(i - 1) * STAIR.going, i * riser]);
+    points.push([i * STAIR.going, i * riser]);
   }
   const end = count * STAIR.going;
-  points.push([end, count * RISE - lean], [(lean / RISE) * STAIR.going, 0]);
+  points.push([end, count * riser - lean], [(lean / riser) * STAIR.going, 0]);
   return points;
 }
 const tilePaint = (b: Part): Paint => ({ material: new MeshStandardMaterial({ color: '#d5d3cd', roughness: 0.38, map: b.maps.fine }), size: 0.9 });
 const concretePaint = (b: Part): Paint => ({ material: matte('#a9a59c', b.maps.fine), size: 1.2 });
 
-function stairsPart(b: Part): Shot['way'] {
-  const n = FLIGHT - 1;
+function stairsPart(b: Part, { perFlight, riser }: Tall): Shot['way'] {
+  const n = perFlight - 1;
   const run = n * STAIR.going;
   const [B, G, L] = [STAIR.width, STAIR.gap, STAIR.landing];
   const all = 2 * B + G;
-  const mid = FLIGHT * RISE;
+  const mid = perFlight * riser;
   const concrete = concretePaint(b);
   const tile = tilePaint(b);
   const steel = metal('#3b3d40', 0.45);
   const wood: Paint = { material: new MeshStandardMaterial({ color: '#b98a55', map: b.maps.grain, roughness: 0.5 }), size: [2.2, 0.3] };
   // The first flight is the nearer one and goes up to the right.
-  b.pulled(flight(n), B + G, B, concrete);
+  b.pulled(flight(n, riser), B + G, B, concrete);
   const upper = new Part(b.maps);
-  upper.pulled(flight(n), 0, B, concrete);
+  upper.pulled(flight(n, riser), 0, B, concrete);
   const back = upper.group;
   back.rotation.y = Math.PI;
   back.position.copy(v(run, mid, B));
@@ -198,8 +198,8 @@ function stairsPart(b: Part): Shot['way'] {
   b.box(-600, 2 * mid - 300, 0, 600, 300, B, concrete);
   b.box(-600, 2 * mid - 2, 0, 600, 12, B, tile);
   for (let i = 1; i <= n; i++) {
-    b.box((i - 1) * STAIR.going - 15, i * RISE - 2, B + G, STAIR.going + 15, 12, B, tile);
-    b.box(run - i * STAIR.going, mid + i * RISE - 2, 0, STAIR.going + 15, 12, B, tile);
+    b.box((i - 1) * STAIR.going - 15, i * riser - 2, B + G, STAIR.going + 15, 12, B, tile);
+    b.box(run - i * STAIR.going, mid + i * riser - 2, 0, STAIR.going + 15, 12, B, tile);
   }
   /** A handrail straight between two points, with its posts. */
   const rail = (x1: number, up1: number, x2: number, up2: number, z: number) => {
@@ -211,50 +211,50 @@ function stairsPart(b: Part): Shot['way'] {
     for (let i = 0; i <= posts; i++) {
       const x = x1 + ((x2 - x1) * i) / posts;
       const up = up1 + ((up2 - up1) * i) / posts;
-      const foot = up - RISE;
-      b.box(x - 7, foot, z - 7, 14, STAIR.rail + RISE, 14, steel);
+      const foot = up - riser;
+      b.box(x - 7, foot, z - 7, 14, STAIR.rail + riser, 14, steel);
     }
   };
-  rail(20, RISE, run - 20, n * RISE + RISE, B + G - 30);
-  rail(run - 20, mid + RISE, 20, 2 * mid, B - 30);
+  rail(20, riser, run - 20, n * riser + riser, B + G - 30);
+  rail(run - 20, mid + riser, 20, 2 * mid, B - 30);
   const near = all + 160;
   b.see(v(-300, 0, all), v(run + L, 0, all), v(0, 2 * mid + STAIR.rail, B), v(run + L, mid, 0));
   b.size(`${n} × ${STAIR.going} = ${run} mm`, v(0, 0, near), v(run, 0, near));
   b.size(`Maydoncha ${L} mm`, v(run, mid + 12, all + 60), v(run + L, mid + 12, all + 60));
   b.size(`Marsh eni ${B} mm`, v(-90, 0, B + G), v(-90, 0, all));
   b.size(`${Math.round(mid)} mm`, v(run + L + 120, 0, all), v(run + L + 120, mid, all));
-  b.size(`To‘siq ${STAIR.rail} mm`, v(run * 0.1, RISE, B + G), v(run * 0.1, RISE + STAIR.rail, B + G));
+  b.size(`To‘siq ${STAIR.rail} mm`, v(run * 0.1, riser, B + G), v(run * 0.1, riser + STAIR.rail, B + G));
   b.size(`Jami ${Math.round(2 * mid)} mm`, v(-760, 0, B), v(-760, 2 * mid, B));
   return [-0.5, 0.42, 1];
 }
-function stepPart(b: Part): Shot['way'] {
+function stepPart(b: Part, { riser }: Tall): Shot['way'] {
   const wide = 620;
   const g = STAIR.going;
   const steel = metal('#3b3d40', 0.45);
-  b.pulled(flight(3).map(([x, up]): [number, number] => [x, up]), 0, wide, concretePaint(b));
+  b.pulled(flight(3, riser).map(([x, up]): [number, number] => [x, up]), 0, wide, concretePaint(b));
   const tile = tilePaint(b);
   const glue: Paint = { material: matte('#8f8a80') };
   for (let i = 1; i <= 3; i++) {
     // The tile ends before the glue, and the glue before the concrete, so that each is seen.
-    b.box((i - 1) * g - 12, i * RISE, 90, g + 12, 8, wide - 90, glue);
-    b.box((i - 1) * g - 20, i * RISE + 8, 190, g + 8, 10, wide - 190, tile, 3);
-    b.box((i - 1) * g - 20, (i - 1) * RISE + (i > 1 ? 18 : 0), 190, 10, RISE - (i > 1 ? 10 : -8), wide - 190, tile, 2);
+    b.box((i - 1) * g - 12, i * riser, 90, g + 12, 8, wide - 90, glue);
+    b.box((i - 1) * g - 20, i * riser + 8, 190, g + 8, 10, wide - 190, tile, 3);
+    b.box((i - 1) * g - 20, (i - 1) * riser + (i > 1 ? 18 : 0), 190, 10, riser - (i > 1 ? 10 : -8), wide - 190, tile, 2);
   }
   const top = 520;
   for (let i = 0; i < 7; i++) {
     const x = 60 + i * RAIL_STEP;
     const k = Math.min(3, Math.floor(x / g) + 1);
-    b.box(x - 8, k * RISE + 18, wide - 60, 16, top + (x / g) * RISE + RISE - k * RISE, 16, steel, 4);
+    b.box(x - 8, k * riser + 18, wide - 60, 16, top + (x / g) * riser + riser - k * riser, 16, steel, 4);
   }
   const depth = STAIR.slab;
-  b.see(v(-60, 0, wide), v(3 * g, 3 * RISE + top, wide), v(3 * g, 0, wide), v(-60, RISE + top, wide), v(3 * g, 3 * RISE, 0));
-  b.size(`${g} mm`, v(0, RISE + 18, wide + 50), v(g, RISE + 18, wide + 50));
-  b.size(`${formatNumber(RISE, 1)} mm`, v(-70, 0, wide), v(-70, RISE, wide));
-  b.size(`${RAIL_STEP} mm`, v(60 + 2 * RAIL_STEP, 3 * RISE + top * 0.45, wide - 50), v(60 + 3 * RAIL_STEP, 3 * RISE + top * 0.45, wide - 50));
-  b.note('Plitka 10 mm', v(0.45 * g, RISE + 18, 300));
-  b.note('Yelim 8 mm', v(0.45 * g, RISE + 8, 135));
-  b.note(`To‘siq ustigacha ${STAIR.rail} mm`, v(60 + 6 * RAIL_STEP, 3 * RISE + top + RISE, wide - 50));
-  b.note(`Beton plita ${depth} mm`, v(2.6 * g, 1.75 * RISE, wide));
+  b.see(v(-60, 0, wide), v(3 * g, 3 * riser + top, wide), v(3 * g, 0, wide), v(-60, riser + top, wide), v(3 * g, 3 * riser, 0));
+  b.size(`${g} mm`, v(0, riser + 18, wide + 50), v(g, riser + 18, wide + 50));
+  b.size(`${formatNumber(riser, 1)} mm`, v(-70, 0, wide), v(-70, riser, wide));
+  b.size(`${RAIL_STEP} mm`, v(60 + 2 * RAIL_STEP, 3 * riser + top * 0.45, wide - 50), v(60 + 3 * RAIL_STEP, 3 * riser + top * 0.45, wide - 50));
+  b.note('Plitka 10 mm', v(0.45 * g, riser + 18, 300));
+  b.note('Yelim 8 mm', v(0.45 * g, riser + 8, 135));
+  b.note(`To‘siq ustigacha ${STAIR.rail} mm`, v(60 + 6 * RAIL_STEP, 3 * riser + top + riser, wide - 50));
+  b.note(`Beton plita ${depth} mm`, v(2.6 * g, 1.75 * riser, wide));
   return [-0.55, 0.5, 1];
 }
 function entrancePart(b: Part, house: House): Shot['way'] {
@@ -344,9 +344,9 @@ function partOf(b: Part, d: Detail, house: House): Shot['way'] {
     : d.kind === 'door'
       ? doorPart(b, d)
       : d.kind === 'stairs'
-        ? stairsPart(b)
+        ? stairsPart(b, house.tall)
         : d.kind === 'step'
-          ? stepPart(b)
+          ? stepPart(b, house.tall)
           : d.kind === 'entrance'
             ? entrancePart(b, house)
             : d.kind === 'floor'

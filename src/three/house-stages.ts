@@ -13,7 +13,7 @@ import {
   Vector3,
 } from 'three';
 import { columns, metres, placeOnPlot } from '../../shared/drawing.js';
-import { CEILING, PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
+import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
 import {
   BASE,
   FLAT,
@@ -157,8 +157,9 @@ function earth(b: Builder, house: House, edge: number, level: number, around = 2
 }
 
 function walls(b: Builder, house: House, index: number): void {
+  const { ceiling } = house.tall;
   const floor = house.floors[index] as HouseFloor;
-  const base = PLINTH + index * (CEILING + SLAB);
+  const base = PLINTH + index * (ceiling + SLAB);
   for (const w of floor.walls) {
     const upright = w.x1 === w.x2;
     const t = w.thickness;
@@ -172,16 +173,16 @@ function walls(b: Builder, house: House, index: number): void {
     for (const g of gaps) {
       const start = (upright ? g.y : g.x) - g.width / 2;
       const head = g.sill + g.height;
-      put(at, 0, start - at, CEILING, 'brick');
+      put(at, 0, start - at, ceiling, 'brick');
       put(start, 0, g.width, g.sill, 'brick');
-      put(start, head + LINTEL.height, g.width, CEILING - head - LINTEL.height, 'brick');
+      put(start, head + LINTEL.height, g.width, ceiling - head - LINTEL.height, 'brick');
       const embed = g.width > 1500 ? 350 : 250;
       put(start - embed, head, g.width + 2 * embed, LINTEL.height, 'concrete', 6);
       at = start + g.width;
     }
-    put(at, 0, to - at, CEILING, 'brick');
+    put(at, 0, to - at, ceiling, 'brick');
   }
-  for (const c of cores(house)) b.box(c.x - c.w / 2 - 8, base, c.y - c.d / 2 - 8, c.w + 16, CEILING, c.d + 16, 'concrete');
+  for (const c of cores(house)) b.box(c.x - c.w / 2 - 8, base, c.y - c.d / 2 - 8, c.w + 16, ceiling, c.d + 16, 'concrete');
 }
 function base(b: Builder, house: House): void {
   b.box(-o, 0, -o, house.outerW, PLINTH, house.outerD, 'concrete');
@@ -190,7 +191,8 @@ function base(b: Builder, house: House): void {
 }
 /** Belt and slab over a storey. `open`: the front part still shows its steel. */
 function plate(b: Builder, house: House, index: number, open = false): void {
-  const up = PLINTH + index * (CEILING + SLAB) + CEILING;
+  const { ceiling } = house.tall;
+  const up = PLINTH + index * (ceiling + SLAB) + ceiling;
   for (const [x, y, w, d] of strips(house, o, WALL.middle)) b.box(x, up, y, w, SLAB, d, 'fresh');
   const { lines } = carriers(house);
   const edges = [0, ...lines.flatMap((y) => [y - WALL.middle / 2, y + WALL.middle / 2]), house.d];
@@ -221,13 +223,14 @@ const sizes = (house: House, up: number, more = 900): Mark[] => {
 };
 
 function make(b: Builder, house: House, id: StagePicture): Site {
+  const { ceiling } = house.tall;
   const { group } = b;
   const { Lx, Ly, lines, diagonal } = carriers(house);
   const f = foundation(house);
   const [x0, x1, y0, y1] = [-o / 2, house.w + o / 2, -o / 2, house.d + o / 2];
   const site = (marks: Mark[], frame: Point[], way: Site['way'] = [0.55, 0.62, 1]): Site => ({ group, marks, frame, way });
   const last = house.floors.length - 1;
-  const top = PLINTH + house.floors.length * (CEILING + SLAB);
+  const top = PLINTH + house.floors.length * (ceiling + SLAB);
 
   if (id === 'yer') {
     const p = placeOnPlot(house);
@@ -328,19 +331,19 @@ function make(b: Builder, house: House, id: StagePicture): Site {
     const index = id === 'devor1' ? 0 : 1;
     for (let i = 0; i <= index; i++) walls(b, house, i);
     for (let i = 0; i < index; i++) plate(b, house, i);
-    const low = PLINTH + index * (CEILING + SLAB);
+    const low = PLINTH + index * (ceiling + SLAB);
     const own = g[index];
     const window = (house.floors[index] as HouseFloor).gaps.find((x: HouseGap) => x.wall === 'janub' && x.kind === 'window' && x.height > 1000);
     return site(
       [
         ...sizes(house, 0),
-        { text: `${CEILING} mm, ${CEILING / 75} qator`, from: [-o - 500, low, house.d + o], to: [-o - 500, low + CEILING, house.d + o] },
+        { text: `${ceiling} mm, ${ceiling / 75} qator`, from: [-o - 500, low, house.d + o], to: [-o - 500, low + ceiling, house.d + o] },
         ...(window ? [{ text: `Deraza ${window.width} × ${window.height}`, from: [window.x, low + window.sill + window.height / 2, house.d + o] as Point }] : []),
         ...(window ? [{ text: `Peremichka ${LINTEL.height} mm`, from: [window.x + window.width / 2, low + window.sill + window.height + 110, house.d + o] as Point }] : []),
-        ...(own ? [{ text: `Tashqi devor 380 mm, ${n(own.outer)} m²`, from: [house.w * 0.6, low + CEILING, -o / 2] as Point }, { text: `Ichki 250 mm, ${n(own.middle)} m²`, from: [house.w * 0.35, low + CEILING, lines[0] ?? 0] as Point }] : []),
-        ...(cores(house).length ? [{ text: 'Temir-beton o‘zak', from: [house.w + o / 2, low + CEILING, house.d + o / 2] as Point }] : []),
+        ...(own ? [{ text: `Tashqi devor 380 mm, ${n(own.outer)} m²`, from: [house.w * 0.6, low + ceiling, -o / 2] as Point }, { text: `Ichki 250 mm, ${n(own.middle)} m²`, from: [house.w * 0.35, low + ceiling, lines[0] ?? 0] as Point }] : []),
+        ...(cores(house).length ? [{ text: 'Temir-beton o‘zak', from: [house.w + o / 2, low + ceiling, house.d + o / 2] as Point }] : []),
       ],
-      around(house, 0, low + CEILING, 900),
+      around(house, 0, low + ceiling, 900),
       [0.5, 0.8, 1],
     );
   }

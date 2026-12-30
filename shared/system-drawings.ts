@@ -1,7 +1,8 @@
 /** Drawings of the plot with its garden, the pipes in the ground, the sun, and heating, water and electricity on every storey. */
 import { SMALL, box, chain, columns, fit, furniture, metres, opening, roomNumber, scaled, sizeText, type Ink, type Shape, type Sheet } from './drawing.js';
-import { CEILING, WALL, type House, type HouseFloor } from './house-maker.js';
+import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { PLACE, SIDE_NAME, electricPlan, heatPlan, northTurn, radiators, streetOf, sunDays, waterPlan, type Edge, type Line, type Socket } from './systems.js';
+import { isBuilding } from './yard-things.js';
 import { makeYard, type AreaKind, type PipeKind, type Yard } from './yard.js';
 
 const rad = Math.PI / 180;
@@ -63,12 +64,17 @@ function ground(yard: Yard, pale: boolean): Shape[] {
   }
   shapes.push(box(from, D - t, W - from, t, { fill: 'wall' }));
   shapes.push(box(h.x, h.y, h.w, h.d, { fill: 'paper', stroke: 'ink', width: line * 2.4 }));
-  for (const s of yard.sheds) shapes.push(box(s.x, s.y, s.w, s.d, { fill: s.kind === 'qozonxona' ? 'paper' : 'none' as Ink, stroke: s.kind === 'qozonxona' ? 'ink' : 'soft', width: s.kind === 'qozonxona' ? line * 2 : line }));
+  for (const s of yard.sheds) {
+    const closed = s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'tandir');
+    shapes.push(box(s.x, s.y, s.w, s.d, { fill: s.kind === 'hovuz' ? light('#a9d3e6') : closed ? 'paper' : 'none' as Ink, stroke: closed ? 'ink' : 'soft', width: closed ? line * 2 : line }));
+  }
   if (!pale)
     for (const p of yard.trees)
       shapes.push({ t: 'circle', x: p.x, y: p.y, r: p.r, fill: CROWN[p.kind] ?? '#b7d3a0', stroke: '#6f8f5a', width: line / 2 }, { t: 'circle', x: p.x, y: p.y, r: Math.min(110, p.r / 3), fill: '#5b4630' });
   return shapes;
 }
+/** The plot without numbers, for moving things on it by finger. */
+export const plotShapes = (yard: Yard): Shape[] => ground(yard, false);
 const chains = (yard: Yard, size: number, x: number[], y: number[]): Shape[] => {
   const k = size / SMALL;
   const at = (points: number[], line: number, vertical: boolean) => chain(points.map((p) => p / k), line / k, vertical, SMALL, k).map((s) => scaled(s, k));
@@ -129,6 +135,7 @@ export function pipesSheet(house: House): Sheet {
   const shapes = ground(yard, true);
   shapes.push(text(h.x + h.w / 2, h.y + h.d / 2, 'UY', size * 1.9, { bold: true }));
   const boiler = yard.sheds.find((s) => s.kind === 'qozonxona');
+  for (const s of yard.sheds) if (isBuilding(s.kind)) shapes.push(text(s.x + s.w / 2, s.y + s.d / 2 + size * 0.3, s.name, fit(s.name, size, s.w * 0.9)));
   if (boiler) shapes.push(text(boiler.x + boiler.w / 2, boiler.y + boiler.d / 2 + size * 0.3, 'Qozonxona', fit('Qozonxona', size, boiler.w * 0.9)));
   for (const p of yard.pipes) shapes.push(...stroke(p.points, PIPE_INK[p.kind], p.kind === 'kanalizatsiya' ? 170 : 110, p.kind === 'elektr'));
   const seen = new Set<string>();
@@ -211,7 +218,7 @@ export function sunSheet(house: House): Sheet {
   return { name: 'Quyosh yo‘li', x: -1300, y: -1160, w: 2600, h: 2320, shapes };
 }
 /** How deep the sun comes through a window that looks to the south, at noon in June and in December. */
-export function raySheet(sill: number, height: number, name: string): Sheet {
+export function raySheet(sill: number, height: number, name: string, ceiling: number): Sheet {
   const deep = 5600;
   const wall = WALL.outer;
   const head = sill + height;
@@ -219,8 +226,8 @@ export function raySheet(sill: number, height: number, name: string): Sheet {
   const shapes: Shape[] = [
     box(-1500, 0, deep + 1500, 160, { fill: 'floor', stroke: 'ink', width: 12 }),
     box(-wall, y(sill), wall, sill, { fill: 'wall' }),
-    box(-wall, y(CEILING), wall, CEILING - head, { fill: 'wall' }),
-    box(-wall, y(CEILING) - 200, deep + wall, 200, { fill: 'floor', stroke: 'ink', width: 12 }),
+    box(-wall, y(ceiling), wall, ceiling - head, { fill: 'wall' }),
+    box(-wall, y(ceiling) - 200, deep + wall, 200, { fill: 'floor', stroke: 'ink', width: 12 }),
     box(-wall / 2 - 35, y(head), 70, height, { fill: 'glass', stroke: 'ink', width: 10 }),
   ];
   const [june, , december] = sunDays();
@@ -238,7 +245,7 @@ export function raySheet(sill: number, height: number, name: string): Sheet {
     shapes.push(text(n === 1 ? 1500 : 3300, y(n === 1 ? 2250 : 1500), `${month}: ${metres(day.noon * 1000, 0)}°, ${reach > 0 ? `${metres(reach, 1)} m ichkariga` : 'xonaga kirmaydi'}`, 190, { ink, bold: true }));
   }
   shapes.push(text(deep * 0.86, -1250, 'xona ichi', 190, { ink: 'soft' }), text(-1000, -250, 'tashqari', 190, { ink: 'soft' }));
-  return { name, x: -1700, y: y(CEILING) - 1300, w: deep + 1900, h: CEILING + 2700, shapes };
+  return { name, x: -1700, y: y(ceiling) - 1300, w: deep + 1900, h: ceiling + 2700, shapes };
 }
 
 // ---- Storeys

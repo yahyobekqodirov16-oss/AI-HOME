@@ -1,4 +1,5 @@
-import { ChevronRight, House, Info, LayoutGrid, Search, Tag, TriangleAlert } from 'lucide-react';
+import { Box, ChevronRight, House, Info, LayoutGrid, Tag, TriangleAlert } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Button, Spinner } from './Button.js';
@@ -36,8 +37,8 @@ export function Page({
 }
 
 const TABS = [
-  ['/', 'Bosh sahifa', Search],
-  ['/house', 'Uyim', House],
+  ['/', 'Bosh sahifa', House],
+  ['/house', 'Uyim', Box],
   ['/materials', 'Narxlar', Tag],
   ['/tools', 'Yana', LayoutGrid],
 ] as const;
@@ -154,14 +155,15 @@ export function Segments<T extends string>({
   onChange,
 }: {
   label: string;
-  options: readonly (readonly [T, string])[];
+  options: readonly (readonly [T, string, LucideIcon?])[];
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
     <div className="segments" role="group" aria-label={label}>
-      {options.map(([id, name]) => (
+      {options.map(([id, name, Icon]) => (
         <button key={id} type="button" aria-pressed={id === value} onClick={() => onChange(id)}>
+          {Icon && <Icon size={18} aria-hidden="true" />}
           {name}
         </button>
       ))}

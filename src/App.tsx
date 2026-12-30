@@ -1,3 +1,4 @@
+import { BuildingPage, PlotPage } from './pages/house/YardPages.js';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api/client.js';
@@ -9,6 +10,10 @@ import { webApp } from './lib/telegram.js';
 import { AdminHome } from './pages/admin/AdminHome.js';
 import { AdminData } from './pages/admin/data.js';
 import { ImportPage } from './pages/admin/ImportPage.js';
+import { CustomerPage, CustomersPage } from './pages/admin/CustomersPages.js';
+import { LimitsPage } from './pages/admin/LimitsPage.js';
+import { OrdersPage } from './pages/admin/OrdersPage.js';
+import { StalePage } from './pages/admin/StalePage.js';
 import { LabourPage } from './pages/admin/LabourPage.js';
 import { LeadsPage } from './pages/admin/LeadsPage.js';
 import { AdminStoriesPage } from './pages/admin/StoriesPage.js';
@@ -27,20 +32,20 @@ import { StudioPage } from './pages/project/StudioPage.js';
 import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/StoryPages.js';
 import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
 import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
-import { HousePlanPage } from './pages/HousePlanPage.js';
+import { RoomPage } from './pages/design/RoomPage.js';
 import { HouseCatalogPage } from './pages/house/CatalogPage.js';
 import { HouseData } from './pages/house/data.js';
 import {
   HouseFrontPage,
-  HouseInsidePage,
+  HouseDesignPage,
   HouseListsPage,
   HouseMaterialsPage,
   HousePage,
   HouseSchemePage,
-  PlotPage,
+ 
 } from './pages/house/HousePages.js';
 import { HouseQuestionsPage } from './pages/house/QuestionsPage.js';
-import { InteriorPage, StartPage } from './pages/StartPages.js';
+import { BuildingsPage, InteriorPage, StartPage } from './pages/StartPages.js';
 import { WizardPage } from './pages/WizardPage.js';
 
 const MAIN_SCREENS = ['/', '/house', '/materials', '/tools'];
@@ -92,13 +97,16 @@ function Screens() {
         <Route path="/" element={<HomePage />} />
         <Route path="/start" element={<StartPage />} />
         <Route path="/start/interior" element={<InteriorPage />} />
+        <Route path="/start/building" element={<BuildingsPage />} />
+        <Route path="/building/:kind" element={<BuildingPage />} />
+        <Route path="/room/:kind" element={<RoomPage />} />
         <Route path="/house/new" element={<HouseQuestionsPage />} />
         <Route path="/house/edit" element={<HouseQuestionsPage />} />
         <Route path="/house" element={<HouseData />}>
           <Route index element={<HousePage />} />
           <Route path="plan" element={<HouseSchemePage />} />
           <Route path="front" element={<HouseFrontPage />} />
-          <Route path="inside" element={<HouseInsidePage />} />
+          <Route path="design" element={<HouseDesignPage />} />
           <Route path="plot" element={<PlotPage />} />
           <Route path="materials/rooms" element={<HouseListsPage />} />
           <Route path="materials" element={<HouseMaterialsPage />} />
@@ -108,7 +116,6 @@ function Screens() {
         <Route path="/materials" element={<RawMaterialsPage />} />
         <Route path="/materials/:id" element={<MaterialPage />} />
         <Route path="/tools" element={<ToolsPage />} />
-        <Route path="/tools/plan" element={<HousePlanPage />} />
         <Route path="/tools/calc" element={<CalculatorsPage />} />
         <Route path="/tools/calc/:id" element={<CalculatorPage />} />
         <Route path="/tools/styles" element={<StylesPage />} />
@@ -147,8 +154,13 @@ function Screens() {
               <Route path="plan" element={<PlanPage />} />
             </Route>
             <Route path="stats" element={<StatsPage />} />
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="customers" element={<CustomersPage />} />
+            <Route path="customers/:id" element={<CustomerPage />} />
+            <Route path="limits" element={<LimitsPage />} />
             <Route element={<AdminData />}>
               <Route path="labour" element={<LabourPage />} />
+              <Route path="stale" element={<StalePage />} />
               <Route path="unpriced" element={<UnpricedPage />} />
               <Route path="shops" element={<ShopsPage />} />
               <Route path="shops/new" element={<ShopFormPage />} />
@@ -168,7 +180,7 @@ function Screens() {
 function applyTheme() {
   const dark = webApp()?.colorScheme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const color = dark ? '#000000' : '#ffffff';
+  const color = dark ? '#161412' : '#f8f7f3';
   webApp()?.setHeaderColor?.(color);
   webApp()?.setBackgroundColor?.(color);
 }

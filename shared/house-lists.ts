@@ -1,7 +1,8 @@
 /** Tables of the house catalog: rooms, finishes, openings and material quantities, all counted from the same house. */
 import { calculateWith, CALCULATORS, type CalcLine } from './calculators.js';
+import { FLOORS, WALLS, by, lookOf } from './house-look.js';
 import { FRONT_LOOK, areaText, roomNumber, sizeText, wallTop } from './drawing.js';
-import { CEILING, PLINTH, WALL, type House, type HouseFloor, type HouseSpace, type RoomUse } from './house-maker.js';
+import { PLINTH, WALL, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
 import { bricks, masonry, mortar, pitchedRoof } from './house-stages.js';
 import { RAW_MATERIALS } from './raw-materials.js';
 
@@ -14,19 +15,12 @@ export interface RoomRow {
   floor: number;
   walls: number;
   floorFinish: string;
+  /** `Laminat`, `Parket` or `Plitka`: what is counted for it. */
+  floorKind: 'Laminat' | 'Parket' | 'Plitka';
   wallFinish: string;
+  /** `Bo‘yoq` with its colour, `Plitka` to the ceiling, or a facing over the plaster. */
+  wallKind: 'Bo‘yoq' | 'Plitka' | 'Qoplama';
 }
-type Finish = 'laminat' | 'plitka';
-const FLOOR: Record<RoomUse, Finish> = {
-  bedroom: 'laminat',
-  living: 'laminat',
-  office: 'laminat',
-  kitchen: 'plitka',
-  hallway: 'plitka',
-  stairs: 'plitka',
-  storage: 'plitka',
-  bathroom: 'plitka',
-};
 const m2 = (mm2: number) => mm2 / 1e6;
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -43,13 +37,24 @@ function holes(floor: HouseFloor, room: HouseSpace): number {
       .map((g) => m2(g.width * g.height)),
   );
 }
+/** What the customer has chosen for the floor and the walls of this room. */
+function finishOf(house: House, room: HouseSpace): Pick<RoomRow, 'floorFinish' | 'floorKind' | 'wallFinish' | 'wallKind'> {
+  const look = lookOf(house.input, room);
+  const floor = by(FLOORS, look.floor);
+  const wall = by(WALLS, look.wall);
+  const own = { floorFinish: floor.name, floorKind: floor.kind };
+  if (room.use === 'bathroom') return { ...own, wallFinish: 'Plitka', wallKind: 'Plitka' };
+  if ('map' in wall) return { ...own, wallFinish: `${wall.name} ko‘rinishli qoplama`, wallKind: 'Qoplama' };
+  return { ...own, wallFinish: `Bo‘yoq, ${wall.name.toLowerCase()}`, wallKind: 'Bo‘yoq' };
+}
 export function roomRows(house: House): RoomRow[] {
+  const { ceiling } = house.tall;
   return house.floors.flatMap((floor, f) =>
     floor.rooms.map((room, i) => {
       // Stairs are open to the corridor, so one of their walls is not there, nor the piece of the corridor wall.
       const stairs = room.use === 'stairs' ? room.w : 0;
       const corridor = room.id.startsWith('yolak') ? sum(floor.rooms.filter((r) => r.use === 'stairs').map((r) => r.w)) : 0;
-      const wall = m2((2 * (room.w + room.d) - stairs - corridor) * CEILING) - holes(floor, room);
+      const wall = m2((2 * (room.w + room.d) - stairs - corridor) * ceiling) - holes(floor, room);
       return {
         id: room.id,
         number: roomNumber(f, i),
@@ -57,8 +62,7 @@ export function roomRows(house: House): RoomRow[] {
         size: sizeText(room.w, room.d),
         floor: m2(room.w * room.d),
         walls: wall,
-        floorFinish: FLOOR[room.use] === 'laminat' ? 'Laminat' : 'Plitka',
-        wallFinish: room.use === 'bathroom' ? 'Plitka' : 'Suvoq, bo‘yoq yoki oboy',
+        ...finishOf(house, room),
       };
     }),
   );
@@ -109,12 +113,13 @@ export interface HouseAreas {
   facade: number;
 }
 export function houseAreas(house: House): HouseAreas {
+  const { ceiling } = house.tall;
   const net = (floor: HouseFloor, thickness: number) => {
     const walls = floor.walls.filter((w) => w.thickness === thickness);
     const ids = new Set(walls.map((w) => w.id));
     // Corners of the outer walls are counted once: the middle line of the ring is exactly that.
     const length = sum(walls.map((w) => Math.abs(w.x2 - w.x1) + Math.abs(w.y2 - w.y1)));
-    return m2(length * CEILING) - sum(floor.gaps.filter((g) => ids.has(g.wall)).map((g) => m2(g.width * g.height)));
+    return m2(length * ceiling) - sum(floor.gaps.filter((g) => ids.has(g.wall)).map((g) => m2(g.width * g.height)));
   };
   const total = (thickness: number) => sum(house.floors.map((f) => net(f, thickness)));
   const outside = sum(house.floors.flatMap((f) => f.gaps.filter((g) => g.kind !== 'door').map((g) => m2(g.width * g.height))));
@@ -128,15 +133,24 @@ export function houseAreas(house: House): HouseAreas {
   };
 }
 
+/** Laminate and parquet: 7% goes into cuts, parquet laid as a herringbone needs 10%. */
+function boards(kind: 'Laminat' | 'Parket', floor: number): QuantityLine[] {
+  if (!floor) return [];
+  const area = floor * (kind === 'Parket' ? 1.1 : 1.07);
+  return [{ name: `${kind}, ${kind === 'Parket' ? 10 : 7}% zaxira`, value: area, unit: 'm²', digits: 1, packs: kind === 'Laminat' ? `${Math.ceil(area / 2)} × quti (2 m²)` : '' }];
+}
+const facing = (name: string, walls: number): QuantityLine => ({ name: `${name}, 10% zaxira`, value: walls * 1.1, unit: 'm²', digits: 1, packs: '' });
+
 /** Walls and finishes. Foundation, slabs, reinforcement and the roof are in house-stages.ts. */
 export function quantities(house: House): QuantityGroup[] {
   const areas = houseAreas(house);
   const rooms = roomRows(house);
-  const of = (finish: string) => rooms.filter((r) => r.floorFinish === finish);
-  const laminate = of('Laminat');
+  const of = (kind: RoomRow['floorKind']) => rooms.filter((r) => r.floorKind === kind);
   const tiled = of('Plitka');
-  const bathWall = sum(rooms.filter((r) => r.wallFinish === 'Plitka').map((r) => r.walls));
-  const painted = sum(rooms.map((r) => r.walls)) - bathWall;
+  const bathWall = sum(rooms.filter((r) => r.wallKind === 'Plitka').map((r) => r.walls));
+  const plastered = sum(rooms.map((r) => r.walls)) - bathWall;
+  const faced = rooms.filter((r) => r.wallKind === 'Qoplama');
+  const painted = plastered - sum(faced.map((r) => r.walls));
   const ceiling = sum(rooms.map((r) => r.floor));
   // The same walls as in the building stages: lintels and concrete cores are not brick.
   const own = masonry(house);
@@ -166,19 +180,14 @@ export function quantities(house: House): QuantityGroup[] {
     },
     {
       name: 'Ichki pardoz',
-      about: 'Suvoq 15 mm, bo‘yoq 2 qavat, plitka va laminat zaxirasi bilan.',
+      about: 'Suvoq 15 mm, bo‘yoq 2 qavat, siz tanlagan pol va devor bo‘yicha, zaxirasi bilan.',
       lines: [
-        pick(run('suvoq', { area: painted }), 'Gipsli bo‘lsa', 'Gipsli suvoq'),
+        pick(run('suvoq', { area: plastered }), 'Gipsli bo‘lsa', 'Gipsli suvoq'),
         pick(run('suvoq', { area: bathWall }), 'Sementli bo‘lsa', 'Sementli suvoq, hammom'),
         pick(run('boyoq', { area: painted + ceiling }), 'Bo‘yoq', 'Devor va shift bo‘yog‘i'),
         pick(run('styajka', { area: ceiling }), 'Qorishma', 'Pol styajkasi, 40 mm'),
-        {
-          name: 'Laminat',
-          value: sum(laminate.map((r) => r.floor)) * 1.07,
-          unit: 'm²',
-          digits: 1,
-          packs: `${Math.ceil((sum(laminate.map((r) => r.floor)) * 1.07) / 2)} × quti (2 m²)`,
-        },
+        ...(['Laminat', 'Parket'] as const).flatMap((kind) => boards(kind, sum(of(kind).map((r) => r.floor)))),
+        ...[...new Set(faced.map((r) => r.wallFinish))].map((name) => facing(name, sum(faced.filter((r) => r.wallFinish === name).map((r) => r.walls)))),
         pick(run('plitka', { area: tile }), 'Zaxira bilan maydon', 'Plitka, pol va hammom devori'),
         pick(glue, 'Yelim', 'Plitka yelimi'),
       ],
@@ -202,16 +211,15 @@ export function roomFinish(house: House, row: RoomRow): QuantityLine[] {
   const inside = (g: { x: number }) => g.x > room.x && g.x < room.x + room.w;
   const edge = (g: { y: number }) => Math.abs(g.y - room.y) < WALL.outer || Math.abs(g.y - room.y - room.d) < WALL.outer;
   const doors = sum(floor.gaps.filter((g) => g.kind !== 'window' && inside(g) && edge(g)).map((g) => g.width));
-  const wet = row.wallFinish === 'Plitka';
+  const wet = row.wallKind === 'Plitka';
   const list: QuantityLine[] = [pick(run('styajka', { area: row.floor }), 'Qorishma', 'Pol styajkasi, 40 mm')];
-  if (row.floorFinish === 'Laminat') {
-    const area = row.floor * 1.07;
+  if (row.floorKind !== 'Plitka') {
     list.push(
-      { name: 'Laminat, 7% zaxira', value: area, unit: 'm²', digits: 1, packs: `${Math.ceil(area / 2)} × quti (2 m²)` },
+      ...boards(row.floorKind, row.floor),
       { name: 'Plintus', value: (2 * (room.w + room.d) - doors) / 1000, unit: 'm', digits: 1, packs: '' },
     );
   }
-  const tile = (row.floorFinish === 'Plitka' ? row.floor : 0) + (wet ? row.walls : 0);
+  const tile = (row.floorKind === 'Plitka' ? row.floor : 0) + (wet ? row.walls : 0);
   if (tile)
     list.push(
       pick(run('plitka', { area: tile }), 'Zaxira bilan maydon', wet ? 'Plitka, pol va devor' : 'Plitka, pol'),
@@ -219,7 +227,9 @@ export function roomFinish(house: House, row: RoomRow): QuantityLine[] {
     );
   if (wet) list.push(pick(run('suvoq', { area: row.walls }), 'Sementli bo‘lsa', 'Sementli suvoq'));
   else list.push(pick(run('suvoq', { area: row.walls }), 'Gipsli bo‘lsa', 'Gipsli suvoq, 15 mm'));
-  list.push(pick(run('boyoq', { area: (wet ? 0 : row.walls) + row.floor }), 'Bo‘yoq', wet ? 'Shift bo‘yog‘i' : 'Devor va shift bo‘yog‘i'));
+  const plain = row.wallKind === 'Bo‘yoq';
+  if (row.wallKind === 'Qoplama') list.push(facing(row.wallFinish, row.walls));
+  list.push(pick(run('boyoq', { area: (plain ? row.walls : 0) + row.floor }), 'Bo‘yoq', plain ? 'Devor va shift bo‘yog‘i' : 'Shift bo‘yog‘i'));
   return list;
 }
 

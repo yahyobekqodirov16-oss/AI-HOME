@@ -7,6 +7,7 @@ export function parentOf(pathname: string, search = ''): string {
   if (lead?.[1]) return lead[1];
   if (pathname === '/catalogs') return '/house';
   if (pathname === '/house/new') return '/start';
+  if (pathname.startsWith('/room/')) return '/start/interior';
   const parts = pathname.split('/').filter(Boolean).slice(0, -1);
   if (parts.length === 1 && parts[0] === 'projects') return '/catalogs';
   return parts.length === 0 ? '/' : `/${parts.join('/')}`;

@@ -5,25 +5,27 @@ Telegram bot va Mini App: uyning rejasi, tashqi ko'rinishi va xonalari. Mijoz bu
 **Butun uy.** Yer o'lchami, qavat, yotoqxona soni va ko'rinishdan bitta uy modeli tuziladi (`shared/house-maker.ts`). Hamma narsa shu modeldan chiqadi, shuning uchun raqamlar hamma joyda bir xil:
 
 - 2D chizmalar: `shared/drawing.ts` (reja, fasadlar, kesim, yer), ekranda `SheetSvg`, PDF'da `server/pdf/house.ts`
-- 3D: tashqarisi `src/three/house-outside.ts`, ichi `vendor/floorcery` ning faqat ko'rish rejimi
+- 3D telefonda: uy va hovli `src/three` da, xonalar `vendor/openplan3d` da (OpenPlan3D asosida). Kompyuterdagi yuqori grafika `server/scene` dan chiqadi, ikkalasi bitta uy modelidan yasaladi
+- mijoz tanlovi (reja, o'lcham, shift, devor, pol, eshik, mebel, gilam): `shared/house-look.ts`, `shared/house-edit.ts`
+- hovli va undagi binolar: `shared/yard.ts`, `shared/yard-things.ts`, `shared/buildings.ts`
 - jadvallar va material miqdori: `shared/house-lists.ts`
 - qurilish bosqichlari (yer, xandaq, poydevor, devor, yopma, tom): o'lcham va miqdor `shared/house-stages.ts`, chizmalar `shared/stage-drawings.ts`, 3D rasmlar `src/three/house-stages.ts`
 
-**Uy katalogi.** Ilova umumiy ko'rinishni beradi, hamma tafsilot PDF'da: muqova rasmi, mundarija, hovli va ko'cha, qavatlar, xonalar joylashuvi, isitish, suv va elektr, har xona, fasadlar, deraza va eshiklar yaqindan, bosqichlar, jamlanma. Mijoz buyurtma beradi (`server/services/orders.ts`), rasmlarni serverdan tashqaridagi kompyuter chizadi (`render/README.md`, admin botga `/kompyuter` deb yozadi), oxirida server PDF yig'ib chatga yuboradi. Sahnalar `server/scene` da, bitta uy modelidan yasaladi. Butun uy, faqat interyer yoki faqat eksteryer olinadi. Mundarijadagi har yozuv aniq bitta bet, buni test tekshiradi. Har o'lcham yonida manbasi turadi: `aniq` (uy modelidan), `me'yor` (ShNQ 2.01.03-26, Qo'qon 8 ball), `odatiy` (boshlang'ich qiymat, muhandis tasdiqlaydi). Mustahkamlik hisoblanmaydi.
+**Uy katalogi.** Ilova umumiy ko'rinishni beradi, hamma tafsilot PDF'da: muqova rasmi, mundarija, hovli va ko'cha, qavatlar, xonalar joylashuvi, isitish, suv va elektr, har xona, fasadlar, deraza va eshiklar yaqindan, bosqichlar, jamlanma. Mijoz buyurtma beradi (`server/services/orders.ts`), rasmlarni serverdan tashqaridagi kompyuter chizadi (`render/README.md`, admin botga `/kompyuter` deb yozadi), oxirida server PDF yig'ib chatga yuboradi. Sahnalar `server/scene` da, bitta uy modelidan yasaladi. Butun uy, faqat interyer, faqat eksteryer, faqat hovli yoki bitta bino (garaj, yozgi oshxona, molxona, tovuqxona, tandir joyi, hovuz) olinadi. Tekshiruv varaqasi, suvni qochirish va ob-havo qoidalari manbalari bilan `shared/site-checks.ts` da. Mundarijadagi har yozuv aniq bitta bet, buni test tekshiradi. Har o'lcham yonida manbasi turadi: `aniq` (uy modelidan), `me'yor` (ShNQ 2.01.03-26, Qo'qon 8 ball), `odatiy` (boshlang'ich qiymat, muhandis tasdiqlaydi). Mustahkamlik hisoblanmaydi.
 
-Katalogdagi 3D rasmlarni telefon shu modeldan chizadi, AI rasmi ishlatilmaydi. Uy javoblari faqat telefonda saqlanadi, bazaga yozilmaydi. Poydevor, armatura va tom o'lchamlari odatiy boshlang'ich qiymat, ularni muhandis tasdiqlaydi. Gaz, suv va elektr hali yo'q. Ilova buni yozib turadi.
+AI rasmi ishlatilmaydi. Uy javoblari telefonda saqlanadi, bazaga faqat buyurtma bilan yoziladi. Poydevor, armatura va tom o'lchamlari odatiy boshlang'ich qiymat, ularni muhandis tasdiqlaydi. Suv, isitish va elektrning joylashuvi bor, hisobini muhandis qiladi. Ilova buni yozib turadi.
 
 **Hammom.** Mijoz xona o'lchamini, uslubni va smeta darajasini tanlaydi. Dastur material miqdorini va taxminiy narxni hisoblaydi, xona chizmasini chizadi va PDF katalogni chatga yuboradi. Rasm yuborilsa, rozilik bilan Gemini qisqa izoh yozadi.
 
 ## Bo'limlar
 
 - **Bosh sahifa**: "Boshlash", mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi).
-- **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer yoki bitta bo'lim.
+- **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer, faqat hovli, bitta bino yoki bitta bo'lim.
 - **Uyim** (`/house`): reja, 3D, tashqi ko'rinish, yer, material miqdori, katalog. Hammom kataloglari ham shu yerda.
 - **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
 - **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
 - **Narxlar** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
-- **Boshqaruv**: arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
+- **Boshqaruv**: katalog buyurtmalari, mijozlar, limitlar (Neon, Gemini, Vercel), eskirgan narxlar, arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
 
 Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "Ko'rinadi" qiladi, shundan keyin chiqadi. Rasmlar bazada, videolar Telegram'da turadi (20 MB gacha).
 
@@ -58,7 +60,7 @@ Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay bos
 ```bash
 npm run dev:api      # API, 3001-port
 npm run dev:web      # Mini App, /api so'rovlari 3001-portga o'tadi
-npm run dev:plan     # uy rejasi muharriri (vendor/floorcery), 5174-port
+npm run dev:3d       # xonalar 3D si (vendor/openplan3d), 5174-port
 npm run typecheck
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/aihome_test npm test
 ```

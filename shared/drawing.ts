@@ -5,8 +5,8 @@
  */
 import { formatNumber } from './format.js';
 import {
-  CEILING,
-  FLIGHT,
+  
+  
   PLINTH,
   SETBACK,
   SLAB,
@@ -156,6 +156,10 @@ export function furniture(item: HouseItem): Shape[] {
   switch (type) {
     case 'bed':
       return [whole, part(90, 90, w / 2 - 130, 380), part(w / 2 + 40, 90, w / 2 - 130, 380), stroke(0, 640, w, 640)];
+    case 'korpacha':
+      return [whole, stroke(0, 160, w, 160)];
+    case 'bathtub':
+      return [whole, part(70, 70, w - 140, d - 140), round(w - 260, d / 2, 50)];
     case 'sofa':
       return [whole, stroke(0, 220, w, 220), stroke(w / 2, 220, w / 2, d)];
     case 'wardrobe':
@@ -176,8 +180,8 @@ export function furniture(item: HouseItem): Shape[] {
         ...[0, 1].flatMap((i) => [round(w * 0.6 + i * 260, 190, 80), round(w * 0.6 + i * 260, 420, 80)]),
       ];
     case 'stair-u': {
-      // Two flights of eight steps with a landing by the outer wall.
-      const [landing, steps] = [STAIR.landing, FLIGHT - 1];
+      // Two flights with a landing by the outer wall.
+      const [landing, steps] = [STAIR.landing, Math.round((d - STAIR.landing) / STAIR.going)];
       const run = (d - landing) / steps;
       const half = w / 2;
       return [
@@ -411,7 +415,7 @@ export const FRONT_LOOK: Record<House['input']['front'], FrontLook> = {
   gishtli: { wall: '#b4694a', trim: '#f0e6da', roof: '#3b3532', plinth: '#6f5a50', finish: 'Pardoz g‘isht, bo‘yoqsiz' },
 };
 /** Height of the walls above the ground floor level, with the slab over the last storey. */
-export const wallTop = (house: House): number => house.floors.length * (CEILING + SLAB);
+export const wallTop = (house: House): number => house.floors.length * (house.tall.ceiling + SLAB);
 export const houseTop = (house: House): number => wallTop(house) + house.roof.height;
 
 export type Side = 'old' | 'orqa' | 'ong';
@@ -434,6 +438,7 @@ export const levelMark = (x: number, y: number, mm: number): Shape[] => [
 
 /** The house seen from one side, with its real windows and doors, levels in metres and sizes in millimetres. */
 export function frontSheet(house: House, side: Side, bare = false): Sheet {
+  const { ceiling } = house.tall;
   const look = FRONT_LOOK[house.input.front];
   const o = WALL.outer;
   const flank = side === 'ong';
@@ -446,7 +451,7 @@ export function frontSheet(house: House, side: Side, bare = false): Sheet {
   // Up is minus: the drawing has the ground floor at zero.
   const shapes: Shape[] = [];
   const seen = house.floors.flatMap((f, i) =>
-    f.gaps.filter((g) => g.wall === wall).map((g) => ({ g, base: i * (CEILING + SLAB) })),
+    f.gaps.filter((g) => g.wall === wall).map((g) => ({ g, base: i * (ceiling + SLAB) })),
   );
   shapes.push({ t: 'line', x1: -1500, y1: PLINTH, x2: wide + 1500, y2: PLINTH, ink: 'ink', width: 40 });
   shapes.push(box(0, 0, wide, PLINTH, { fill: look.plinth, stroke: 'ink', width: 14 }));
@@ -538,12 +543,12 @@ export function frontSheet(house: House, side: Side, bare = false): Sheet {
   if (sample)
     shapes.push(
       ...chain(
-        [0, -sample.base - sample.g.sill, -sample.base - sample.g.sill - sample.g.height, -sample.base - CEILING - SLAB],
+        [0, -sample.base - sample.g.sill, -sample.base - sample.g.sill - sample.g.height, -sample.base - ceiling - SLAB],
         -left - 900,
         true,
       ),
     );
-  const levels = [-PLINTH, 0, ...house.floors.map((_, i) => (i + 1) * (CEILING + SLAB)), houseTop(house)];
+  const levels = [-PLINTH, 0, ...house.floors.map((_, i) => (i + 1) * (ceiling + SLAB)), houseTop(house)];
   for (const mm of levels) shapes.push(...levelMark(wide + 1300, -mm, mm));
   const holes = seen.filter(({ base }) => base === 0).flatMap(({ g }) => [along(g) - g.width / 2, along(g) + g.width / 2]);
   shapes.push(...chain([0, ...holes, wide], PLINTH + 750));
@@ -555,6 +560,7 @@ export function frontSheet(house: House, side: Side, bare = false): Sheet {
 
 /** The house cut across through a window of a front room: heights of floors, windows and the roof. */
 export function sectionSheet(house: House): Sheet {
+  const { ceiling } = house.tall;
   const o = WALL.outer;
   const top = wallTop(house);
   const { roof, outerD } = house;
@@ -582,13 +588,13 @@ export function sectionSheet(house: House): Sheet {
       width: 30,
     });
   house.floors.forEach((floor, i) => {
-    const base = i * (CEILING + SLAB);
+    const base = i * (ceiling + SLAB);
     for (const [x, t] of [[0, o], ...carriers.map((y) => [y + o - WALL.middle / 2, WALL.middle]), [outerD - o, o]] as [
       number,
       number,
     ][])
-      shapes.push(box(x, -base - CEILING, t, CEILING, { fill: 'wall' }));
-    shapes.push(box(0, -base - CEILING - SLAB, outerD, SLAB, { fill: 'wall' }));
+      shapes.push(box(x, -base - ceiling, t, ceiling, { fill: 'wall' }));
+    shapes.push(box(0, -base - ceiling - SLAB, outerD, SLAB, { fill: 'wall' }));
     for (const [wall, x] of [
       ['shimol', 0],
       ['janub', outerD - o],
@@ -597,13 +603,13 @@ export function sectionSheet(house: House): Sheet {
       if (g) shapes.push(box(x - 5, -base - g.sill - g.height, o + 10, g.height, { fill: 'glass', stroke: 'ink', width: 14 }));
     }
     const x = outerD - o - 700;
-    shapes.push(...chain([-base, -base - CEILING], x, true));
-    shapes.push({ t: 'text', x: outerD / 2, y: -base - CEILING / 2, text: `${i + 1}-qavat`, size: 300, ink: 'ink', bold: true });
+    shapes.push(...chain([-base, -base - ceiling], x, true));
+    shapes.push({ t: 'text', x: outerD / 2, y: -base - ceiling / 2, text: `${i + 1}-qavat`, size: 300, ink: 'ink', bold: true });
   });
   const window = first.gaps.find((g) => g.kind === 'window' && g.height > 1000);
-  if (window) shapes.push(...chain([0, -window.sill, -window.sill - window.height, -CEILING, -CEILING - SLAB], -900, true));
+  if (window) shapes.push(...chain([0, -window.sill, -window.sill - window.height, -ceiling, -ceiling - SLAB], -900, true));
   shapes.push(...chain([PLINTH, 0, -top, -top - roof.height], -1500, true));
-  for (const mm of [-PLINTH, 0, ...house.floors.flatMap((_, i) => [(i + 1) * (CEILING + SLAB)]), houseTop(house)])
+  for (const mm of [-PLINTH, 0, ...house.floors.flatMap((_, i) => [(i + 1) * (ceiling + SLAB)]), houseTop(house)])
     shapes.push(...levelMark(outerD + 1300, -mm, mm));
   shapes.push(
     ...chain(
@@ -625,8 +631,12 @@ export function placeOnPlot(house: House) {
   const spare = D - d;
   const front = Math.max(Math.min(SETBACK, spare - setback), Math.min(10_000, Math.round((spare * 0.4) / 500) * 500));
   // The free side is where the entrance looks: on the right of a house along the street, on the left of a house across it.
-  const x = sideways ? W - w - setback : setback;
-  return { W, D, w, d, x, y: D - d - front, front, back: D - d - front, right: W - w - x };
+  const wish = house.input.yard?.home;
+  const least = sideways ? Math.min(W - w - setback, 6500) : setback;
+  const x = Math.round(wish ? Math.max(least, Math.min(W - w - setback, wish.x)) : sideways ? W - w - setback : setback);
+  // Not nearer to the street than the program itself would put it on a small plot.
+  const y = Math.round(wish ? Math.max(setback, Math.min(D - d - Math.min(front, SETBACK), wish.y)) : D - d - front);
+  return { W, D, w, d, x, y, front: D - d - y, back: y, right: W - w - x };
 }
 /** From the plan of the house to the plot, in millimetres. */
 export function toPlot(house: House): (x: number, y: number) => [number, number] {

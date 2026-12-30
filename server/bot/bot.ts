@@ -1,3 +1,5 @@
+import type { CatalogPart } from '../../shared/domain.js';
+import { THINGS, isBuilding, sized } from '../../shared/yard-things.js';
 import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
 import { sizeText } from '../../shared/drawing.js';
@@ -19,7 +21,7 @@ export interface AppBot {
   handle(update: Update): Promise<void>;
   /** `picture`: the 3D view as the customer saw it, a JPEG data address. */
   sendCatalog(chatId: number, project: Project, picture?: string): Promise<void>;
-  sendHouse(chatId: number, house: House, pdf: Buffer): Promise<void>;
+  sendHouse(chatId: number, house: House, pdf: Buffer, part: CatalogPart): Promise<void>;
   /** Tells every admin that a customer asked for a call. */
   notifyLead(project: Project | null, lead: { phone: string; note: string }): Promise<void>;
   notifyAdmins(text: string): Promise<void>;
@@ -315,12 +317,15 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
         (project.result.labourIsDemo ? '\n\nIsh haqi namuna raqam, ustadan so‘rang.' : '');
       await sendPdf(chatId, pdf, 'hammom-katalogi.pdf', caption);
     },
-    async sendHouse(chatId, house, pdf) {
-      const { storeys, bedrooms } = house.input;
-      const caption =
-        `Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedrooms} yotoqxona\n\n` +
-        'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.';
-      await sendPdf(chatId, pdf, 'uy-loyihasi.pdf', caption);
+    async sendHouse(chatId, house, pdf, part) {
+      const { storeys, bedrooms, plotWidth, plotLength, yard } = house.input;
+      const size = isBuilding(part) ? sized(part, yard?.things?.[part] || undefined) : { w: 0, d: 0 };
+      const [what, file] = isBuilding(part)
+        ? [`${THINGS[part].name} loyihasi: ${sizeText(size.w, size.d)}`, `${part}-loyihasi.pdf`]
+        : part === 'hovli'
+          ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
+          : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedrooms} yotoqxona`, 'uy-loyihasi.pdf'];
+      await sendPdf(chatId, pdf, file, `${what}\n\nBu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.`);
     },
   };
 }

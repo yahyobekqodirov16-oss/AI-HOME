@@ -5,18 +5,21 @@
 import { Box3, Color, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
 import { roomNumber } from '../../shared/drawing.js';
 import { details, type Detail } from '../../shared/house-details.js';
-import { PLINTH, type House, type HouseSpace } from '../../shared/house-maker.js';
+import { PLINTH, SLAB, type House, type HouseSpace } from '../../shared/house-maker.js';
 import { gapsOf } from '../../shared/house-norms.js';
 import { stagePictureIds, type StagePicture } from '../../shared/stage-pictures.js';
+import type { CatalogPart } from '../../shared/domain.js';
+import { planOf } from '../../shared/buildings.js';
+import { isBuilding, sized, type Building } from '../../shared/yard-things.js';
 import { makeYard } from '../../shared/yard.js';
 import { detailModel } from '../../src/three/house-details.js';
 import { stageModel } from '../../src/three/house-stages.js';
 import { aim, stageOf } from './models.js';
 import { floorStage, roomShot, sideOf } from './rooms.js';
 import { project, type Camera, type SceneFile } from './stage.js';
-import { plotStage, sunWay } from './yard.js';
+import { buildingStage, plotStage, sunWay } from './yard.js';
 
-export type CatalogScope = 'uy' | 'interyer' | 'eksteryer';
+export type CatalogScope = CatalogPart;
 type Shot = { w: number; h: number; spp: number; camera: Camera } & Partial<SceneFile>;
 /** A number over a picture: places in shares of its width and height. */
 export interface PictureMark {
@@ -30,8 +33,8 @@ export interface PictureSet {
   pictures: string[];
   make: () => { scene: SceneFile; shots: Record<string, Shot> };
 }
-export const YARD_PICTURES = ['muqova', 'kocha', 'tepa', 'orqa', 'dam'] as const;
-export type YardPicture = (typeof YARD_PICTURES)[number];
+/** The yard from its five places, then every building of it by itself. */
+export const yardPictures = (house: House): string[] => ['muqova', 'kocha', 'tepa', 'orqa', 'dam', ...makeYard(house).sheds.flatMap((s) => (isBuilding(s.kind) ? [`bino-${s.kind}`] : []))];
 
 const HOURS = ['peshin', 'oqshom', 'tong'] as const;
 /** The hour of the day when the sun lights what is in the picture. `way`: from the thing towards the light, on the plot. */
@@ -46,14 +49,14 @@ function bestSun(house: House, way: [number, number]): [number, number] {
   return HOURS.map((h) => sunWay(street, h)).reduce((a, b) => (good(b) > good(a) ? b : a));
 }
 
-function yardShots(house: House, at: (x: number, up: number, y: number) => [number, number, number]): Record<YardPicture, Shot> {
+function yardShots(house: House, at: (x: number, up: number, y: number) => [number, number, number]): Record<string, Shot> {
   const yard = makeYard(house);
   const { W, D } = yard;
   const own = yard.house;
   const p = (x: number, up: number, y: number) => new Vector3(...at(x, up, y));
   // The camera stands on the side with more free ground.
   const side = own.x + own.w / 2 <= W / 2 ? 1 : -1;
-  const top = PLINTH + house.floors.length * 3000 + house.roof.height;
+  const top = PLINTH + house.floors.length * (house.tall.ceiling + SLAB) + house.roof.height;
   const box = (x0: number, y0: number, x1: number, y1: number, high: number, low = 0) => [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [p(x, low, y), p(x, high, y)]));
   const home = box(own.x, own.y, own.x + own.w, own.y + own.d, top - house.roof.height * 0.5);
   const big = { w: 1920, h: 1080, spp: 64 };
@@ -69,6 +72,33 @@ function yardShots(house: House, at: (x: number, up: number, y: number) => [numb
     kocha: shot([side * 0.62, 0.02, 1], [p(0, 0, D), p(W, 0, D), p(0, 2600, D), p(W, 2600, D), p(own.x + own.w / 2, top, own.y + own.d / 2)], 58, 0.93),
     tepa: shot([side * 0.5, 1.05, 1], [...box(0, 0, W, D + yard.street.garden + yard.street.walk, 0), p(own.x + own.w / 2, top, own.y + own.d / 2)], 38, 0.94, { blades: 650_000 }),
     orqa: shot([side * 0.62, 0.42, -1], home, 54, 0.84),
+    ...Object.fromEntries(
+      yard.sheds.flatMap((s) => {
+        if (!isBuilding(s.kind)) return [];
+        const low = s.kind === 'hovuz';
+        const to = s.x + s.w / 2 > W / 2 ? -1 : 1;
+        const frame = box(s.x - 300, s.y, s.x + s.w + 300, s.y + s.d + 600, low ? 300 : s.h + 200);
+        const [cx, cy] = [s.x + s.w / 2, s.y + s.d / 2];
+        const tall = [{ ...own, h: top }, ...yard.sheds.filter((k) => k !== s && k.kind !== 'so‘ri' && k.kind !== 'hovuz')];
+        /** Whether something stands between the camera and the building, or the camera is inside something. */
+        const open = ({ camera }: Shot) => {
+          const zero = at(0, 0, 0);
+          const eye = [(camera.from[0] - zero[0]) * 1000, (camera.from[2] - zero[2]) * 1000] as const;
+          return Array.from({ length: 24 }, (_, i) => (i + 1) / 24).every((k) => {
+            const [x, y] = [cx + (eye[0] - cx) * k, cy + (eye[1] - cy) * k];
+            const high = 1000 + (camera.from[1] * 1000 - 1000) * k;
+            // Outside the plot is fine only when looking over the fence.
+            if ((x < 300 || x > W - 300 || y < 300 || y > D - 300) && high < 2900) return false;
+            return tall.every((r) => x < r.x - 400 || x > r.x + r.w + 400 || y < r.y - 400 || y > r.y + r.d + 400 || high > r.h + 400);
+          });
+        };
+        const up = low ? 0.6 : 0.2;
+        const turns: [number, number][] = [[to * 0.55, 1], [-to * 0.55, 1], [to, 0.5], [-to, 0.5], [to * 0.15, 1], [to, 0.1], [-to, 0.1]];
+        // Low and from afar looks best; in a crowded yard from nearer with a wider lens, then from higher.
+        const shots = [up, 0.45, 0.8, 1.2, 2].flatMap((rise) => [50, 66].flatMap((fov) => turns.map(([x, z]) => shot([x, rise, z], frame, fov, 0.84, { w: 1600, h: 1000 }))));
+        return [[`bino-${s.kind}`, shots.find(open) ?? shot([to * 0.2, 3, 1], frame, 50, 0.84, { w: 1600, h: 1000 })]];
+      }),
+    ),
     dam: shot([inner * 0.3, 0.16, 1], box(seat.x, seat.y, seat.x + seat.w, seat.y + seat.d, seat.h), 52, 0.8),
   };
 }
@@ -123,19 +153,41 @@ function detailPicture(house: House, d: Detail): { model: ReturnType<typeof deta
   };
 }
 
+/** One building ordered alone: from the front corner, from the other side and from above. */
+function buildingSet(house: House, kind: Building): PictureSet {
+  const { w, d } = sized(kind, house.input.yard?.things?.[kind] || undefined);
+  const pictures = ['bino', 'bino-yon', 'bino-tepa'];
+  return {
+    id: 'bino',
+    pictures,
+    make: () => {
+      const { h } = planOf(kind, w, d);
+      const low = kind === 'hovuz';
+      const [x, z, up] = [w / 2000, d / 2000, (low ? 300 : h + 200) / 1000];
+      const frame = [-x, x].flatMap((a) => [-z, z].flatMap((c) => [new Vector3(a, 0, c), new Vector3(a, up, c)]));
+      const shot = (way: [number, number, number], fov: number, size: [number, number]): Shot => ({ w: size[0], h: size[1], spp: 64, camera: aim(frame, way, size[0], size[1], fov, 0.72), sun: [-0.5, 1], blades: 350_000 });
+      const shots: Record<string, Shot> = { bino: shot([0.62, low ? 0.45 : 0.16, 1], 46, [2100, 1485]), 'bino-yon': shot([-0.9, low ? 0.35 : 0.2, 0.8], 46, [1600, 1000]), 'bino-tepa': shot([0.35, 1.3, 1], 34, [1600, 1000]) };
+      for (const s of Object.values(shots)) s.camera.from[1] = Math.max(1.6, s.camera.from[1]);
+      return { scene: buildingStage(house, kind, w, d).shot(shots.bino!), shots };
+    },
+  };
+}
+
 /** Every scene of the catalog with the names of its pictures. */
 export function pictureSets(house: House, scope: CatalogScope = 'uy'): PictureSet[] {
   const sets: PictureSet[] = [];
+  if (isBuilding(scope)) return [buildingSet(house, scope)];
   if (scope !== 'interyer')
     sets.push({
       id: 'hovli',
-      pictures: [...YARD_PICTURES],
+      pictures: yardPictures(house),
       make: () => {
         const { st, at } = plotStage(house);
         const shots = yardShots(house, at);
-        return { scene: st.shot(shots.muqova), shots };
+        return { scene: st.shot(shots.muqova!), shots };
       },
     });
+  if (scope === 'hovli') return sets;
   if (scope !== 'eksteryer')
     house.floors.forEach((floor, i) => {
       const id = `qavat${i + 1}`;
@@ -194,6 +246,7 @@ export const pictureIds = (house: House, scope: CatalogScope = 'uy'): string[] =
 /** Sizes that are written over the pictures of the stages and of the parts, by the name of the picture. */
 export function pictureMarks(house: House, scope: CatalogScope = 'uy'): Record<string, PictureMark[]> {
   const list: Record<string, PictureMark[]> = {};
+  if (scope === 'hovli' || isBuilding(scope)) return list;
   if (scope === 'uy')
     for (const id of stagePictureIds(house)) {
       const { model, shot } = stagePicture(house, id);

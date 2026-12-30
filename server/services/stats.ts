@@ -1,9 +1,9 @@
-import { and, count, countDistinct, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { AdminStats } from '../../shared/domain.js';
 import { RULES } from '../../shared/estimate.js';
 import type { Database } from '../db/client.js';
-import { leads, prices, projects, shops, stories, usageEvents, users } from '../db/schema.js';
+import { catalogOrders, leads, prices, projects, shops, stories, usageEvents, users } from '../db/schema.js';
 
 const DAY = 86_400_000;
 
@@ -14,7 +14,7 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
     week: sql<number>`count(*) filter (where ${gte(createdAt, weekAgo)})`.mapWith(Number),
   });
   const none = { total: 0, week: 0 };
-  const [[userRow], [projectRow], [pdfRow], [leadRow], [staleRow], [storyRow], sources] = await Promise.all([
+  const [[userRow], [projectRow], [pdfRow], [leadRow], [staleRow], [storyRow], [orderRow], sources] = await Promise.all([
     db.select(totals(users.createdAt)).from(users),
     db.select(totals(projects.createdAt)).from(projects),
     db.select(totals(usageEvents.createdAt)).from(usageEvents).where(eq(usageEvents.kind, 'pdf')),
@@ -37,6 +37,13 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
     db.select({ waiting: count() }).from(stories).where(eq(stories.status, 'yangi')),
     db
       .select({
+        ...totals(catalogOrders.createdAt),
+        open: sql<number>`count(*) filter (where ${inArray(catalogOrders.status, ['navbatda', 'chizilmoqda'])})`.mapWith(Number),
+        failed: sql<number>`count(*) filter (where ${eq(catalogOrders.status, 'xato')})`.mapWith(Number),
+      })
+      .from(catalogOrders),
+    db
+      .select({
         source: users.source,
         users: countDistinct(users.telegramId),
         projects: countDistinct(projects.id),
@@ -54,6 +61,7 @@ export async function adminStats(db: Database, now = new Date()): Promise<AdminS
     projects: projectRow ?? none,
     pdfs: pdfRow ?? none,
     leads: leadRow ?? { ...none, waiting: 0 },
+    orders: orderRow ?? { ...none, open: 0, failed: 0 },
     waitingStories: storyRow?.waiting ?? 0,
     stalePrices: staleRow?.stale ?? 0,
     sources,

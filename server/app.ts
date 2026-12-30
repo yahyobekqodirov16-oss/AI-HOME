@@ -68,7 +68,8 @@ import {
   setStoryStatus,
 } from './services/stories.js';
 import { makeHouse, type House } from '../shared/house-maker.js';
-import { cancelOrder, createOrder, finishOrder, lastOrder, nextJob, savePicture, skipPicture } from './services/orders.js';
+import { cancelOrder, createOrder, finishOrder, lastOrder, listOrders, nextJob, repeatOrder, savePicture, skipPicture } from './services/orders.js';
+import { adminLimits, customerPage, listCustomers } from './services/customers.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
 
@@ -97,7 +98,7 @@ function sameSecret(a: string | undefined, b: string): boolean {
 }
 
 /** Validates and answers with the first problem as readable text. */
-const check = <T extends z.ZodType, K extends 'json' | 'param'>(target: K, schema: T) =>
+const check = <T extends z.ZodType, K extends 'json' | 'param' | 'query'>(target: K, schema: T) =>
   zValidator(target, schema, (result) => {
     if (!result.success) {
       throw ApiError.badRequest('invalid_input', result.error.issues[0]?.message ?? 'Ma’lumot noto‘g‘ri');
@@ -294,7 +295,7 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
     }
     const { renderHousePdf } = await import('./pdf/house.js');
-    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, {}, part));
+    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, {}, part), part);
     return c.json({ ok: true });
   });
   /** The whole catalog with renders: another computer draws them, the PDF comes to the chat later. */
@@ -352,7 +353,7 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
   });
   app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) => {
     const { id } = c.req.valid('param');
-    const end = await finishOrder(db, id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf));
+    const end = await finishOrder(db, id, (userId, house, pdf, part) => bot.sendHouse(userId, house, pdf, part));
     if (end === 'failed')
       defer(
         bot
@@ -468,6 +469,33 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     },
   );
   app.get('/admin/stats', async (c) => c.json(await adminStats(db)));
+  app.get('/admin/orders', check('query', z.object({ status: z.enum(['ochiq', 'yuborildi', 'xato']).default('ochiq') })), async (c) =>
+    c.json(await listOrders(db, c.req.valid('query'))),
+  );
+  app.post('/admin/orders/:id/repeat', check('param', idParam), async (c) => {
+    const done = await repeatOrder(db, c.req.valid('param').id);
+    if (done === 'gone') throw ApiError.notFound('Bu buyurtma qayta navbatga qo‘yilmaydi');
+    if (done === 'open') throw ApiError.badRequest('order_open', 'Mijozning boshqa buyurtmasi navbatda turibdi');
+    return c.json({ ok: true });
+  });
+  app.get(
+    '/admin/customers',
+    check('query', z.object({ q: z.string().trim().max(60).default(''), skip: z.coerce.number().int().min(0).max(100_000).default(0) })),
+    async (c) => c.json(await listCustomers(db, c.req.valid('query'))),
+  );
+  app.get('/admin/customers/:id', check('param', z.object({ id: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER) })), async (c) => {
+    const page = await customerPage(db, c.req.valid('param').id);
+    if (!page) throw ApiError.notFound('Mijoz topilmadi');
+    return c.json(page);
+  });
+  app.get('/admin/limits', async (c) =>
+    c.json(
+      await adminLimits(db, {
+        ai: { model: env.GEMINI_MODEL, on: Boolean(env.GEMINI_API_KEY) },
+        perCustomer: { ai: env.DAILY_AI_LIMIT, catalog: env.DAILY_CATALOG_LIMIT, pdf: PDFS_PER_DAY },
+      }),
+    ),
+  );
   app.get('/admin/leads', async (c) => c.json(await listLeads(db)));
   app.get('/admin/leads/:id/project', check('param', idParam), async (c) => {
     const project = await leadProject(db, c.req.valid('param').id);

@@ -1,6 +1,8 @@
 /** Furniture for the catalog pictures. Every piece stands in the middle of its place with its back at -d/2, as on the plan. */
 import { Matrix4 } from 'three';
-import { CEILING, RISE, STAIR, FLIGHT, type HouseItem } from '../../shared/house-maker.js';
+import { carpet } from '../../shared/carpet.js';
+import { blocksOf, type Block } from '../../shared/piece-shapes.js';
+import { STAIR, type HouseItem, type Tall } from '../../shared/house-maker.js';
 import type { Stage } from './stage.js';
 
 type Vec = [number, number, number];
@@ -9,12 +11,19 @@ export interface Tone {
   cloth: string;
   cloth2: string;
   wood: string;
+  /** Colours of the carpet, see shared/carpet.ts. */
+  rug: readonly [string, string, string | null, string | null] | null;
 }
 export interface Around {
   tone: Tone;
+  /** Heights of the storey, for the stairs. */
+  tall: Tall;
   /** Free pieces of the wall behind the piece, along its width from its middle: nothing hangs before a window. */
   free: [number, number][];
 }
+
+/** The bigger cloth is the chosen one; what lies on it is quiet, or light where the chosen one is quiet itself. */
+export const clothOf = (soft: string): Pick<Tone, 'cloth' | 'cloth2'> => ({ cloth: soft === 'bej' || soft === 'kulrang' ? 'linen' : 'linenBeige', cloth2: `mato-${soft}` });
 
 /** A soft cushion: thick in the middle, thin at the edges. */
 function pillow(st: Stage, material: string, x: number, up: number, z: number, w: number, d: number, h: number, lean = 0, turn = 0): void {
@@ -69,22 +78,33 @@ function bed(st: Stage, w: number, d: number, tone: Tone): void {
   pillow(st, tone.cloth, 0, 640, -d / 2 + 560, 520, 330, 150, 0.8);
 }
 
-function sofa(st: Stage, w: number, d: number, tone: Tone): void {
-  const arm = 190;
-  st.box(tone.cloth2, -w / 2, 110, -d / 2 + 20, w, 200, d - 40, 50);
-  st.box(tone.cloth2, -w / 2, 110, -d / 2, w, 640, 210, 70);
-  for (const x of [-w / 2, w / 2 - arm]) st.box(tone.cloth2, x, 110, -d / 2 + 10, arm, 480, d - 20, 65);
-  const n = 2;
-  const seat = (w - 2 * arm) / n;
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + arm + i * seat;
-    st.box(tone.cloth2, x + 4, 290, -d / 2 + 190, seat - 8, 170, d - 200, 55);
-    st.tilted(tone.cloth2, [x + seat / 2, 640, -d / 2 + 270], [seat - 14, 430, 190], [-0.2, 0, 0], 80);
+/** Sofas, armchairs, low tables, chairs: the same bodies as on the phone, in real cloth and wood. */
+function body(st: Stage, blocks: Block[], tone: Tone): void {
+  const paint = { soft: tone.cloth2, quiet: tone.cloth, wood: tone.wood, metal: 'dark' };
+  for (const b of blocks) {
+    const material = paint[b.paint];
+    if (b.round) st.lathe(material, b.x, b.up, b.z, [[0, 0], [b.w / 2, 0], [b.w / 2, b.h - 3], [b.w / 2 - 3, b.h], [0, b.h]], 40, [1, b.d / b.w]);
+    else if (b.paint === 'quiet') pillow(st, material, b.x, b.up + b.h / 2, b.z, b.w, b.h, b.d * 1.25, Math.PI / 2 + (b.lean ?? 0));
+    else if (b.lean) st.tilted(material, [b.x, b.up + b.h / 2, b.z], [b.w, b.h, b.d], [b.lean, 0, 0], b.r);
+    else st.box(material, b.x - b.w / 2, b.up, b.z - b.d / 2, b.w, b.h, b.d, b.r);
   }
-  for (const x of [-w / 2 + 80, w / 2 - 80]) for (const z of [-d / 2 + 80, d / 2 - 80]) st.rod('walnut', [x, 0, z], [x, 115, z], 16, 22);
-  pillow(st, tone.cloth, -w / 2 + arm + 220, 640, -d / 2 + 430, 440, 440, 160, 1.15, 0.35);
-  pillow(st, 'linen', -w / 2 + arm + 520, 620, -d / 2 + 440, 400, 400, 150, 1.1, 0.05);
-  pillow(st, tone.cloth, w / 2 - arm - 230, 640, -d / 2 + 430, 440, 440, 160, 1.15, -0.35);
+}
+
+function drawers(st: Stage, w: number, d: number, tone: Tone): void {
+  st.box(tone.wood, -w / 2, 120, -d / 2, w, 700, d - 20, 6);
+  for (let i = 0; i < 3; i++)
+    for (const s of [0, 1]) {
+      const [x, up] = [-w / 2 + 14 + s * (w / 2 - 6), 134 + i * 228];
+      st.box(tone.wood, x, up, d / 2 - 22, w / 2 - 22, 216, 20, 4);
+      st.box('brass', x + w / 4 - 70, up + 150, d / 2 - 2, 120, 10, 16, 4);
+    }
+  for (const x of [-w / 2 + 50, w / 2 - 50]) for (const z of [-d / 2 + 50, d / 2 - 70]) st.rod('dark', [x, 0, z], [x, 122, z], 13, 17);
+  st.model('ceramic_vase_03', w / 2 - 160, 820, 0);
+}
+function floorLamp(st: Stage): void {
+  st.lathe('dark', 0, 0, 0, [[0, 0], [140, 0], [140, 14], [130, 20], [0, 20]], 40);
+  st.rod('brass', [0, 18, 0], [0, 1330, 0], 10);
+  st.lathe('glowSoft', 0, 1300, 0, [[190, 0], [150, 290]], 44);
 }
 
 function cupboard(st: Stage, w: number, d: number, tone: Tone): void {
@@ -124,6 +144,45 @@ function shelves(st: Stage, w: number, d: number, tone: Tone): void {
     }
 }
 
+function rug(st: Stage, w: number, d: number, tone: Tone): void {
+  if (!tone.rug) return;
+  const wool = (color: string) => `gilam-${color.slice(1)}`;
+  st.box(wool(tone.rug[1]), -w / 2, 0, -d / 2, w, 9, d, 4);
+  // Thin pieces, each above those it lies on: nearer than half a millimetre the renderer mixes them up.
+  const laid: { box: [number, number, number, number]; level: number }[] = [];
+  carpet(w, d, tone.rug).slice(1).forEach(({ color, points }) => {
+    const [xs, zs] = [points.map((p) => p[0]), points.map((p) => p[1])];
+    const own: [number, number, number, number] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    const level = 1 + Math.max(0, ...laid.filter(({ box: b }) => own[0] < b[1] && own[1] > b[0] && own[2] < b[3] && own[3] > b[2]).map((x) => x.level));
+    laid.push({ box: own, level });
+    const up = 9 + level * 0.7;
+    const [first, ...rest] = points.map(([x, z]): Vec => [x, up, z]);
+    for (let k = 0; k + 1 < rest.length; k++) st.faces(wool(color), [first as Vec, rest[k + 1] as Vec, rest[k] as Vec]);
+  });
+}
+
+/** Mats to sit on along the wall with a row of pillows behind, as guests are received. */
+function mats(st: Stage, w: number, d: number, tone: Tone): void {
+  st.box(tone.cloth2, -w / 2, 0, -d / 2, w, 150, d, 55);
+  st.box('linenBeige', -w / 2 + 30, 60, d / 2 - 14, w - 60, 26, 18, 8);
+  const n = Math.max(1, Math.round(w / 700));
+  for (let i = 0; i < n; i++) pillow(st, i % 2 ? 'linenBeige' : tone.cloth2, -w / 2 + (w * (i + 0.5)) / n, 330, -d / 2 + 130, w / n - 60, 420, 170, 1.25);
+}
+
+function bathtub(st: Stage, w: number, d: number): void {
+  const wall = 60;
+  st.box('ceramic', -w / 2, 0, -d / 2, w, 150, d, 30);
+  for (const z of [-d / 2, d / 2 - wall]) st.box('ceramic', -w / 2, 60, z, w, 520, wall, 26);
+  for (const x of [-w / 2, w / 2 - wall]) st.box('ceramic', x, 60, -d / 2, wall, 520, d, 26);
+  // The hollow slopes at the head.
+  st.tilted('ceramic', [-w / 2 + 210, 330, 0], [60, 520, d - 110], [0, 0, 0.42], 20);
+  st.lathe('steel', w / 2 - 260, 151, 0, [[0, 0], [34, 0], [34, 4], [0, 4]], 24);
+  st.rod('steel', [w / 2 - 30, 580, 0], [w / 2 - 30, 740, 0], 15);
+  st.rod('steel', [w / 2 - 30, 730, 0], [w / 2 - 190, 715, 0], 13);
+  for (const z of [-90, 90]) st.lathe('steel', w / 2 - 30, 580, z, [[0, 0], [20, 0], [24, 50], [0, 54]], 20);
+  st.box('linen', -120, 570, d / 2 - 75, 320, 24, 90, 10);
+}
+
 function nightstand(st: Stage, w: number, d: number, tone: Tone): void {
   st.box(tone.wood, -w / 2, 130, -d / 2, w, 370, d - 20, 6);
   for (const up of [142, 324]) {
@@ -138,7 +197,7 @@ function nightstand(st: Stage, w: number, d: number, tone: Tone): void {
   st.box('book3', 66, 522, 46, 120, 18, 160, 2);
 }
 
-function kitchen(st: Stage, w: number, d: number, free: [number, number][]): void {
+function kitchen(st: Stage, w: number, d: number, free: [number, number][], tone: Tone): void {
   const n = Math.round(w / 600);
   const one = w / n;
   st.box('dark', -w / 2, 0, -d / 2, w, 100, d - 60);
@@ -150,13 +209,13 @@ function kitchen(st: Stage, w: number, d: number, free: [number, number][]): voi
       st.box('black', x, 240, d / 2 - 24, one - 4, 590, 24, 4);
       st.box('screen', x + 60, 300, d / 2, one - 124, 340, 3);
       st.rod('steel', [x + 60, 700, d / 2 + 34], [x + one - 64, 700, d / 2 + 34], 9);
-      st.box('frontDark', x, 104, d / 2 - 24, one - 4, 132, 22, 3);
+      st.box(tone.wood, x, 104, d / 2 - 24, one - 4, 132, 22, 3);
     } else if (i % 2) for (const [up, h] of [[104, 300], [408, 250], [662, 200]] as const) {
-      st.box('frontDark', x, up, d / 2 - 24, one - 4, h - 4, 22, 3);
+      st.box(tone.wood, x, up, d / 2 - 24, one - 4, h - 4, 22, 3);
       st.box('brass', x + one / 2 - 90, up + h - 40, d / 2, 180, 12, 18, 4);
     }
     else {
-      st.box('frontDark', x, 104, d / 2 - 24, one - 4, 758, 22, 3);
+      st.box(tone.wood, x, 104, d / 2 - 24, one - 4, 758, 22, 3);
       st.box('brass', x + one - 50, 620, d / 2, 12, 180, 18, 4);
     }
   }
@@ -248,23 +307,23 @@ function washer(st: Stage, w: number, d: number): void {
 }
 
 /** Two flights with a landing by the outer wall: the sizes are those of the drawings. */
-export function stairs(st: Stage, w: number, d: number): void {
-  const [land, steps, going] = [STAIR.landing, FLIGHT - 1, STAIR.going];
+export function stairs(st: Stage, w: number, d: number, { perFlight, riser }: Tall): void {
+  const [land, steps, going] = [STAIR.landing, perFlight - 1, STAIR.going];
   const front = -d / 2 + land + steps * going;
   // One piece of concrete with a straight underside, wooden boards on the steps.
   const flight = (x: number, base: number, way: 1 | -1) => {
     const start = way > 0 ? front : -d / 2 + land;
-    const top = Array.from({ length: steps }, (_, k): [number, number][] => [[k * going, RISE * (k + 1) - 34], [(k + 1) * going, RISE * (k + 1) - 34]]).flat();
+    const top = Array.from({ length: steps }, (_, k): [number, number][] => [[k * going, riser * (k + 1) - 34], [(k + 1) * going, riser * (k + 1) - 34]]).flat();
     const [end, under] = [steps * going, 175];
-    const foot: [number, number][] = base ? [[0, -under]] : [[(under * going) / RISE, 0], [0, 0]];
+    const foot: [number, number][] = base ? [[0, -under]] : [[(under * going) / riser, 0], [0, 0]];
     const own = new Matrix4().makeRotationY((way * Math.PI) / 2).setPosition(way > 0 ? x : x + STAIR.width, base, start);
-    st.profile('white', [...top, [end, RISE * steps - under], ...foot], STAIR.width, own);
-    for (let k = 0; k < steps; k++) st.box('oak', x - 12, base + RISE * (k + 1) - 34, way > 0 ? front - (k + 1) * going : -d / 2 + land + k * going - 25, STAIR.width + 24, 34, going + 25, 6);
+    st.profile('white', [...top, [end, riser * steps - under], ...foot], STAIR.width, own);
+    for (let k = 0; k < steps; k++) st.box('oak', x - 12, base + riser * (k + 1) - 34, way > 0 ? front - (k + 1) * going : -d / 2 + land + k * going - 25, STAIR.width + 24, 34, going + 25, 6);
   };
   const left = -w / 2;
   const right = w / 2 - STAIR.width;
   flight(left, 0, 1);
-  const half = RISE * FLIGHT;
+  const half = riser * perFlight;
   st.box('white', -w / 2, half - 180, -d / 2, w, 146, land);
   st.box('oak', -w / 2, half - 34, -d / 2, w, 34, land + 25, 6);
   flight(right, half, -1);
@@ -279,8 +338,8 @@ export function stairs(st: Stage, w: number, d: number): void {
       st.box(post ? 'oak' : 'dark', x - (post ? 32 : 7), u - (post ? 30 : -110), z - (post ? 32 : 7), post ? 64 : 14, STAIR.rail + (post ? 70 : -110), post ? 64 : 14, post ? 8 : 0);
     }
   };
-  rail(left + STAIR.width + 18, front - 40, -d / 2 + land + 30, RISE, half);
-  rail(right - 18, -d / 2 + land + 30, front - 40, half, 2 * half - RISE);
+  rail(left + STAIR.width + 18, front - 40, -d / 2 + land + 30, riser, half);
+  rail(right - 18, -d / 2 + land + 30, front - 40, half, 2 * half - riser);
 }
 
 const FRAMES = [[420, 560], [420, 560], [560, 420]] as const;
@@ -300,7 +359,10 @@ export function picture(st: Stage, x: number, up: number, z: number, w: number, 
 /** One piece of the plan. Pieces that are not known stay a plain box, so that nothing is left out silently. */
 export function furnish(st: Stage, item: HouseItem, around: Around): void {
   const { w, d, type } = item;
-  const { tone, free } = around;
+  const { free } = around;
+  // What was chosen for this one thing goes before the colours of its room.
+  const tone: Tone = { ...around.tone, ...(item.soft && clothOf(item.soft)), ...(item.wood && { wood: `yogoch-${item.wood}` }) };
+  const blocks = blocksOf(item);
   st.inside(item.x, 0, item.y, item.turn, () => {
     const pictures = (n: number, up: number) => {
       for (let i = 0; i < n; i++) {
@@ -314,7 +376,7 @@ export function furnish(st: Stage, item: HouseItem, around: Around): void {
         bed(st, w, d - 30, tone);
         return pictures(2, 1450);
       case 'sofa':
-        sofa(st, w, d, tone);
+        body(st, blocks ?? [], tone);
         return pictures(3, 1350);
       case 'nightstand':
         return nightstand(st, w, d, tone);
@@ -323,7 +385,7 @@ export function furnish(st: Stage, item: HouseItem, around: Around): void {
       case 'bookshelf':
         return shelves(st, w, d, tone);
       case 'counter':
-        return kitchen(st, w, d, free);
+        return kitchen(st, w, d, free, tone);
       case 'fridge':
         st.box('steel', -w / 2 + 20, 30, -d / 2, w - 40, 1960, d - 60, 12);
         st.box('dark', -w / 2 + 20, 760, d / 2 - 64, w - 40, 6, 6);
@@ -336,13 +398,39 @@ export function furnish(st: Stage, item: HouseItem, around: Around): void {
         st.model('ceramic_vase_01', 0, 750, 0, 0, 0.7);
         st.model('tea_set_01', w * 0.22, 750, 30, 20, 0.6);
         return;
+      case 'desk':
+        st.box(tone.wood, -w / 2, 715, -d / 2, w, 32, d, 6);
+        st.box(tone.wood, w / 2 - 420, 60, -d / 2 + 20, 400, 655, d - 50, 4);
+        for (const up of [90, 300, 510]) {
+          st.box('front', w / 2 - 412, up, d / 2 - 32, 384, 196, 18, 4);
+          st.box('brass', w / 2 - 280, up + 150, d / 2 - 14, 120, 10, 16, 4);
+        }
+        for (const z of [-d / 2 + 50, d / 2 - 50]) st.rod(tone.wood, [-w / 2 + 50, 0, z], [-w / 2 + 50, 715, z], 20, 26);
+        st.box('black', -190, 870, -d / 2 + 120, 560, 330, 24, 5);
+        st.box('screen', -182, 878, -d / 2 + 144, 544, 314, 2);
+        st.box('dark', 60, 747, -d / 2 + 110, 60, 140, 20, 4);
+        st.box('dark', -30, 747, -d / 2 + 70, 240, 10, 160, 5);
+        st.box('white', -80, 747, 10, 340, 14, 120, 5);
+        return st.box('book2', -w / 2 + 60, 747, -60, 200, 26, 150, 2);
+      case 'officechair':
+        for (let k = 0; k < 5; k++) st.rod('dark', [0, 70, 0], [270 * Math.sin((k * Math.PI) / 2.5), 45, 270 * Math.cos((k * Math.PI) / 2.5)], 16);
+        st.rod('steel', [0, 60, 0], [0, 430, 0], 24);
+        st.box(tone.cloth2, -w / 2 + 70, 430, -d / 2 + 90, w - 140, 90, d - 150, 36);
+        return st.tilted(tone.cloth2, [0, 790, -d / 2 + 90], [w - 170, 560, 75], [-0.12, 0, 0], 34);
       case 'chair':
-        return st.model('dining_chair_02', 0, 0, 0);
+      case 'armchair':
+        return body(st, blocks ?? [], tone);
+      case 'dresser':
+        return drawers(st, w, d, tone);
+      case 'lamp':
+        return floorLamp(st);
+      case 'plant':
+        return st.model('potted_plant_01', 0, 0, 0, 30);
       case 'coffeetable':
-        st.model('modern_coffee_table_01', 0, 0, 0, 90, [d / 600, 1, w / 1200]);
-        st.model('wooden_bowl_01', -w * 0.2, 392, 0);
-        st.box('book2', w * 0.12, 392, -90, 230, 26, 170, 2);
-        return st.box('book3', w * 0.14, 418, -80, 200, 20, 150, 2);
+        body(st, blocks ?? [], tone);
+        st.model('wooden_bowl_01', -w * 0.2, 406, 0);
+        st.box('book2', w * 0.08, 406, -90, 230, 26, 170, 2);
+        return st.box('book3', w * 0.1, 432, -80, 200, 20, 150, 2);
       case 'tvstand':
         st.model('modern_wooden_cabinet', 0, 0, -d / 2 + 255 * (d / 520), 0, [w / 2440, 0.75, d / 520]);
         st.model('ceramic_vase_03', w / 2 - 130, 510, 0);
@@ -351,8 +439,17 @@ export function furnish(st: Stage, item: HouseItem, around: Around): void {
         st.box('black', -w / 2, 820, -d / 2, w, w * 0.57, 40, 5);
         return st.box('screen', -w / 2 + 8, 830, -d / 2 + 40, w - 16, w * 0.57 - 18, 2);
       case 'rug':
-        st.box('rugEdge', -w / 2, 0, -d / 2, w, 9, d, 4);
-        return st.box('rug', -w / 2 + 70, 2, -d / 2 + 70, w - 140, 10, d - 140, 4);
+        return rug(st, w, d, tone);
+      case 'korpacha':
+        return mats(st, w, d, tone);
+      case 'xontaxta':
+        st.box(tone.wood, -w / 2, 300, -d / 2, w, 45, d, 16);
+        st.box(tone.wood, -w / 2 + 90, 235, -d / 2 + 90, w - 180, 65, d - 180, 4);
+        for (const x of [-w / 2 + 100, w / 2 - 100]) for (const z of [-d / 2 + 100, d / 2 - 100]) st.lathe(tone.wood, x, 0, z, [[0, 0], [30, 0], [44, 60], [30, 110], [48, 200], [48, 240], [0, 240]], 20);
+        st.model('tea_set_01', -w * 0.18, 345, 20, 20, 0.7);
+        return st.model('wooden_bowl_01', w * 0.2, 345, 0, 0, 1.1);
+      case 'bathtub':
+        return bathtub(st, w, d);
       case 'shoecab':
         st.box(tone.wood, -w / 2, 120, -d / 2, w, 560, d - 20, 8);
         for (const s of [0, 1]) st.box('front', -w / 2 + 14 + (s * w) / 2, 134, d / 2 - 22, w / 2 - 28, 532, 18, 5);
@@ -368,10 +465,9 @@ export function furnish(st: Stage, item: HouseItem, around: Around): void {
       case 'washer':
         return washer(st, w, d);
       case 'stair-u':
-        return stairs(st, w, d);
+        return stairs(st, w, d, around.tall);
       default:
         st.box(tone.wood, -w / 2, 0, -d / 2, w, 750, d, 10);
     }
   });
-  void CEILING;
 }

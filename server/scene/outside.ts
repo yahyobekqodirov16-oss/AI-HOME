@@ -1,7 +1,7 @@
 /** The house from outside for the catalog pictures: the same walls, openings, veranda and roof as on the drawings, with the small parts that make it look real. */
 import { ExtrudeGeometry, Matrix4, Shape, Vector2 } from 'three';
 import { columns, wallTop } from '../../shared/drawing.js';
-import { CEILING, ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
+import { ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
 import type { Stage } from './stage.js';
 
 const o = WALL.outer;
@@ -271,23 +271,24 @@ function veranda(st: Stage, house: House): void {
 
 /** Zero is the floor of the ground storey: put the stage at PLINTH before. */
 export function outside(st: Stage, house: House): void {
+  const { ceiling } = house.tall;
   const { w, d, outerW, outerD } = house;
   const front = house.input.front;
   st.box('plinth', -o - 40, -PLINTH - 100, -o - 40, outerW + 80, PLINTH + 70, outerD + 80);
   st.box('trim', -o - 70, -40, -o - 70, outerW + 140, 40, outerD + 140, 10);
   house.floors.forEach((floor: HouseFloor, i) => {
-    const base = i * (CEILING + SLAB);
-    const high = CEILING + SLAB;
+    const base = i * (ceiling + SLAB);
+    const high = ceiling + SLAB;
     for (const [id, y] of [['shimol', -o], ['janub', d]] as const)
       wallPieces(floor.gaps.filter((g) => g.wall === id), -o, w + o, high, (a, b, len, h) => st.box('wall', a, base + b, y, len, h, o));
     for (const [id, x] of [['garb', -o], ['sharq', w]] as const)
       wallPieces(floor.gaps.filter((g) => g.wall === id), 0, d, high, (a, b, len, h) => st.box('wall', x, base + b, a, o, h, len));
-    st.box('ceiling', 0, base + CEILING, 0, w, SLAB, d);
+    st.box('ceiling', 0, base + ceiling, 0, w, SLAB, d);
     if (i === 0) st.box('laminate', 0, -40, 0, w, 40, d);
     // Simple inner walls, so that one does not look through the house.
     for (const x of floor.walls.filter((k) => !k.outer)) {
       const t = x.thickness / 2;
-      st.box('inner', Math.min(x.x1, x.x2) - (x.x1 === x.x2 ? t : 0), base, Math.min(x.y1, x.y2) - (x.y1 === x.y2 ? t : 0), Math.abs(x.x2 - x.x1) || 2 * t, CEILING, Math.abs(x.y2 - x.y1) || 2 * t);
+      st.box('inner', Math.min(x.x1, x.x2) - (x.x1 === x.x2 ? t : 0), base, Math.min(x.y1, x.y2) - (x.y1 === x.y2 ? t : 0), Math.abs(x.x2 - x.x1) || 2 * t, ceiling, Math.abs(x.y2 - x.y1) || 2 * t);
     }
     for (const g of floor.gaps.filter((x) => x.kind !== 'door')) openingParts(st, house, g, base, true);
     if (i > 0 && front !== 'gishtli') {
@@ -301,7 +302,7 @@ export function outside(st: Stage, house: House): void {
     const first = windows.at(-1);
     if (first) {
       const right = first.g.x + first.g.width / 2;
-      for (let x = right + 60; x < Math.min(w + o - 60, right + 1500); x += 95) st.box('accent', x, first.i * (CEILING + SLAB) + first.g.sill - 20, d + o, 70, first.g.height + 40, 32, 5);
+      for (let x = right + 60; x < Math.min(w + o - 60, right + 1500); x += 95) st.box('accent', x, first.i * (ceiling + SLAB) + first.g.sill - 20, d + o, 70, first.g.height + 40, 32, 5);
     }
   }
   if (front === 'klassik') {

@@ -4,7 +4,7 @@
  */
 import { metres } from './drawing.js';
 import { formatNumber } from './format.js';
-import { CEILING, ENTRY_STEPS, FLIGHT, PLINTH, RISE, STAIR, type House, type HouseFloor, type HouseGap, type HouseSpace, type RoomUse } from './house-maker.js';
+import { ENTRY_STEPS, PLINTH, STAIR, type House, type HouseFloor, type HouseGap, type HouseSpace, type RoomUse } from './house-maker.js';
 
 export const HOME_NORM = 'SHNQ 2.08.01-24';
 export const HOME_NORM_URL = 'https://lex.uz/uz/docs/-7121730';
@@ -73,14 +73,15 @@ export interface HomeRule {
   plain: string;
 }
 export function homeRules(house: House): HomeRule[] {
+  const { ceiling, riser, perFlight } = house.tall;
   const sills = house.floors.flatMap((f) => f.gaps.filter((g) => g.kind === 'window').map((g) => g.sill));
-  const slope = STAIR.going / RISE;
+  const slope = STAIR.going / riser;
   return [
     {
       rule: 'Yashash xonasi va oshxona balandligi (38-band)',
       norm: 'kamida 2,7 m',
-      here: `${metres(CEILING)} m`,
-      fits: CEILING >= 2700,
+      here: `${metres(ceiling)} m`,
+      fits: ceiling >= 2700,
       plain: 'Pol pardozidan shiftgacha. Osma shift qilinsa, balandlik kamayadi.',
     },
     {
@@ -137,8 +138,8 @@ export function homeRules(house: House): HomeRule[] {
           {
             rule: 'Bir marshdagi pog‘ona soni (178-band)',
             norm: '3 tadan 18 tagacha, bir xil',
-            here: `${FLIGHT} ta × ${formatNumber(RISE, 1)} mm`,
-            fits: FLIGHT >= 3 && FLIGHT <= 18,
+            here: `${perFlight} ta × ${formatNumber(riser, 1)} mm`,
+            fits: perFlight >= 3 && perFlight <= 18,
             plain: 'Marsh: to‘xtamay chiqiladigan qism.',
           },
           {

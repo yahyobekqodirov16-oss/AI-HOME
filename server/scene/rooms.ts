@@ -1,24 +1,18 @@
 /** The rooms for the catalog pictures: walls with their real openings, floors, windows, radiators, doors, lamps and furniture. */
-import { CEILING, PLINTH, SLAB, STAIR, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from '../../shared/house-maker.js';
+import { PLINTH, SLAB, STAIR, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from '../../shared/house-maker.js';
+import { RUGS, by, lookOf, openingsLook } from '../../shared/house-look.js';
 import { gapsOf } from '../../shared/house-norms.js';
-import { furnish, type Tone } from './furniture.js';
+import { clothOf, furnish, type Tone } from './furniture.js';
 import { looks } from './looks.js';
 import { curtainAt, openingParts } from './outside.js';
 import { Stage, type Camera, type SceneFile } from './stage.js';
 
 export type SideId = 'yuqori' | 'quyi' | 'chap' | 'ong';
-const TONES: Record<string, Tone & { wall: string }> = {
-  a: { wall: 'innerBlue', cloth: 'linenBlue', cloth2: 'wool', wood: 'oak' },
-  b: { wall: 'innerGreen', cloth: 'woolGreen', cloth2: 'linenBeige', wood: 'walnut' },
-  c: { wall: 'innerWarm', cloth: 'velvet', cloth2: 'wool', wood: 'walnut' },
-  d: { wall: 'inner', cloth: 'woolGreen', cloth2: 'wool', wood: 'oak' },
-};
 export function toneOf(house: House, room: HouseSpace): Tone & { wall: string } {
-  const beds = house.floors.flatMap((f) => f.rooms.filter((r) => r.use === 'bedroom'));
-  const key = room.use === 'bedroom' ? 'abca'[beds.findIndex((r) => r.id === room.id) % 4] : room.use === 'living' ? 'b' : 'd';
-  return TONES[key ?? 'd'] as Tone & { wall: string };
+  const { wall, wood, soft, rug } = lookOf(house.input, room);
+  return { wall: `devor-${wall}`, ...clothOf(soft), wood: `yogoch-${wood}`, rug: by(RUGS, rug).colors };
 }
-const floorOf = (room: HouseSpace): string => (room.use === 'bedroom' || room.use === 'living' || room.use === 'office' ? (room.use === 'living' ? 'parquet' : 'laminate') : room.use === 'bathroom' ? 'marble' : 'tile');
+const floorOf = (house: House, room: HouseSpace): string => `pol-${lookOf(house.input, room).floor}`;
 
 /** Which side of the room an opening is on. */
 export function sideOf(room: HouseSpace, g: HouseGap): SideId {
@@ -70,33 +64,42 @@ export function radiator(side: Side, g: HouseGap): void {
 }
 
 /** Doors stand slightly open in the plan from above and closed in the pictures of rooms. */
-function doorAt(st: Stage, g: HouseGap, thickness: number, high: number): void {
+function doorAt(st: Stage, house: House, g: HouseGap, thickness: number, high: number): void {
+  const { ceiling } = house.tall;
   if (g.kind !== 'door') return;
-  if (high < CEILING) {
+  const { door, doorColor } = openingsLook(house.input);
+  const paint = `eshik-${doorColor.id}`;
+  if (high < ceiling) {
     // Seen from above: the leaf stands open, on the side that the plan shows.
     const [t, h, leaf] = [thickness, Math.min(high, g.height), g.width - 70];
     const way = g.into === 'up' ? -1 : 1;
     if (g.vertical) return;
     for (const a of [-g.width / 2, g.width / 2 - 35]) st.box('white', g.x + a, 0, g.y - t / 2 - 12, 35, h, t + 24);
-    st.box('oak', g.x - g.width / 2 + 35, 8, way > 0 ? g.y + t / 2 : g.y - t / 2 - leaf, 42, h - 8, leaf, 3);
+    st.box(paint, g.x - g.width / 2 + 35, 8, way > 0 ? g.y + t / 2 : g.y - t / 2 - leaf, 42, h - 8, leaf, 3);
     return st.box('brass', g.x - g.width / 2 + 77, 1000, way > 0 ? g.y + t / 2 + leaf - 130 : g.y - t / 2 - leaf + 20, 45, 20, 110, 6);
   }
   const half = g.width / 2;
   const t = thickness + 24;
   const put = (m: string, a: number, up: number, across: number, len: number, h: number, deep: number, r = 0) =>
     g.vertical ? st.box(m, g.x - t / 2 + across, up, g.y + a, deep, h, len, r) : st.box(m, g.x + a, up, g.y - t / 2 + across, len, h, deep, r);
-  for (const a of [-half, half - 35]) put('white', a, 0, 0, 35, g.height, t);
-  put('white', -half, g.height - 35, 0, g.width, 35, t);
+  for (const a of [-half, half - 35]) put(paint, a, 0, 0, 35, g.height, t);
+  put(paint, -half, g.height - 35, 0, g.width, 35, t);
   for (const s of [0, 1]) {
     const across = s ? t : -14;
-    for (const a of [-half - 60, half - 10]) put('white', a, 0, across, 70, g.height + 60, 14, 4);
-    put('white', -half - 60, g.height - 10, across, g.width + 120, 70, 14, 4);
+    for (const a of [-half - 60, half - 10]) put(paint, a, 0, across, 70, g.height + 60, 14, 4);
+    put(paint, -half - 60, g.height - 10, across, g.width + 120, 70, 14, 4);
   }
   const leaf = g.width - 76;
-  put('white', -half + 38, 8, t / 2 - 20, leaf, g.height - 46, 40, 3);
+  if (door === 'oynali') {
+    // A frame with one pane; the light of the next room comes through.
+    for (const a of [0, leaf - 105]) put(paint, -half + 38 + a, 8, t / 2 - 20, 105, g.height - 46, 40, 3);
+    for (const [up, h] of [[8, 230], [g.height - 158, 120]] as const) put(paint, -half + 143, up, t / 2 - 20, leaf - 210, h, 40);
+    put('glass', -half + 143, 238, t / 2 - 3, leaf - 210, g.height - 396, 6);
+  } else put(paint, -half + 38, 8, t / 2 - 20, leaf, g.height - 46, 40, 3);
   for (const s of [0, 1]) {
     const across = s ? t / 2 + 20 : t / 2 - 28;
-    for (const [up, h] of [[180, 700], [1030, 880]] as const) put('white', -half + 38 + 110, up, across, leaf - 220, h, 8, 4);
+    if (door === 'panel')
+      for (const [up, h] of [[180, 700], [1030, 880]] as const) put(paint, -half + 38 + 110, up, across, leaf - 220, h, 8, 4);
     put('brass', half - 130, 985, s ? t / 2 + 20 : t / 2 - 26, 46, 46, 6, 8);
     put('brass', half - 230, 1000, s ? t / 2 + 55 : t / 2 - 71, 125, 16, 16, 6);
     put('brass', half - 116, 1000, s ? t / 2 + 20 : t / 2 - 60, 16, 16, 40, 6);
@@ -105,41 +108,33 @@ function doorAt(st: Stage, g: HouseGap, thickness: number, high: number): void {
 
 /** The finish of one room: thin sheets on the walls, floor, skirting, cornice, sockets, radiators, curtains and all furniture. */
 function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, high: number, skip?: SideId): void {
+  const { ceiling } = house.tall;
   const tone = toneOf(house, room);
   const bath = room.use === 'bathroom';
   const sides = sidesOf(st, room, gapsOf(floor, room));
-  const top = Math.min(high, CEILING);
+  const top = Math.min(high, ceiling);
   const below = room.use === 'stairs' ? house.floors[house.floors.indexOf(floor) - 1]?.items.find((t) => t.type === 'stair-u') : undefined;
   if (below) {
     // Upstairs the floor begins where the stairs end, and one looks down on them.
     const from = below.y + below.d / 2;
-    st.box(floorOf(room), room.x, -SLAB, from, room.w, SLAB, room.y + room.d - from);
-    const down = -CEILING - SLAB;
-    st.inside(0, down, 0, 0, () => furnish(st, below, { tone, free: [] }));
-    st.box(floorOf(room), room.x, down - 30, room.y, room.w, 30, room.d);
-    for (const [x, y, w, d] of [[room.x - 10, room.y, 10, room.d], [room.x + room.w, room.y, 10, room.d], [room.x, room.y - 10, room.w, 10]] as const) st.box(tone.wall, x, down, y, w, CEILING + SLAB, d);
+    st.box(floorOf(house, room), room.x, -SLAB, from, room.w, SLAB, room.y + room.d - from);
+    const down = -ceiling - SLAB;
+    st.inside(0, down, 0, 0, () => furnish(st, below, { tone, tall: house.tall, free: [] }));
+    st.box(floorOf(house, room), room.x, down - 30, room.y, room.w, 30, room.d);
+    for (const [x, y, w, d] of [[room.x - 10, room.y, 10, room.d], [room.x + room.w, room.y, 10, room.d], [room.x, room.y - 10, room.w, 10]] as const) st.box(tone.wall, x, down, y, w, ceiling + SLAB, d);
     st.box('oak', room.x, STAIR.rail - 46, from + 20, STAIR.width + 80, 46, 60, 8);
     for (let k = 0; k <= 10; k++) st.box('dark', room.x + 40 + k * 100, 0, from + 43, 14, STAIR.rail - 40, 14);
-  } else st.box(floorOf(room), room.x, -30, room.y, room.w, 30, room.d);
-  if (room.use === 'hallway' && Math.min(room.w, room.d) < 2000) {
-    const long = room.w > room.d;
-    const [w, d] = long ? [room.w - 1800, 800] : [800, room.d - 1800];
-    if (Math.min(w, d) > 0) {
-      const [x, y] = [room.x + (room.w - w) / 2, room.y + (room.d - d) / 2];
-      st.box('rugEdge', x, 0, y, w, 8, d, 3);
-      st.box('runner', x + 60, 2, y + 60, w - 120, 8, d - 120, 3);
-    }
-  }
+  } else st.box(floorOf(house, room), room.x, -30, room.y, room.w, 30, room.d);
   for (const side of sides) {
     if (side.id === skip) continue;
     around(side, top, (a, up, len, h) => side.put(bath ? 'wallTile' : tone.wall, a, up, len, h, -9, 10));
     if (!bath) {
       around({ ...side, gaps: side.gaps.map((g) => ({ ...g, width: g.width + (g.kind === 'window' ? 0 : 120) })) }, 80, (a, up, len, h) => side.put('skirting', a, up, len, h, 1, 14, 3));
-      if (high >= CEILING) for (const [k, s] of [90, 60, 32].entries()) side.put('ceiling', side.from, CEILING - 30 * (k + 1), side.to - side.from, 30, 1, s, 5);
+      if (high >= ceiling) for (const [k, s] of [90, 60, 32].entries()) side.put('ceiling', side.from, ceiling - 30 * (k + 1), side.to - side.from, 30, 1, s, 5);
     }
     for (const g of side.gaps) {
       if (g.kind === 'window' && g.height > 1000 && !(room.use === 'kitchen' && !g.vertical) && !below) radiator(side, g);
-      if (g.kind === 'window' && high >= CEILING && (room.use === 'bedroom' || room.use === 'living')) curtainAt(st, house, g, 0, room.use === 'living' ? 'linenBeige' : tone.cloth === 'velvet' ? 'linenBeige' : 'curtain', false);
+      if (g.kind === 'window' && high >= ceiling && (room.use === 'bedroom' || room.use === 'living')) curtainAt(st, house, g, 0, room.use === 'living' ? 'linenBeige' : 'curtain', false);
       if (g.kind === 'door') side.put('white', along(g) + g.width / 2 + 170, 900, 85, 85, 1, 10, 6);
     }
   }
@@ -158,49 +153,26 @@ function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, hi
       const [a, b] = [at - g.width / 2 - 70, at + g.width / 2 + 70];
       free = free.flatMap(([p, q]) => (b < p || a > q ? [[p, q]] : ([[p, a], [b, q]] as [number, number][]).filter(([m, n]) => n > m)));
     }
-    if (high < CEILING && item.type === 'counter') free = [];
-    furnish(st, item, { tone, free });
+    if (high < ceiling && item.type === 'counter') free = [];
+    furnish(st, item, { tone, tall: house.tall, free });
     if (item.type === 'counter' && side) {
       const a = Math.max(side.from, middle - item.w / 2);
       const run: Side = { ...side, from: a, to: Math.min(side.to, middle + item.w / 2 + 700) };
       around(run, Math.min(top, 1450), (p, up, len, h) => side.put('wallTile2', p, up, len, h, 1, 9), 910);
     }
   }
-  // A plant and a chair where a corner is free.
-  const taken = (x: number, y: number, r: number) =>
-    items.some((t) => {
-      const [w, d] = t.turn % 180 ? [t.d, t.w] : [t.w, t.d];
-      return t.type !== 'rug' && Math.abs(t.x - x) < w / 2 + r && Math.abs(t.y - y) < d / 2 + r;
-    }) || gapsOf(floor, room).some((g) => g.kind !== 'window' && Math.hypot(g.x - x, g.y - y) < g.width + r);
-  if (room.use === 'living' || room.use === 'bedroom' || room.use === 'hallway') {
-    const corners = [
-      [room.x + 420, room.y + room.d - 420],
-      [room.x + room.w - 420, room.y + room.d - 420],
-      [room.x + 420, room.y + 420],
-      [room.x + room.w - 420, room.y + 420],
-    ] as const;
-    const spot = corners.find(([x, y]) => !taken(x, y, 330));
-    if (spot) st.model(room.use === 'living' ? 'potted_plant_01' : 'potted_plant_02', spot[0], 0, spot[1], 30);
-    if (room.use === 'living') {
-      const seat = corners.find(([x, y]) => (x !== spot?.[0] || y !== spot[1]) && !taken(x + (x < room.x + room.w / 2 ? 150 : -150), y + (y < room.y + room.d / 2 ? 150 : -150), 480));
-      if (seat) {
-        const [x, y] = [seat[0] + (seat[0] < room.x + room.w / 2 ? 200 : -200), seat[1] + (seat[1] < room.y + room.d / 2 ? 200 : -200)];
-        st.model('modern_arm_chair_01', x, 0, y, (Math.atan2(-(room.x + room.w / 2 - x), room.y + room.d / 2 - y) * 180) / Math.PI);
-      }
-    }
-  }
-  if (high >= CEILING) {
+  if (high >= ceiling) {
     const [cx, cy] = [room.x + room.w / 2, room.y + room.d / 2];
     if (lamp) {
       const table = items.find((t) => t.type === 'table');
       const [x, y] = room.use === 'kitchen' && table ? [table.x, table.y] : [cx, cy];
-      if (room.use === 'living') st.model('Chandelier_02', x, CEILING - 910, y);
+      if (room.use === 'living') st.model('Chandelier_02', x, ceiling - 910, y);
       else {
         // A plain round shade on a wire.
-        st.rod('dark', [x, CEILING - 420, y], [x, CEILING, y], 4);
-        st.lathe('brass', x, CEILING - 24, y, [[0, 0], [58, 0], [58, 24]], 30);
-        st.lathe('lampshade', x, CEILING - 640, y, [[250, 0], [230, 220], [40, 226]], 44);
-        st.lathe('glowSoft', x, CEILING - 612, y, [[0, 0], [215, 0], [215, 6], [0, 6]], 40);
+        st.rod('dark', [x, ceiling - 420, y], [x, ceiling, y], 4);
+        st.lathe('brass', x, ceiling - 24, y, [[0, 0], [58, 0], [58, 24]], 30);
+        st.lathe('lampshade', x, ceiling - 640, y, [[250, 0], [230, 220], [40, 226]], 44);
+        st.lathe('glowSoft', x, ceiling - 612, y, [[0, 0], [215, 0], [215, 6], [0, 6]], 40);
       }
     } else {
       const long = room.w > room.d;
@@ -208,14 +180,15 @@ function finish(st: Stage, house: House, floor: HouseFloor, room: HouseSpace, hi
       for (let i = 0; i < n; i++) {
         const k = (i + 0.5) / n;
         const [x, y] = long ? [room.x + room.w * k, cy] : [cx, room.y + room.d * k];
-        st.lathe('white', x, CEILING - 14, y, [[62, 14], [64, 0], [50, 0], [50, 10]], 30);
-        st.lathe('glow', x, CEILING - 6, y, [[0, 0], [50, 0], [50, 3], [0, 3]], 26);
+        st.lathe('white', x, ceiling - 14, y, [[62, 14], [64, 0], [50, 0], [50, 10]], 30);
+        st.lathe('glow', x, ceiling - 6, y, [[0, 0], [50, 0], [50, 3], [0, 3]], 26);
       }
     }
   }
 }
 
-function shell(st: Stage, floor: HouseFloor, high: number, keep: (id: string, x1: number, y1: number, x2: number, y2: number) => boolean): void {
+function shell(st: Stage, house: House, floor: HouseFloor, high: number, keep: (id: string, x1: number, y1: number, x2: number, y2: number) => boolean): void {
+  const { ceiling } = house.tall;
   for (const wall of floor.walls) {
     if (!keep(wall.id, wall.x1, wall.y1, wall.x2, wall.y2)) continue;
     const t = wall.thickness;
@@ -229,9 +202,9 @@ function shell(st: Stage, floor: HouseFloor, high: number, keep: (id: string, x1
     around(side, high, (a, up, len, h) => {
       box('ceiling', a, up, len, h, wall.outer ? 0 : 10);
       // The cut of the wall is dark, as on a drawing.
-      if (high < CEILING && up + h >= high) box('cut', a, high, len, 6);
+      if (high < ceiling && up + h >= high) box('cut', a, high, len, 6);
     });
-    for (const g of gaps) if (g.kind === 'door') doorAt(st, g, t, high);
+    for (const g of gaps) if (g.kind === 'door') doorAt(st, house, g, t, high);
   }
 }
 
@@ -241,7 +214,7 @@ export function floorStage(house: House, index: number): Stage {
   const st = new Stage(looks(house));
   st.at.multiply(st.at.clone().identity().makeTranslation(-house.w / 2, 0, -house.d / 2));
   const high = 1980;
-  shell(st, floor, high, () => true);
+  shell(st, house, floor, high, () => true);
   for (const room of floor.rooms) finish(st, house, floor, room, high);
   for (const g of floor.gaps)
     if (g.kind !== 'door') openingParts(st, house, g, 0, false);
@@ -255,6 +228,7 @@ export function floorStage(house: House, index: number): Stage {
 const OUT = 2600;
 /** One room from the side of the wall that is taken away; behind the camera stands a soft white light, as at a photographer's. */
 export function roomShot(house: House, index: number, room: HouseSpace, size: { w: number; h: number; spp: number }, sun: [number, number]): SceneFile {
+  const { ceiling } = house.tall;
   const floor = house.floors[index] as HouseFloor;
   const gaps = gapsOf(floor, room);
   const st = new Stage(looks(house));
@@ -264,22 +238,22 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
   const skip = ({ yuqori: 'quyi', quyi: 'yuqori', chap: 'ong', ong: 'chap' } as const)[facing];
   const edge = { yuqori: y, quyi: y + d, chap: x, ong: x + w }[skip];
   // Only what stands around this room, without the wall that is taken away.
-  shell(st, floor, CEILING, (_id, x1, y1, x2, y2) => {
+  shell(st, house, floor, ceiling, (_id, x1, y1, x2, y2) => {
     const lengthwise = skip === 'yuqori' || skip === 'quyi';
     const near = Math.max(x1, x2) > x - 500 && Math.min(x1, x2) < x + w + 500 && Math.max(y1, y2) > y - 500 && Math.min(y1, y2) < y + d + 500;
     const taken = lengthwise ? y1 === y2 && Math.abs(y1 - edge) < 500 : x1 === x2 && Math.abs(x1 - edge) < 500;
     return near && !taken;
   });
-  finish(st, house, floor, room, CEILING, skip);
+  finish(st, house, floor, room, ceiling, skip);
   // Panes and thin cloth would only make the light grainy.
   for (const g of gaps) if (g.kind !== 'door' && sideOf(room, g) !== skip) openingParts(st, house, g, 0, false, false);
   const upstairs = room.use === 'stairs' && index + 1 < house.floors.length;
-  if (!upstairs) st.box('ceiling', x - 500, CEILING, y - 500, w + 1000, 60, d + 1000);
-  else st.box('ceiling', x - 500, 2 * CEILING + SLAB, y - 500, w + 1000, 60, d + 1000);
+  if (!upstairs) st.box('ceiling', x - 500, ceiling, y - 500, w + 1000, 60, d + 1000);
+  else st.box('ceiling', x - 500, 2 * ceiling + SLAB, y - 500, w + 1000, 60, d + 1000);
   // The place of the camera: the same floor and walls go on, closed behind with light.
   const tone = toneOf(house, room);
   const wall = room.use === 'bathroom' ? 'wallTile' : tone.wall;
-  const top = upstairs ? 2 * CEILING + SLAB : CEILING;
+  const top = upstairs ? 2 * ceiling + SLAB : ceiling;
   const box = (m: string, a: number, up: number, b: number, len: number, h: number, deep: number) => {
     // a along the taken wall from its start, b outwards from it.
     if (skip === 'quyi') st.box(m, x + a, up, edge + b, len, h, deep);
@@ -289,18 +263,18 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
   };
   const span = skip === 'quyi' || skip === 'yuqori' ? w : d;
   const deep = skip === 'quyi' || skip === 'yuqori' ? d : w;
-  box(floorOf(room), 0, -30, 0, span, 30, OUT);
+  box(floorOf(house, room), 0, -30, 0, span, 30, OUT);
   box('ceiling', -100, top, 0, span + 200, 60, OUT);
   for (const a of [-100, span]) box(wall, a, 0, 0, 100, top, OUT);
   box('ceiling', -100, 0, OUT, span + 200, top, 60);
   box('glowFill', span * 0.1, 500, OUT - 30, span * 0.8, 1900, 10);
-  if (upstairs) for (const a of [-120, span]) if (skip === 'quyi') st.box(wall, x + a, CEILING, y - 120, 120, CEILING + SLAB, d + 120);
-  if (upstairs) st.box(wall, x - 120, CEILING, y - 130, w + 240, CEILING + SLAB, 130);
-  st.box('lawn', -40_000, -PLINTH - index * (CEILING + SLAB) - 100, -40_000, 80_000 + house.w, 100, 80_000 + house.d);
+  if (upstairs) for (const a of [-120, span]) if (skip === 'quyi') st.box(wall, x + a, ceiling, y - 120, 120, ceiling + SLAB, d + 120);
+  if (upstairs) st.box(wall, x - 120, ceiling, y - 130, w + 240, ceiling + SLAB, 130);
+  st.box('lawn', -40_000, -PLINTH - index * (ceiling + SLAB) - 100, -40_000, 80_000 + house.w, 100, 80_000 + house.d);
 
   // Something green to look at through the window.
   if (window) {
-    const ground = -PLINTH - index * (CEILING + SLAB);
+    const ground = -PLINTH - index * (ceiling + SLAB);
     for (let i = 0; i < 9; i++) {
       const [far, wide] = [7500 + (i % 3) * 2600, (i - 4) * 2600];
       const [px, py] = facing === 'yuqori' ? [window.x + wide, -far] : facing === 'quyi' ? [window.x + wide, house.d + far] : facing === 'chap' ? [-far, window.y + wide] : [house.w + far, window.y + wide];

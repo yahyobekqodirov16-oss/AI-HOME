@@ -21,8 +21,10 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FRONT_LOOK, columns, houseTop, wallTop } from '../../shared/drawing.js';
-import { CEILING, PLINTH, SLAB, WALL, leavesOf, type House, type HouseGap } from '../../shared/house-maker.js';
+import { PLINTH, SLAB, WALL, leavesOf, type House, type HouseGap } from '../../shared/house-maker.js';
 
+import { sized, type Building } from '../../shared/yard-things.js';
+import { buildYard } from './yard.js';
 import { brickTexture, grainTexture, realSize, roofTexture } from './surfaces.js';
 
 const m = (mm: number) => mm / 1000;
@@ -30,6 +32,7 @@ const GLASS = '#9cc3d6';
 
 /** Metres; x to the right of the drawing, z towards the street, the ground at 0. */
 export function buildOutside(house: House): Group {
+  const { ceiling } = house.tall;
   const group = new Group();
   const look = FRONT_LOOK[house.input.front];
   const { roof } = house;
@@ -63,8 +66,8 @@ export function buildOutside(house: House): Group {
   block(-o, -PLINTH, -o, outerW, PLINTH, outerD, look.plinth);
 
   house.floors.forEach((floor, i) => {
-    const base = i * (CEILING + SLAB);
-    const high = CEILING + SLAB;
+    const base = i * (ceiling + SLAB);
+    const high = ceiling + SLAB;
     /** A wall in pieces around its openings. */
     const wall = (gaps: HouseGap[], from: number, to: number, put: (a: number, b: number, len: number, h: number) => void) => {
       let at = from;
@@ -98,7 +101,7 @@ export function buildOutside(house: House): Group {
         (a, b, len, h) => block(x, base + b, a, o, h, len, look.wall),
       );
     // The storey is closed from above, so that one cannot look through.
-    block(0, base + CEILING, 0, w, SLAB, d, '#d9d6cf');
+    block(0, base + ceiling, 0, w, SLAB, d, '#d9d6cf');
     if (i === 0) block(0, -40, 0, w, 40, d, '#cfc8bb');
 
     for (const g of floor.gaps.filter((x) => x.kind !== 'door')) {
@@ -218,7 +221,8 @@ export interface OutsideView {
   close(): void;
 }
 /** For turning by finger. A phone draws only when something changes, and a slow one gets a lighter picture. */
-export function showOutside(host: HTMLElement, house: House, background: string): OutsideView {
+/** `yard`: the whole plot with the house on it; a building: only that one. */
+export function showOutside(host: HTMLElement, house: House, background: string, yard?: 'hovli' | Building): OutsideView {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -229,13 +233,14 @@ export function showOutside(host: HTMLElement, house: House, background: string)
   host.append(renderer.domElement);
   const scene = new Scene();
   scene.background = new Color(background);
-  const model = buildOutside(house);
+  const model = yard ? buildYard(house, buildOutside(house), yard === 'hovli' ? undefined : yard) : buildOutside(house);
+  const plot = yard === 'hovli' ? { w: house.input.plotWidth * 1000, d: house.input.plotLength * 1000 } : yard ? sized(yard, house.input.yard?.things?.[yard] || undefined) : null;
   scene.add(model, new HemisphereLight('#f4f8ff', '#b9b09c', 2.1));
-  const [wide, high] = [m(Math.max(house.outerW, house.outerD + house.porch)), m(houseTop(house) + PLINTH)];
+  const [wide, high] = plot ? [m(Math.max(plot.w, plot.d)) + 1, yard === 'hovli' ? m(houseTop(house) + PLINTH) : 3] : [m(Math.max(house.outerW, house.outerD + house.porch)), m(houseTop(house) + PLINTH)];
   const sun = new DirectionalLight('#fff0d8', 2.8);
   sun.position.set(-wide, high + wide, wide * 1.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(plot ? 2048 : 1024, plot ? 2048 : 1024);
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide, far: wide * 5 });
@@ -243,10 +248,12 @@ export function showOutside(host: HTMLElement, house: House, background: string)
   const ground = new Mesh(new PlaneGeometry(wide * 80, wide * 80), new MeshStandardMaterial({ color: '#a9b38f', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
+  // The plot brings ground of its own; this one lies under it.
+  if (plot) ground.position.y = -0.41;
   scene.add(ground);
 
   const camera = new PerspectiveCamera(32, 1, 0.5, 2000);
-  const middle = new Vector3(0, high * 0.42, m(house.porch) / 2);
+  const middle = new Vector3(0, plot ? high * 0.2 : high * 0.42, plot ? 0 : m(house.porch) / 2);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
   controls.maxPolarAngle = Math.PI / 2 - 0.04;
@@ -283,11 +290,11 @@ export function showOutside(host: HTMLElement, house: House, background: string)
   };
   size();
   // Far enough for the whole house both across and up.
-  const reach = Math.hypot(m(house.outerW), m(house.outerD + house.porch)) / 2 + 0.6;
+  const reach = (plot ? Math.hypot(m(plot.w), m(plot.d)) : Math.hypot(m(house.outerW), m(house.outerD + house.porch))) / 2 + 0.6;
   const half = Math.tan((camera.fov * Math.PI) / 360);
-  const away = Math.max(reach / (half * camera.aspect), (high * 0.62 + 0.5) / half) + reach * (camera.aspect > 1 ? 1.1 : 0.3);
-  camera.position.copy(middle).add(new Vector3(0.62, 0.24, 1).normalize().multiplyScalar(away));
-  controls.minDistance = reach * 1.2;
+  const away = Math.max(reach / (half * camera.aspect), (high * 0.62 + 0.5) / half) + (yard === 'hovli' ? -reach * 0.9 : reach * (camera.aspect > 1 ? 1.1 : 0.3));
+  camera.position.copy(middle).add(new Vector3(yard === 'hovli' ? 0.5 : 0.62, yard === 'hovli' ? 0.85 : plot ? 0.5 : 0.24, 1).normalize().multiplyScalar(away));
+  controls.minDistance = reach * (plot ? 0.4 : 1.2);
   controls.maxDistance = away * 1.8;
   controls.update();
   controls.addEventListener('change', render);

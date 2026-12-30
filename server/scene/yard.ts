@@ -1,8 +1,10 @@
 /** The plot in 3D: street, fence, gate, paths, garden, sheds. The same model as the drawing of the yard. */
 import { Matrix4 } from 'three';
-import { CEILING, PLINTH, WALL, type House } from '../../shared/house-maker.js';
+import { PLINTH, WALL, type House } from '../../shared/house-maker.js';
 import { placeOnPlot } from '../../shared/drawing.js';
-import { makeYard, type Yard, type YardGate, type YardShed } from '../../shared/yard.js';
+import { blocksOfBuilding, planOf } from '../../shared/buildings.js';
+import { isBuilding, type Building } from '../../shared/yard-things.js';
+import { DRIVE, cutOut, makeYard, type Rect4, type Yard, type YardGate, type YardShed } from '../../shared/yard.js';
 import { looks } from './looks.js';
 import { outside } from './outside.js';
 import { Stage, type SceneFile } from './stage.js';
@@ -100,8 +102,19 @@ function fence(st: Stage, y: Yard): void {
   for (const g of gates) gate(st, y, g);
 }
 
+/** A building of the yard: the same blocks as on the phone, with softer edges and real things around it. */
+function building(st: Stage, kind: Building, x: number, y: number, w: number, d: number): void {
+  for (const b of blocksOfBuilding(planOf(kind, w, d))) st.box(b.look, x + b.x, b.up, y + b.y, b.w, b.h, b.d, b.look === 'wall' || b.look === 'glass' || b.look === 'poolWater' ? 0 : 5);
+  if (kind === 'tandir') {
+    // The clay oven with its mouth up, in a brick jacket.
+    st.lathe('earth', x + w / 2, 60, y + d - 850, [[550, 0], [560, 120], [520, 520], [400, 800], [300, 900], [250, 900], [230, 820], [0, 780]], 48);
+    st.model('wooden_bowl_01', x + w * 0.3, 910, y + 340, 0, 1);
+  }
+  if (kind === 'oshxona') st.model('outdoor_table_chair_set_01', x + w + 1500, BED, y + d + 700, 20, 1);
+}
 function shed(st: Stage, s: YardShed, side: 'left' | 'right'): void {
   const { x, y, w, d, h } = s;
+  if (isBuilding(s.kind)) return building(st, s.kind, x, y, w, d);
   if (s.kind === 'avto') {
     for (const [px, py] of [[x + 60, y + 60], [x + w - 180, y + 60], [x + 60, y + d - 180], [x + w - 180, y + d - 180]] as const) st.box('paintedSteel', px, 0, py, 120, h, 120, 6);
     for (const py of [y + 40, y + d - 160]) st.box('trim', x - 60, h, py, w + 120, 180, 120, 6);
@@ -163,19 +176,6 @@ function shed(st: Stage, s: YardShed, side: 'left' | 'right'): void {
   }
 }
 
-type Rect = [number, number, number, number];
-/** What is left of a rectangle after others are cut out of it. */
-export function cutOut(whole: Rect, holes: Rect[]): Rect[] {
-  let left: Rect[] = [whole];
-  for (const [hx, hy, hw, hd] of holes)
-    left = left.flatMap(([x, y, w, d]): Rect[] => {
-      const [a, b, c, e] = [Math.max(x, hx), Math.max(y, hy), Math.min(x + w, hx + hw), Math.min(y + d, hy + hd)];
-      if (a >= c || b >= e) return [[x, y, w, d]];
-      return ([[x, y, w, b - y], [x, e, w, y + d - e], [x, b, a - x, e - b], [c, b, x + w - c, e - b]] as Rect[]).filter((r) => r[2] > 40 && r[3] > 40);
-    });
-  return left;
-}
-
 /** The neighbours' houses, plain and pale, so that the plot does not lie in an empty field. */
 function neighbours(st: Stage, y: Yard): void {
   const { W, D } = y;
@@ -210,18 +210,19 @@ function neighbours(st: Stage, y: Yard): void {
 
 /** The whole plot with the house on it. Zero is the ground, metres from the middle of the plot. */
 export function plotStage(house: House, more: { house?: boolean; fence?: boolean } = {}): { st: Stage; yard: Yard; at: (x: number, up: number, y: number) => [number, number, number] } {
+  const { ceiling } = house.tall;
   const yard = makeYard(house);
   const { W, D } = yard;
   const st = new Stage(looks(house));
   st.at = new Matrix4().makeScale(0.001, 0.001, 0.001).multiply(new Matrix4().makeTranslation(-W / 2, 0, -D / 2));
   street(st, yard);
   // The ground of the plot and of the neighbours.
-  st.box('orchard', 0, -400, 0, W, 400, D);
+  for (const r of cutOut([0, 0, W, D], yard.sheds.filter((s) => s.kind === 'hovuz').map((s): Rect4 => [s.x, s.y, s.w, s.d]))) st.box('orchard', r[0], -400, r[1], r[2], 400, r[3]);
   for (const [x, y, w, d] of [[-60_000, -60_000, 60_000, 60_000 + D], [W, -60_000, 60_000, 60_000 + D], [0, -60_000, W, 60_000]] as const) st.box('lawn', x, -420, y, w, 400, d);
   neighbours(st, yard);
-  const hard: Rect[] = [[0, 0, W, 200], [0, 0, 200, D], [W - 200, 0, 200, D], [0, D - 250, W, 250], [yard.house.x, yard.house.y, yard.house.w, yard.house.d]];
+  const hard: Rect4[] = [[0, 0, W, 200], [0, 0, 200, D], [W - 200, 0, 200, D], [0, D - 250, W, 250], [yard.house.x, yard.house.y, yard.house.w, yard.house.d]];
   for (const a of yard.areas) if (a.kind === 'maydon' || a.kind === 'yo‘lak' || a.kind === 'gulzor' || a.kind === 'ekin') hard.push([a.x - 60, a.y - 60, a.w + 120, a.d + 120]);
-  for (const s of yard.sheds) if (s.kind === 'qozonxona') hard.push([s.x - 60, s.y - 60, s.w + 120, s.d + 120]);
+  for (const s of yard.sheds) if (s.kind === 'qozonxona' || isBuilding(s.kind)) hard.push([s.x - 60, s.y - 60, s.w + 120, s.d + 120]);
   for (const r of cutOut([0, 0, W, D], hard)) st.lawn(...r);
   for (const a of yard.areas) {
     if (a.kind === 'maydon') {
@@ -274,12 +275,28 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
       const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
       const y = house.d + WALL.outer + (house.porch ? 330 : 420);
       if (entry) for (const s of [-1, 1]) st.model('potted_plant_02', entry.x + s * 950, house.porch ? 0 : -PLINTH + BED, y, s * 40, 1);
-      st.model('exterior_aircon_unit', house.w + WALL.outer + 200, CEILING + 500, house.d * 0.82, -90, 1, '');
+      st.model('exterior_aircon_unit', house.w + WALL.outer + 200, ceiling + 500, house.d * 0.82, -90, 1, '');
     };
     if (house.sideways) st.inside(p.x + p.w - WALL.outer, PLINTH, p.y + WALL.outer, 90, place);
     else st.inside(p.x + WALL.outer, PLINTH, p.y + WALL.outer, 0, place);
   }
   return { st, yard, at: (x, up, y) => st.world(x, up, y) };
+}
+
+/** One building by itself on grass, as it is ordered alone. */
+export function buildingStage(house: House, kind: Building, w: number, d: number): Stage {
+  const st = new Stage(looks(house));
+  st.at = new Matrix4().makeScale(0.001, 0.001, 0.001).multiply(new Matrix4().makeTranslation(-w / 2, 0, -d / 2));
+  const own: Rect4 = [0, 0, w, d];
+  const wide = 45_000;
+  const field: Rect4 = [-wide, -wide, 2 * wide + w, 2 * wide + d];
+  for (const r of cutOut(field, kind === 'hovuz' ? [own] : [])) st.box('lawn', r[0], -400, r[1], r[2], 400, r[3]);
+  const paved: Rect4[] = kind === 'hovuz' ? cutOut([-900, -900, w + 1800, d + 1800], [own]) : kind === 'garaj' ? [[(w - DRIVE) / 2, d, DRIVE, 9000]] : [[0, d, w, 1500]];
+  for (const [x, y, a, b] of paved) st.box(kind === 'garaj' ? 'drive' : 'pavers', x, -100, y, a, 100 + BED, b);
+  for (const r of cutOut([-9000, -9000, w + 18_000, d + 18_000], [[-100, -100, w + 200, d + 200], ...paved])) st.lawn(...r);
+  building(st, kind, 0, 0, w, d);
+  for (const [i, [x, y, k]] of ([[-5200, -4200, 'olma'], [w + 5400, -5200, 'o‘rik'], [w / 2, -8200, 'gilos']] as const).entries()) st.plant(k, x, 0, y, { r: 1.7, h: 4, seed: 40 + i, turn: i * 120 });
+  return st;
 }
 
 /** Where the sun stands on the ground of the scene. `street`: the side of the world that the street is on. */

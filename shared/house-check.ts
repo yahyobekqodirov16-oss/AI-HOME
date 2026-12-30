@@ -5,7 +5,7 @@
  */
 import { SIDE_NAMES, frontSheet, metres, openingTypes, type Side } from './drawing.js';
 import { formatNumber } from './format.js';
-import { CEILING, WALL, type House, type HouseFloor } from './house-maker.js';
+import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { homeRules, roomChecks } from './house-norms.js';
 import { COUNTED, lintels, rules, stages, type Amount, type Stage } from './house-stages.js';
 import { makeYard, yardAreas, yardRules } from './yard.js';
@@ -71,6 +71,7 @@ export function floorParts(house: House, floor: HouseFloor) {
 
 /** Sizes of the windows and doors on a facade as they are drawn there, beside the same wall of the plans. */
 function facadeWrong(house: House, side: Side): string[] {
+  const { ceiling } = house.tall;
   const wall = side === 'old' ? 'janub' : side === 'orqa' ? 'shimol' : 'sharq';
   const drawn = frontSheet(house, side, true).shapes.flatMap((s) => {
     if (s.t !== 'poly' || (s.fill !== 'glass' && s.fill !== '#5b4636')) return [];
@@ -82,7 +83,7 @@ function facadeWrong(house: House, side: Side): string[] {
       .filter((g) => g.wall === wall)
       .map((g) => {
         const middle = side === 'ong' ? house.d + WALL.outer - g.y : side === 'orqa' ? house.w + WALL.outer - g.x : g.x + WALL.outer;
-        return [middle - g.width / 2, i * (CEILING + 300) + g.sill, g.width, g.height];
+        return [middle - g.width / 2, i * (ceiling + 300) + g.sill, g.width, g.height];
       }),
   );
   const text = (list: number[][]) => list.map((x) => x.map(Math.round).join(' ')).sort().join('|');
@@ -90,6 +91,7 @@ function facadeWrong(house: House, side: Side): string[] {
 }
 
 export function checkHouse(house: House): Check[] {
+  const { ceiling } = house.tall;
   const all = stages(house);
   const amounts = all.flatMap((s) => s.amounts);
   const yard = makeYard(house);
@@ -109,7 +111,7 @@ export function checkHouse(house: House): Check[] {
       const wall = f.walls.find((w) => w.id === g.wall);
       const at = g.vertical ? g.y : g.x;
       const ends = wall ? (g.vertical ? [wall.y1, wall.y2] : [wall.x1, wall.x2]) : [];
-      const inside = ends.length > 0 && at - g.width / 2 >= Math.min(...ends) && at + g.width / 2 <= Math.max(...ends) && g.sill + g.height < CEILING;
+      const inside = ends.length > 0 && at - g.width / 2 >= Math.min(...ends) && at + g.width / 2 <= Math.max(...ends) && g.sill + g.height < ceiling;
       const twice = f.gaps.some((o) => o !== g && o.wall === g.wall && Math.abs((g.vertical ? o.y : o.x) - at) < (o.width + g.width) / 2);
       return inside && !twice ? [] : [`${g.id} devorga sig‘maydi`];
     }),

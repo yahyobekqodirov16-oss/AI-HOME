@@ -28,4 +28,4 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres@localhost:5432/aihome_test
       - run: npm run build
-      - run: npm run check:types --prefix vendor/floorcery
+      - run: npm run check:types --prefix vendor/openplan3d

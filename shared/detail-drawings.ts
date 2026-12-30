@@ -5,7 +5,7 @@
 import { box, chain, fit, levelMark, metres, opening, type Ink, type OpeningType, type Shape, type Sheet } from './drawing.js';
 import { formatNumber } from './format.js';
 import { DOOR, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type Layer, type LayerLook } from './house-details.js';
-import { CEILING, ENTRY_STEPS, FLIGHT, PLINTH, RISE, SLAB, STAIR, WALL, type House } from './house-maker.js';
+import { ENTRY_STEPS, PLINTH, SLAB, STAIR, WALL, type House, type Tall } from './house-maker.js';
 import { LINTEL } from './house-stages.js';
 import { BRICK, CONCRETE, SAND, SOIL, STEEL, WOOD, line, note, text } from './stage-drawings.js';
 
@@ -187,10 +187,9 @@ export function doorSheet(type: OpeningType): Sheet {
   return sheet(`Eshik ${type.mark}`, shapes, s);
 }
 
-const rise = (n: number) => -n * RISE;
-const RUN = (FLIGHT - 1) * STAIR.going;
 /** The stairs from above: up on the left from the corridor, the landing by the outer wall, up again on the right. */
-export function stairPlanSheet(): Sheet {
+export function stairPlanSheet({ ceiling, perFlight, riser }: Tall): Sheet {
+  const RUN = (perFlight - 1) * STAIR.going;
   const s = 95;
   const w = s / 12;
   const [B, G, L] = [STAIR.width, STAIR.gap, STAIR.landing];
@@ -201,59 +200,61 @@ export function stairPlanSheet(): Sheet {
   shapes.push(box(-50 - wall, -wall, all + 100 + 2 * wall, wall, { fill: BRICK, stroke: 'ink', width: w }), box(-50 - wall, 0, wall, D + 300, { fill: BRICK, stroke: 'ink', width: w }), box(all + 50, 0, wall, D + 300, { fill: BRICK, stroke: 'ink', width: w }));
   const window = { id: '', kind: 'window' as const, wall: '', x: all / 2, y: -wall / 2, width: 900, sill: 1800, height: 600, vertical: false };
   shapes.push(...opening(window, wall));
-  shapes.push(box(0, 0, all, L, { fill: 'floor', stroke: 'ink', width: w }), text(all / 2, L * 0.4, `Maydoncha +${metres(FLIGHT * RISE, 3)}`, s, 'ink', { bold: true }));
-  for (let i = 0; i < FLIGHT - 1; i++) {
+  shapes.push(box(0, 0, all, L, { fill: 'floor', stroke: 'ink', width: w }), text(all / 2, L * 0.4, `Maydoncha +${metres(perFlight * riser, 3)}`, s, 'ink', { bold: true }));
+  for (let i = 0; i < perFlight - 1; i++) {
     const y = L + i * STAIR.going;
     shapes.push(box(0, y, B, STAIR.going, { fill: 'paper', stroke: 'ink', width: w }), box(B + G, y, B, STAIR.going, { fill: 'paper', stroke: 'ink', width: w }));
-    shapes.push(text(150, y + STAIR.going / 2 + s / 3, String(FLIGHT - 1 - i), s * 0.85, 'soft'), text(all - 150, y + STAIR.going / 2 + s / 3, String(FLIGHT + 1 + i), s * 0.85, 'soft'));
+    shapes.push(text(150, y + STAIR.going / 2 + s / 3, String(perFlight - 1 - i), s * 0.85, 'soft'), text(all - 150, y + STAIR.going / 2 + s / 3, String(perFlight + 1 + i), s * 0.85, 'soft'));
   }
   shapes.push(box(B + 20, L - 60, G - 40, RUN + 60, { fill: METAL, stroke: 'ink', width: w * 0.6 }));
   // The way up.
   const [a, b] = [B / 2, B + G + B / 2];
   shapes.push(line(a, D + 160, a, L / 2 + 120, STEEL, w * 1.6), line(a, L / 2 + 120, b, L / 2 + 120, STEEL, w * 1.6), line(b, L / 2 + 120, b, D - 60, STEEL, w * 1.6));
   shapes.push({ t: 'poly', points: [[b, D + 40], [b - 45, D - 100], [b + 45, D - 100]], fill: STEEL }, { t: 'circle', x: a, y: D + 160, r: 30, fill: STEEL });
-  shapes.push(text(a + 70, D + 200, 'Yuqoriga', s, 'ink', { anchor: 'start' }), text(b, D + 200, `+${metres(CEILING + SLAB, 3)}`, s, 'ink'));
+  shapes.push(text(a + 70, D + 200, 'Yuqoriga', s, 'ink', { anchor: 'start' }), text(b, D + 200, `+${metres(ceiling + SLAB, 3)}`, s, 'ink'));
   shapes.push(
     ...chain([0, B, B + G, all], -wall - s * 2.6, false, s),
     ...chain([0, all], -wall - s * 5, false, s),
-    ...chain([0, L, ...Array.from({ length: FLIGHT - 1 }, (_, i) => L + (i + 1) * STAIR.going)], -50 - wall - s * 2.4, true, s),
+    ...chain([0, L, ...Array.from({ length: perFlight - 1 }, (_, i) => L + (i + 1) * STAIR.going)], -50 - wall - s * 2.4, true, s),
     ...chain([0, L, D], -50 - wall - s * 5, true, s),
     ...chain([0, D], all + 50 + wall + s * 3, true, s),
   );
   return sheet('Zina rejasi', shapes, s);
 }
 /** One flight cut through, the other one seen behind it. */
-export function stairSectionSheet(): Sheet {
+export function stairSectionSheet({ ceiling, perFlight, riser }: Tall): Sheet {
+  const RUN = (perFlight - 1) * STAIR.going;
+  const rise = (n: number) => -n * riser;
   const s = 95;
   const w = s / 12;
   const L = STAIR.landing;
   const D = L + RUN;
-  const mid = FLIGHT * RISE;
+  const mid = perFlight * riser;
   const T = STAIR.slab;
-  const lean = Math.hypot(1, RISE / STAIR.going) * T;
-  const shapes: Shape[] = [title(0, -(CEILING + SLAB) - STAIR.rail - s * 3, 'Zina kesimi, yondan', s)];
+  const lean = Math.hypot(1, riser / STAIR.going) * T;
+  const shapes: Shape[] = [title(0, -(ceiling + SLAB) - STAIR.rail - s * 3, 'Zina kesimi, yondan', s)];
   // The corridor on the left, the outer wall on the right.
   const E = 700;
   shapes.push(box(-E, 0, E + D, 100, { fill: CONCRETE, stroke: 'ink', width: w }));
-  const top = -(CEILING + SLAB);
+  const top = -(ceiling + SLAB);
   shapes.push(box(-E, top, E, 60, { fill: 'floor', stroke: 'ink', width: w * 0.7 }), box(-E, top + 140, E, 160, { fill: CONCRETE, stroke: 'ink', width: w }), box(-E, top + 60, E, 80, { fill: SAND, stroke: 'ink', width: w * 0.7 }));
   shapes.push(box(D, top, WALL.outer, -top + 100, { fill: BRICK, stroke: 'ink', width: w }), box(D - 5, -2400, WALL.outer + 10, 600, { fill: 'glass', stroke: 'ink', width: w }));
   // Behind: the second flight goes back up to the left.
-  const back: [number, number][] = [[RUN, rise(FLIGHT)]];
-  for (let i = 1; i <= FLIGHT; i++) {
-    back.push([RUN - (i - 1) * STAIR.going, rise(FLIGHT + i)]);
-    if (i < FLIGHT) back.push([RUN - i * STAIR.going, rise(FLIGHT + i)]);
+  const back: [number, number][] = [[RUN, rise(perFlight)]];
+  for (let i = 1; i <= perFlight; i++) {
+    back.push([RUN - (i - 1) * STAIR.going, rise(perFlight + i)]);
+    if (i < perFlight) back.push([RUN - i * STAIR.going, rise(perFlight + i)]);
   }
-  shapes.push({ t: 'poly', points: [...back, [0, rise(2 * FLIGHT - 1) + lean], [RUN, rise(FLIGHT) + lean]], fill: 'floor', stroke: 'soft', width: w });
+  shapes.push({ t: 'poly', points: [...back, [0, rise(2 * perFlight - 1) + lean], [RUN, rise(perFlight) + lean]], fill: 'floor', stroke: 'soft', width: w });
   shapes.push(box(RUN, -mid, L, T, { fill: CONCRETE, stroke: 'ink', width: w * 1.4 }));
   // Cut: the first flight up to the right.
   const cut: [number, number][] = [[0, 0]];
-  for (let i = 1; i <= FLIGHT; i++) {
+  for (let i = 1; i <= perFlight; i++) {
     cut.push([(i - 1) * STAIR.going, rise(i)]);
-    if (i < FLIGHT) cut.push([i * STAIR.going, rise(i)]);
+    if (i < perFlight) cut.push([i * STAIR.going, rise(i)]);
   }
-  shapes.push({ t: 'poly', points: [...cut, [RUN, rise(FLIGHT - 1) + lean], [(lean / RISE) * STAIR.going, 0]], fill: CONCRETE, stroke: 'ink', width: w * 1.4 });
-  shapes.push(line((lean / RISE) * STAIR.going - 60, -10, RUN - 20, rise(FLIGHT - 1) + lean - 45, STEEL, w * 1.2));
+  shapes.push({ t: 'poly', points: [...cut, [RUN, rise(perFlight - 1) + lean], [(lean / riser) * STAIR.going, 0]], fill: CONCRETE, stroke: 'ink', width: w * 1.4 });
+  shapes.push(line((lean / riser) * STAIR.going - 60, -10, RUN - 20, rise(perFlight - 1) + lean - 45, STEEL, w * 1.2));
   // Railings are measured straight up from the nose.
   const rail = (x1: number, y1: number, x2: number, y2: number, ink: Ink) => {
     shapes.push(line(x1, y1 - STAIR.rail, x2, y2 - STAIR.rail, ink, w * 3));
@@ -262,58 +263,58 @@ export function stairSectionSheet(): Sheet {
       shapes.push(line(x, y, x, y - STAIR.rail, ink, w));
     }
   };
-  rail(130, rise(1), RUN - 130, rise(FLIGHT - 1), 'ink');
-  rail(RUN - 130, rise(FLIGHT + 1), 130, rise(2 * FLIGHT - 1), 'soft');
+  rail(130, rise(1), RUN - 130, rise(perFlight - 1), 'ink');
+  rail(RUN - 130, rise(perFlight + 1), 130, rise(2 * perFlight - 1), 'soft');
   shapes.push(
-    ...chain([0, ...Array.from({ length: FLIGHT - 1 }, (_, i) => (i + 1) * STAIR.going), D], 100 + s * 2.6, false, s),
+    ...chain([0, ...Array.from({ length: perFlight - 1 }, (_, i) => (i + 1) * STAIR.going), D], 100 + s * 2.6, false, s),
     ...chain([0, RUN, D], 100 + s * 5, false, s),
     ...chain([0, -mid, top], -E - s * 2.6, true, s),
-    ...chain([rise(FLIGHT - 1), rise(FLIGHT - 1) - STAIR.rail], RUN - 130 + s * 2.2, true, s),
+    ...chain([rise(perFlight - 1), rise(perFlight - 1) - STAIR.rail], RUN - 130 + s * 2.2, true, s),
   );
   for (const y of [0, mid, -top]) shapes.push(...levelMark(D + WALL.outer + 500, -y, Math.round(y)).map((x): Shape => (x.t === 'text' ? { ...x, size: 130 } : x)));
-  shapes.push(text(RUN / 2 + 200, 100 + s * 7.4, `${FLIGHT} ko‘tarilish × ${formatNumber(RISE, 1)} mm = ${Math.round(mid)} mm, ikki marshda ${Math.round(2 * mid)} mm`, s, 'ink'));
+  shapes.push(text(RUN / 2 + 200, 100 + s * 7.4, `${perFlight} ko‘tarilish × ${formatNumber(riser, 1)} mm = ${Math.round(mid)} mm, ikki marshda ${Math.round(2 * mid)} mm`, s, 'ink'));
   return sheet('Zina kesimi', shapes, s);
 }
 /** Two steps large enough to see every layer, and the railing on them. */
-export function stepSheet(): Sheet {
+export function stepSheet({ riser }: Tall): Sheet {
   const s = 26;
   const w = 2;
   const g = STAIR.going;
-  const shapes: Shape[] = [title(-60, -3 * RISE - STAIR.rail - 90, 'Pog‘ona va to‘siq', s)];
-  const T = STAIR.slab * Math.hypot(1, RISE / g);
+  const shapes: Shape[] = [title(-60, -3 * riser - STAIR.rail - 90, 'Pog‘ona va to‘siq', s)];
+  const T = STAIR.slab * Math.hypot(1, riser / g);
   const rough: [number, number][] = [[-40, 0]];
-  for (let i = 0; i < 3; i++) rough.push([i * g, i ? -i * RISE : 0], [i * g, -(i + 1) * RISE]);
-  rough.push([3 * g, -3 * RISE], [3 * g, -3 * RISE + T], [-40, T - RISE * 0]);
+  for (let i = 0; i < 3; i++) rough.push([i * g, i ? -i * riser : 0], [i * g, -(i + 1) * riser]);
+  rough.push([3 * g, -3 * riser], [3 * g, -3 * riser + T], [-40, T - riser * 0]);
   shapes.push({ t: 'poly', points: rough, fill: CONCRETE, stroke: 'ink', width: w });
   for (let i = 0; i < 3; i++) {
-    const [x, y] = [i * g, -(i + 1) * RISE];
+    const [x, y] = [i * g, -(i + 1) * riser];
     // Tile and glue lie within the size of the step.
     shapes.push(box(x, y, g, 10, { fill: '#cdb79a', stroke: 'ink', width: 1 }), box(x + 10, y + 10, g - 10, 8, { fill: '#8f8a80' }));
-    shapes.push(box(x, y + 10, 10, RISE - 10, { fill: '#cdb79a', stroke: 'ink', width: 1 }), box(x + 10, y + 18, 8, RISE - 18, { fill: '#8f8a80' }));
+    shapes.push(box(x, y + 10, 10, riser - 10, { fill: '#cdb79a', stroke: 'ink', width: 1 }), box(x + 10, y + 18, 8, riser - 18, { fill: '#8f8a80' }));
     shapes.push({ t: 'circle', x: x + 8, y: y + 8, r: 5, fill: 'ink' });
   }
-  shapes.push(line(0, T - 40, 3 * g, -3 * RISE + T - 40, STEEL, 9));
+  shapes.push(line(0, T - 40, 3 * g, -3 * riser + T - 40, STEEL, 9));
   for (let i = 0; i < 8; i++) {
     const x = 60 + i * RAIL_STEP;
     if (x > 3 * g - 10) break;
-    const y = -(Math.floor(x / g) + 1) * RISE;
-    shapes.push(box(x - 8, -(x / g + 1) * RISE - STAIR.rail, 16, y + (x / g + 1) * RISE + STAIR.rail, { fill: METAL, stroke: 'ink', width: 1 }));
+    const y = -(Math.floor(x / g) + 1) * riser;
+    shapes.push(box(x - 8, -(x / g + 1) * riser - STAIR.rail, 16, y + (x / g + 1) * riser + STAIR.rail, { fill: METAL, stroke: 'ink', width: 1 }));
   }
-  shapes.push({ t: 'poly', points: [[0, -RISE - STAIR.rail - 25], [3 * g, -4 * RISE - STAIR.rail - 25], [3 * g, -4 * RISE - STAIR.rail + 25], [0, -RISE - STAIR.rail + 25]], fill: WOOD, stroke: 'ink', width: w });
+  shapes.push({ t: 'poly', points: [[0, -riser - STAIR.rail - 25], [3 * g, -4 * riser - STAIR.rail - 25], [3 * g, -4 * riser - STAIR.rail + 25], [0, -riser - STAIR.rail + 25]], fill: WOOD, stroke: 'ink', width: w });
   shapes.push(
     ...chain([0, g, 2 * g, 3 * g], T + 60, false, s),
-    ...chain([0, -RISE, -2 * RISE, -3 * RISE], -90, true, s).map((x): Shape => (x.t === 'text' ? { ...x, text: formatNumber(RISE, 1) } : x)),
-    ...chain([-RISE, -RISE - STAIR.rail], -170, true, s),
-    ...chain([60, 60 + RAIL_STEP], -RISE - STAIR.rail * 0.55, false, s * 0.9),
+    ...chain([0, -riser, -2 * riser, -3 * riser], -90, true, s).map((x): Shape => (x.t === 'text' ? { ...x, text: formatNumber(riser, 1) } : x)),
+    ...chain([-riser, -riser - STAIR.rail], -170, true, s),
+    ...chain([60, 60 + RAIL_STEP], -riser - STAIR.rail * 0.55, false, s * 0.9),
   );
   const nx = 3 * g + 90;
   shapes.push(
-    ...note(3 * g - 60, -4 * RISE - STAIR.rail + 20, nx, -4 * RISE - STAIR.rail + 20, 'Tutqich 50 mm', s),
-    ...note(60 + 6 * RAIL_STEP, -4 * RISE - STAIR.rail * 0.5, nx, -4 * RISE - STAIR.rail * 0.5, 'Tirgak 16 mm', s),
-    ...note(3 * g - 40, -3 * RISE + 5, nx, -3 * RISE - 60, 'Plitka 10 mm', s),
-    ...note(3 * g - 40, -3 * RISE + 14, nx, -3 * RISE, 'Yelim 8 mm', s),
-    ...note(3 * g - 60, -3 * RISE + 90, nx, -3 * RISE + 70, `Beton plita ${STAIR.slab} mm`, s),
-    ...note(3 * g - 70, -3 * RISE + T - 40 + (70 / g) * RISE, nx, -3 * RISE + 140, 'Armatura, muhandis hisobi', s),
+    ...note(3 * g - 60, -4 * riser - STAIR.rail + 20, nx, -4 * riser - STAIR.rail + 20, 'Tutqich 50 mm', s),
+    ...note(60 + 6 * RAIL_STEP, -4 * riser - STAIR.rail * 0.5, nx, -4 * riser - STAIR.rail * 0.5, 'Tirgak 16 mm', s),
+    ...note(3 * g - 40, -3 * riser + 5, nx, -3 * riser - 60, 'Plitka 10 mm', s),
+    ...note(3 * g - 40, -3 * riser + 14, nx, -3 * riser, 'Yelim 8 mm', s),
+    ...note(3 * g - 60, -3 * riser + 90, nx, -3 * riser + 70, `Beton plita ${STAIR.slab} mm`, s),
+    ...note(3 * g - 70, -3 * riser + T - 40 + (70 / g) * riser, nx, -3 * riser + 140, 'Armatura, muhandis hisobi', s),
   );
   return sheet('Pog‘ona', shapes, s);
 }
@@ -477,8 +478,8 @@ export function legendSheet(): Sheet {
 export function detailSheets(house: House, d: Detail): Sheet[] {
   if (d.kind === 'window' && d.type) return [windowSheet(d.type)];
   if (d.kind === 'door' && d.type) return [doorSheet(d.type)];
-  if (d.kind === 'stairs') return [stairPlanSheet(), stairSectionSheet()];
-  if (d.kind === 'step') return [stepSheet()];
+  if (d.kind === 'stairs') return [stairPlanSheet(house.tall), stairSectionSheet(house.tall)];
+  if (d.kind === 'step') return [stepSheet(house.tall)];
   if (d.kind === 'entrance') return [entranceSheet(house)];
   if (d.kind === 'floor') return [floorSheet(d)];
   return [wallLayersSheet(d)];

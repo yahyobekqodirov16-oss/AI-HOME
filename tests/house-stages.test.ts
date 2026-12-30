@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Sheet } from '../shared/drawing.js';
 import { facadeRows, houseAreas, quantities, roomFinish, roomRows } from '../shared/house-lists.js';
-import { CEILING, FRONTS, makeHouse, type House } from '../shared/house-maker.js';
+import { CEILING, CEILINGS, FRONTS, makeHouse, type House } from '../shared/house-maker.js';
 import { LINTEL, ROW, cores, lintels, masonry, rules, stages } from '../shared/house-stages.js';
 import {
   foundationDetail,
@@ -36,6 +36,9 @@ for (const { id: front } of FRONTS)
         const house = makeHouse({ plotLength, plotWidth, storeys, bedrooms, front });
         if (house) houses.push(house);
       }
+// Every height that can be chosen, with stairs.
+for (let ceiling = CEILINGS.least + CEILINGS.step; ceiling <= CEILINGS.most; ceiling += CEILINGS.step)
+  houses.push(makeHouse({ plotLength: 30, plotWidth: 25, storeys: 2, bedrooms: 3, front: 'milliy', ceiling })!);
 const sheets = (house: House): Sheet[] => [
   pegSheet(house),
   trenchSheet(house),
@@ -50,7 +53,7 @@ const sheets = (house: House): Sheet[] => [
   ...house.floors.flatMap((floor, i) => [
     masonrySheet(house, i),
     plateSheet(house, i),
-    ...floor.rooms.flatMap((room) => [roomSheet(floor, room), ...roomWalls(house, floor, room).map((w) => wallSheet(w, true))]),
+    ...floor.rooms.flatMap((room) => [roomSheet(floor, room), ...roomWalls(house, floor, room).map((w) => wallSheet(w, true, house.tall.ceiling))]),
   ]),
 ];
 
@@ -114,6 +117,12 @@ describe('building stages', () => {
       expect(stages(house)[3]?.amounts[0]?.value).toBeCloseTo(walls?.value ?? 0, 5);
     }
   });
+  it('put concrete cores into the walls of a house with a high ceiling', () => {
+    const low = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy', size: { w: 10_000, d: 10_000 } })!;
+    const high = makeHouse({ ...low.input, ceiling: 3000 })!;
+    expect(cores(low)).toEqual([]);
+    expect(cores(high).length).toBeGreaterThan(0);
+  });
   it('leave only the wall spacing to the engineer', () => {
     for (const rule of houses.flatMap(rules)) if (!rule.fits) expect(rule.rule).toMatch(/^Ko‘ndalang/);
   });
@@ -129,9 +138,9 @@ describe('rooms and sides', () => {
         const net = roomWalls(house, floor, room).reduce(
           (a, w) =>
             a +
-            (w.length * CEILING -
+            (w.length * house.tall.ceiling -
               w.holes.reduce((b, g) => b + (g.to - g.from) * g.height, 0) -
-              (w.open ?? []).reduce((b, [p, q]) => b + (q - p) * CEILING, 0)) /
+              (w.open ?? []).reduce((b, [p, q]) => b + (q - p) * house.tall.ceiling, 0)) /
               1e6,
           0,
         );

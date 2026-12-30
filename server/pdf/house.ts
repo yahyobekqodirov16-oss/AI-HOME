@@ -27,9 +27,10 @@ import {
   roomRows,
   type QuantityLine,
 } from '../../shared/house-lists.js';
-import { CEILING, FRONTS, plotSotix, type House, type HouseFloor } from '../../shared/house-maker.js';
+import { FRONTS, plotSotix, type House, type HouseFloor } from '../../shared/house-maker.js';
 import { BASIS_NAMES, NORM, NORM_URL, cores, lintels, rules, stages, type Basis, type Stage } from '../../shared/house-stages.js';
 import {
+  apronSection,
   foundationDetail,
   foundationSheet,
   masonrySheet,
@@ -48,6 +49,10 @@ import type { StagePicture } from '../../shared/stage-pictures.js';
 import { INK, electricSheet, gardenSheet, heatSheet, pipesSheet, plotItems, raySheet, socketSign, sunSheet, waterSheet } from '../../shared/system-drawings.js';
 import { PLACE, SIDE_NAME, SYSTEM_RULES, heatRows, placements, streetOf, sunDays, systemRows } from '../../shared/systems.js';
 import { checkHouse, forEngineer, mistakes } from '../../shared/house-check.js';
+import { SITE_CHECKS, SOURCES, WATER, WEATHER } from '../../shared/site-checks.js';
+import type { CatalogPart } from '../../shared/domain.js';
+import { buildingAmounts, buildingFacts, buildingSheet, planOf } from '../../shared/buildings.js';
+import { isBuilding, sized, type Building } from '../../shared/yard-things.js';
 import { YARD_NORM, makeYard, yardAreas, yardList, yardRules } from '../../shared/yard.js';
 import type { PictureMark } from '../scene/catalog.js';
 import { detailSheets, legendSheet } from '../../shared/detail-drawings.js';
@@ -61,7 +66,7 @@ export interface HousePictures {
   /** Sizes written over the renders of stages and parts. */
   marks?: Record<string, PictureMark[]> | undefined;
 }
-export type CatalogPart = 'uy' | 'interyer' | 'eksteryer';
+export type { CatalogPart };
 
 const INKS: Partial<Record<Ink, string>> = {
   ink: '#0a0a0a',
@@ -266,6 +271,7 @@ interface CatalogPage {
 const PART = {
   look: 'Uy tashqaridan',
   plot: 'Yer, hovli va ko‘cha',
+  yard: 'Hovlidagi binolar',
   plans: 'Qavat rejalari',
   inside: 'Interyer, xonama-xona',
   systems: 'Isitish, suv, havo va elektr',
@@ -444,7 +450,90 @@ function stagePages(house: House, pictures: HousePictures): CatalogPage[] {
   });
 }
 
+/** What the master and the customer look at together, water, weather: what books and real cases say, with their sources. */
+function sitePages(house: House): CatalogPage[] {
+  const part = PART.build;
+  const source = (...ids: (keyof typeof SOURCES)[]) =>
+    h(
+      View,
+      { style: { marginTop: 8 } },
+      ids.map((id) => h(Link, { key: id, src: SOURCES[id].url, style: { fontSize: 7.5, color: muted } }, `Manba: ${SOURCES[id].name}`)),
+    );
+  const mark = () => h(View, { style: { width: 9, height: 9, borderWidth: 0.8, borderColor: '#1b1a18', marginRight: 6, marginTop: 1 } });
+  const names = new Map(stages(house).map((x) => [x.id, x.name]));
+  const half = (list: typeof SITE_CHECKS, from: number) =>
+    h(
+      View,
+      { style: [s.row, { gap: 18, alignItems: 'flex-start' }] },
+      list.map((c, i) =>
+        h(
+          View,
+          { key: c.id, style: { flex: 1 } },
+          h(Heading, null, `${from + i + 1}. ${names.get(c.id)}`),
+          c.look.map((text) => h(View, { key: text, style: [s.row, { marginBottom: 7 }] }, mark(), h(Text, { style: { flex: 1, fontSize: 9 } }, text))),
+          h(Text, { style: { fontWeight: 700, marginTop: 8 } }, 'Rasmga oling'),
+          h(Text, { style: { fontSize: 9 } }, c.photo),
+          h(Text, { style: { fontWeight: 700, marginTop: 8, color: warn } }, 'To‘xtash kerak'),
+          h(Text, { style: { fontSize: 9 } }, c.stop),
+          h(Text, { style: { marginTop: 22, fontSize: 8.5 } }, 'Sana: ______________'),
+          h(Text, { style: { marginTop: 14, fontSize: 8.5 } }, 'Usta: ______________'),
+          h(Text, { style: { marginTop: 14, fontSize: 8.5 } }, 'Buyurtmachi: __________'),
+        ),
+      ),
+    );
+  const note = 'Bosqich yopilishidan oldin birga ko‘rib belgilang';
+  return [
+    { part, title: 'Tekshiruv varaqasi: yer, xandaq, poydevor', note, body: h(View, null, half(SITE_CHECKS.slice(0, 3), 0), source('norm', 'hot')) },
+    { part, title: 'Tekshiruv varaqasi: devor, yopma, tom', note, body: h(View, null, half(SITE_CHECKS.slice(3), 3), source('norm')) },
+    {
+      part,
+      title: 'Suvni uydan uzoqlashtirish',
+      note: MM,
+      body: h(
+        View,
+        null,
+        h(
+          Text,
+          { style: { marginBottom: 6 } },
+          'Sharqiy O‘zbekistonda cho‘kuvchan lyoss tuproq uchraydi: ivisa bo‘shashadi va uy cho‘kadi. Rishtonda 2019-yilda topshirilgan uylarda pol 5–10 sm cho‘kkani, devorlar yorilgani yozilgan; sababi aniq tasdiqlanmagan, quruvchi poydevorga suv tushganini aytgan.',
+        ),
+        h(
+          View,
+          { style: [s.row, { gap: 14 }] },
+          h(Drawing, { sheet: apronSection(), width: 450, height: 300 }),
+          h(View, { style: { flex: 1 } }, h(Table, { tight: true, columns: [['Nima', 1], ['Qanday bo‘ladi', 2.3]], rows: WATER.map((w) => [w.what, w.how]) })),
+        ),
+        source('water', 'loess', 'rishton'),
+      ),
+    },
+    {
+      part,
+      title: 'Betonni issiq va sovuqda quyish',
+      note: 'Poydevor, belbog‘ va plita uchun',
+      body: h(
+        View,
+        null,
+        h(
+          View,
+          { style: [s.row, { gap: 28, alignItems: 'flex-start' }] },
+          WEATHER.map((w) =>
+            h(
+              View,
+              { key: w.name, style: { flex: 1 } },
+              h(Heading, null, w.name),
+              h(Text, { style: [s.muted, { marginBottom: 6 }] }, w.when),
+              w.rules.map((text, i) => h(View, { key: text, style: [s.row, { marginBottom: 7 }] }, h(Text, { style: { width: 16, fontWeight: 700 } }, String(i + 1)), h(Text, { style: { flex: 1 } }, text))),
+            ),
+          ),
+        ),
+        source('hot', 'cold'),
+      ),
+    },
+  ];
+}
+
 function roomPages(house: House, pictures: HousePictures): CatalogPage[] {
+  const { ceiling } = house.tall;
   const rows = roomRows(house);
   const part = PART.inside;
   return [
@@ -476,11 +565,11 @@ function roomPages(house: House, pictures: HousePictures): CatalogPage[] {
       const walls = roomWalls(house, floor, room);
       const name = `xona${row.number}`;
       const long = room.w > 7000;
-      const wet = row.wallFinish === 'Plitka';
+      const wet = row.wallKind === 'Plitka';
       const plan = (height: number, width: number) => h(Drawing, { sheet: roomSheet(floor, room), width, height });
       const wall = (i: number, width: number, height: number) => {
         const own = walls[i];
-        return own && h(Drawing, { sheet: wallSheet(own, wet), width, height });
+        return own && h(Drawing, { sheet: wallSheet(own, wet, house.tall.ceiling), width, height });
       };
       const table = h(Table, {
         tight: true,
@@ -491,7 +580,7 @@ function roomPages(house: House, pictures: HousePictures): CatalogPage[] {
         ],
         rows: roomFinish(house, row).map(line),
       });
-      const facts = `${row.size}, pol ${m2(row.floor)}, devor ${m2(row.walls)}, shift ${metres(CEILING)} m`;
+      const facts = `${row.size}, pol ${m2(row.floor)}, devor ${m2(row.walls)}, shift ${metres(ceiling)} m`;
       const title = `${row.number}. ${row.name}`;
       const drawn: CatalogPage = {
         part,
@@ -525,7 +614,7 @@ function roomPages(house: House, pictures: HousePictures): CatalogPage[] {
 }
 
 /** One part of the house on its own page: 3D, drawing, what each size means, and what the builder checks. */
-function detailPages(house: House, pictures: HousePictures, scope: CatalogPart): CatalogPage[] {
+function detailPages(house: House, pictures: HousePictures, scope: 'uy' | 'interyer' | 'eksteryer'): CatalogPage[] {
   const part = PART.details;
   return details(house, scope).flatMap((d: Detail): CatalogPage[] => {
     const name = `qism-${d.id}`;
@@ -904,7 +993,7 @@ function plotPages(house: House): CatalogPage[] {
           h(Table, {
             tight: true,
             columns: [['Qismi', 1.6], ['Maydoni', 1, 'num'], ['Ulushi', 0.8, 'num']],
-            rows: ([['Uy va ayvon', areas.house], ['Yo‘l va yo‘laklar', areas.paved], ...(areas.sheds ? [['Qozonxona', areas.sheds] as const] : []), ['Ko‘kalam', areas.green]] as const).map(([n, a]) => [n, m2(a), `${formatNumber((a / areas.plot) * 100, 0)} %`]),
+            rows: ([['Uy va ayvon', areas.house], ['Yo‘l va yo‘laklar', areas.paved], ...(areas.sheds ? [['Xo‘jalik binolari', areas.sheds] as const] : []), ['Ko‘kalam', areas.green]] as const).map(([n, a]) => [n, m2(a), `${formatNumber((a / areas.plot) * 100, 0)} %`]),
             total: ['Butun yer', m2(areas.plot), ''],
           }),
         ),
@@ -932,7 +1021,7 @@ function plotPages(house: House): CatalogPage[] {
             columns: [['Kun', 1.7], ['Tushda balandligi', 1.2, 'num'], ['Kun uzunligi', 1, 'num']],
             rows: sunDays().map((d) => [d.name, degrees(d.noon), `${formatNumber(d.hours, 1)} soat`]),
           }),
-          window && h(View, { style: { marginTop: 10 } }, h(Heading, null, 'Janubga qaragan deraza, tush payti'), h(Drawing, { sheet: raySheet(window.sill, window.height, ''), width: 350, height: 225 })),
+          window && h(View, { style: { marginTop: 10 } }, h(Heading, null, 'Janubga qaragan deraza, tush payti'), h(Drawing, { sheet: raySheet(window.sill, window.height, '', house.tall.ceiling), width: 350, height: 225 })),
           h(Text, { style: { marginTop: 4, fontSize: 8.5 } }, 'Shuning uchun janubiy deraza eng qulay: qishda xonani isitadi, yozda tik quyosh deyarli kirmaydi.'),
           h(
             Text,
@@ -992,6 +1081,34 @@ function plotPages(house: House): CatalogPage[] {
       ),
     },
   ];
+}
+
+/** Every building of the yard: its picture, then the drawing with what it takes. Ordered alone, with two more pictures. */
+function buildingPages(house: House, pictures: HousePictures, alone?: Building): CatalogPage[] {
+  const part = PART.yard;
+  const list = alone
+    ? [{ kind: alone, ...sized(alone, house.input.yard?.things?.[alone] || undefined) }]
+    : makeYard(house).sheds.flatMap((s) => (isBuilding(s.kind) ? [{ kind: s.kind, w: s.w, d: s.d }] : []));
+  return list.flatMap(({ kind, w, d }): CatalogPage[] => {
+    const plan = planOf(kind, w, d);
+    const facts = buildingFacts(plan);
+    const picture = (name: string, title: string): CatalogPage[] => (has(pictures, name) ? [{ part, title, note: facts, body: full(pictures, name, 433) }] : []);
+    return [
+      ...(alone ? [...picture('bino-yon', `${plan.name}: yon tomondan`), ...picture('bino-tepa', `${plan.name}: tepadan`)] : picture(`bino-${kind}`, plan.name)),
+      { part, title: `${plan.name}: chizma`, note: MM, body: h(View, null, h(Drawing, { sheet: buildingSheet(plan), width: FULL * 1.6, height: 395 }), small(`${facts}. ${plan.note}.`)) },
+      {
+        part,
+        title: `${plan.name}: material va ish`,
+        note: 'Narxsiz: narx do‘kondan so‘raladi',
+        body: h(
+          View,
+          null,
+          h(Table, { columns: [['Ish yoki material', 1.6], ['Miqdori', 1, 'num'], ['   Izoh', 2.4]], rows: buildingAmounts(plan).map((l) => [l.name, l.value, `   ${l.how}`]) }),
+          h(Text, { style: { marginTop: 8, color: warn } }, kind === 'hovuz' ? 'Devor va tagining qalinligi, armaturasi odatiy qiymat. Tuproq va yer osti suviga qarab muhandis hisoblaydi.' : 'Poydevor, belbog‘ va tom to‘sini odatiy qiymat. Tuproq va zilzila balliga qarab muhandis tasdiqlaydi.'),
+        ),
+      },
+    ];
+  });
 }
 
 function planPages(house: House, pictures: HousePictures): CatalogPage[] {
@@ -1144,6 +1261,8 @@ function systemPages(house: House): CatalogPage[] {
 function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart): CatalogPage[] {
   const section: CatalogPage = { part: PART.outside, title: 'Uy kesimi', note: `${MM}, balandlik belgilari metrda`, body: one(sectionSheet(house)) };
   const legend = (part: string): CatalogPage => ({ part, title: 'Chizma qanday o‘qiladi', note: 'Qalin yozuv: hamma uchun, kulrang: usta tilida', body: one(legendSheet()) });
+  if (isBuilding(scope)) return buildingPages(house, pictures, scope);
+  if (scope === 'hovli') return [...lookPages(house, pictures), legend(PART.plot), ...plotPages(house), ...buildingPages(house, pictures)];
   const close = detailPages(house, pictures, scope);
   if (scope === 'interyer') return [legend(PART.plans), ...planPages(house, pictures), ...roomPages(house, pictures), ...close, ...normPages(house), ...sumPages(house, scope)];
   if (scope === 'eksteryer')
@@ -1151,6 +1270,7 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
       ...lookPages(house, pictures),
       legend(PART.plot),
       ...plotPages(house),
+      ...buildingPages(house, pictures),
       ...facadePages(house),
       section,
       { part: PART.outside, title: 'Tom rejasi', note: MM, body: one(roofSheet(house)) },
@@ -1161,6 +1281,7 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
     ...lookPages(house, pictures),
     legend(PART.plot),
     ...plotPages(house),
+    ...buildingPages(house, pictures),
     ...planPages(house, pictures),
     ...roomPages(house, pictures),
     ...systemPages(house),
@@ -1168,12 +1289,13 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
     section,
     ...close,
     ...stagePages(house, pictures),
+    ...sitePages(house),
     ...normPages(house),
     ...sumPages(house, scope),
   ];
 }
 
-const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi' };
+const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi', hovli: 'Hovli loyihasi', garaj: 'Garaj loyihasi', oshxona: 'Yozgi oshxona loyihasi', molxona: 'Molxona loyihasi', tovuqxona: 'Tovuqxona loyihasi', tandir: 'Tandir joyi loyihasi', hovuz: 'Hovuz loyihasi' };
 
 function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }) {
   const names = [...new Set(pages.map((p) => p.part))];
@@ -1222,24 +1344,27 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
 
 /** The first page: the finished house over the whole sheet and six numbers. */
 function Cover({ house, pictures, scope }: { house: House; pictures: HousePictures; scope: CatalogPart }) {
+  const { ceiling } = house.tall;
   const { input } = house;
   const areas = houseAreas(house);
-  const name = scope === 'interyer' ? 'xona105' : 'muqova';
+  const only = isBuilding(scope) ? planOf(scope, ...(Object.values(sized(scope, input.yard?.things?.[scope] || undefined)) as [number, number])) : null;
+  const name = scope === 'interyer' ? 'xona105' : only ? 'bino' : scope === 'hovli' ? 'tepa' : 'muqova';
   const src = pictures.files?.[name] ?? pictures.files?.muqova ?? pictures.files?.qavat1;
-  const facts: [string, string][] = [
+  const yard = makeYard(house);
+  const facts: [string, string][] = only ? [[`${metres(only.w, 1)} × ${metres(only.d, 1)} m`, 'Tashqi o‘lchami'], [`${metres(only.h, 1)} m`, only.kind === 'hovuz' ? 'Chuqurligi' : 'Balandligi'], [m2((only.w * only.d) / 1e6), 'Egallagan joyi']] : scope === 'hovli' ? [[`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`], [m2(yardAreas(yard).green), 'Ko‘kalam'], [m2(yardAreas(yard).paved), 'Yo‘l va yo‘laklar'], [String(yard.sheds.filter((x) => x.kind !== 'so‘ri').length), 'Hovlidagi bino va soyabon'], [String(yard.trees.filter((x) => x.kind !== 'atirgul').length), 'Daraxt']] : [
     [`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`],
     [m2(areas.living), 'Xonalar maydoni'],
     [`${metres(house.outerW, 1)} × ${metres(house.outerD, 1)} m`, 'Uy tashqi o‘lchami'],
     [String(house.floors.length), 'Qavat'],
     [String(input.bedrooms), 'Yotoqxona'],
-    [`${metres(CEILING, 1)} m`, 'Shift balandligi'],
+    [`${metres(ceiling, 1)} m`, 'Shift balandligi'],
   ];
   return h(
     Page,
     { size: 'A4', orientation: 'landscape', style: { fontFamily: 'Noto Sans', backgroundColor: '#ffffff' } },
     src
       ? h(Image, { src: { data: src, format: 'jpg' }, style: { position: 'absolute', left: 0, top: 0, width: 841, height: 594, objectFit: 'cover' } })
-      : h(View, { style: { position: 'absolute', left: 60, top: 110 } }, h(Drawing, { sheet: frontSheet(house, 'old'), width: 722, height: 340 })),
+      : h(View, { style: { position: 'absolute', left: 60, top: 110 } }, h(Drawing, { sheet: only ? buildingSheet(only) : scope === 'hovli' ? gardenSheet(house) : frontSheet(house, 'old'), width: 722, height: 340 })),
     h(
       View,
       { style: { position: 'absolute', left: 0, top: 0, right: 0, paddingHorizontal: 36, paddingVertical: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#ffffff' } },

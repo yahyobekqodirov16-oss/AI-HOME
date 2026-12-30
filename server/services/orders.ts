@@ -1,8 +1,8 @@
 import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
-import type { CatalogOrder } from '../../shared/domain.js';
+import type { AdminOrder, CatalogOrder } from '../../shared/domain.js';
 import { makeHouse, type House } from '../../shared/house-maker.js';
 import type { Database } from '../db/client.js';
-import { catalogOrders, catalogPictures } from '../db/schema.js';
+import { catalogOrders, catalogPictures, users } from '../db/schema.js';
 import type { CatalogScope, PictureSet } from '../scene/catalog.js';
 
 type Row = typeof catalogOrders.$inferSelect;
@@ -69,6 +69,39 @@ export async function lastOrder(db: Database, userId: number): Promise<CatalogOr
   const [row] = await db.select().from(catalogOrders).where(eq(catalogOrders.userId, userId)).orderBy(desc(catalogOrders.createdAt)).limit(1);
   return row ? view(row, (await progress(db, [row.id])).get(row.id)) : null;
 }
+const PAGE = 50;
+/** Newest first; the open ones oldest first, as they are drawn. */
+export async function listOrders(db: Database, want: { status?: 'ochiq' | 'yuborildi' | 'xato'; userId?: number } = {}): Promise<AdminOrder[]> {
+  const open = want.status === 'ochiq';
+  const rows = await db
+    .select({ order: catalogOrders, firstName: users.firstName, username: users.username })
+    .from(catalogOrders)
+    .innerJoin(users, eq(catalogOrders.userId, users.telegramId))
+    .where(
+      and(
+        want.status && (open ? inArray(catalogOrders.status, [...OPEN]) : eq(catalogOrders.status, want.status as 'yuborildi' | 'xato')),
+        want.userId === undefined ? undefined : eq(catalogOrders.userId, want.userId),
+      ),
+    )
+    .orderBy(open ? asc(catalogOrders.createdAt) : desc(catalogOrders.createdAt))
+    .limit(PAGE);
+  const done = await progress(db, rows.map((r) => r.order.id));
+  return rows.map(({ order, firstName, username }) => ({
+    ...view(order, done.get(order.id)),
+    userId: order.userId,
+    firstName,
+    username,
+    updatedAt: order.updatedAt.toISOString(),
+  }));
+}
+/** A failed order goes back into the queue as a new one of the same customer. */
+export async function repeatOrder(db: Database, id: string): Promise<'ok' | 'gone' | 'open'> {
+  const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), eq(catalogOrders.status, 'xato')));
+  if (!order) return 'gone';
+  if (!(await createOrder(db, order.userId, houseOf(order), order.part))) return 'open';
+  await db.delete(catalogOrders).where(eq(catalogOrders.id, id));
+  return 'ok';
+}
 export async function openOrders(db: Database): Promise<number> {
   const [row] = await db.select({ n: count() }).from(catalogOrders).where(inArray(catalogOrders.status, [...OPEN]));
   return row?.n ?? 0;
@@ -133,7 +166,7 @@ const MOST_MISSING = 0.1;
 /** again: too many pictures are missing, they are drawn once more. */
 export type Finish = 'sent' | 'again' | 'failed' | 'waiting';
 /** Makes the PDF of an order whose pictures are ready, gives it to `send`, and forgets the pictures. */
-export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer) => Promise<void>): Promise<Finish> {
+export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer, part: CatalogScope) => Promise<void>): Promise<Finish> {
   const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), inArray(catalogOrders.status, [...OPEN])));
   if (!order) return 'waiting';
   const rows = await db.select().from(catalogPictures).where(eq(catalogPictures.orderId, id));
@@ -153,7 +186,7 @@ export async function finishOrder(db: Database, id: string, send: (userId: numbe
   const files = Object.fromEntries(rows.flatMap((r) => (r.data ? [[r.name, r.data]] : [])));
   let status: Row['status'] = 'yuborildi';
   try {
-    await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part));
+    await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part), order.part);
   } catch (error) {
     // The customer blocked the bot, or the numbers do not agree: asking again would not help. Anything else is tried again later, a few times.
     const { code } = error as { code?: string };

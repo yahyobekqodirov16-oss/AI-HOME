@@ -1,51 +1,61 @@
 @import '@fontsource-variable/onest';
 
-/* Black on white, the customer's choice; only messages about mistakes and warnings have colour. */
+/* Warm paper, white cards and one orange, as on the customer's pictures (uslub-namuna). --brand fills, --accent writes. */
 :root {
   color-scheme: light;
-  --bg: #ffffff;
-  --surface: #f4f4f4;
-  --field: #e8e8e8;
-  --line: #dcdcdc;
-  --ink: #0a0a0a;
-  --muted: #595959;
-  --brand: #0a0a0a;
-  --brand-pressed: #333333;
-  --brand-soft: #e4e4e4;
+  --bg: #f8f7f3;
+  --surface: #ffffff;
+  --field: #f1efe9;
+  --line: #e3e0d8;
+  --ink: #1b1a18;
+  --muted: #66625b;
+  --brand: #c9532a;
+  --brand-pressed: #a94220;
+  --brand-soft: #fbe9e1;
+  --accent: #b04520;
   --on-brand: #ffffff;
+  --star: #ea7f1e;
+  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 4px 14px rgb(60 45 30 / 6%);
   --error: #b3222f;
   --error-soft: #fbe8e9;
   --warn: #8a4508;
   --warn-soft: #fdefdd;
   --ok: #1d7147;
   --ok-soft: #e1f2e8;
-  /* Drawings: paper, window glass, ground. */
-  --sheet: #ffffff;
+  /* Drawings: paper and its grid, walls, window glass, ground. */
+  --sheet: #fdfdfb;
+  --grid: #e9edf1;
+  --wall: #5d6b78;
   --glass: #cfe3ee;
   --ground: #e9eee3;
   --screen: var(--tg-viewport-stable-height, 100vh);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #000000;
-  --surface: #1a1a1a;
-  --field: #2b2b2b;
-  --line: #333333;
-  --ink: #f7f7f7;
-  --muted: #b0b0b0;
-  --brand: #f7f7f7;
-  --brand-pressed: #cfcfcf;
-  --brand-soft: #303030;
-  --on-brand: #000000;
+  --bg: #161412;
+  --surface: #211e1b;
+  --field: #2d2925;
+  --line: #3b3631;
+  --ink: #f5f1ea;
+  --muted: #b3aba0;
+  --brand: #cb562d;
+  --brand-pressed: #e0683d;
+  --brand-soft: #42261a;
+  --accent: #ff9b72;
+  --on-brand: #ffffff;
+  --star: #ff9f43;
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%);
   --error: #ff8d92;
   --error-soft: #41191d;
   --warn: #ffbe7a;
   --warn-soft: #3d2811;
   --ok: #6dd39f;
   --ok-soft: #143526;
-  --sheet: #111111;
+  --sheet: #1c1a18;
+  --grid: #2a2825;
+  --wall: #a4b0bb;
   --glass: #35505f;
-  --ground: #1b2418;
+  --ground: #1f2a1c;
 }
 html,
 body {
@@ -82,7 +92,7 @@ body {
   font-weight: 600;
 }
 .app a {
-  color: var(--brand);
+  color: var(--accent);
 }
 /* No weight of its own, so that classes win. */
 :where(.app button) {
@@ -138,6 +148,7 @@ body {
   padding: 16px;
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
 }
 .stack {
   display: grid;
@@ -222,7 +233,7 @@ button.row {
 .row-icon {
   flex-shrink: 0;
   display: grid;
-  color: var(--brand);
+  color: var(--ink);
 }
 .row-icon .photo {
   width: 60px;
@@ -296,17 +307,17 @@ details[open] > summary .chevron {
   font-size: 15px;
 }
 .segments button[aria-pressed='true'] {
-  background: var(--bg);
+  background: var(--brand);
+  color: var(--on-brand);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
 }
 .plain-button {
   min-width: 64px;
   min-height: 44px;
   padding: 0 14px;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--field);
+  background: var(--surface);
 }
 .link {
   display: flex;
@@ -318,7 +329,7 @@ details[open] > summary .chevron {
   border: 0;
   background: none;
   text-align: left;
-  color: var(--brand);
+  color: var(--accent);
   font-size: 14px;
 }
 .fields {
@@ -338,9 +349,9 @@ details[open] > summary .chevron {
   width: 100%;
   height: 52px;
   padding: 0 14px;
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--field);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 18px;
@@ -405,9 +416,10 @@ details[open] > summary .chevron {
   display: grid;
   gap: 8px;
   padding: 8px 8px 12px;
-  border: 2px solid transparent;
+  border: 1.5px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: var(--shadow);
   text-align: center;
 }
 .option[aria-pressed='true'] {
@@ -494,7 +506,7 @@ details[open] > summary .chevron {
   min-height: 52px;
   padding: 0 20px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   font-size: 17px;
   font-weight: 600;
 }
@@ -506,12 +518,13 @@ details[open] > summary .chevron {
   background: var(--brand-pressed);
 }
 .button.soft {
-  background: var(--brand-soft);
-  color: var(--brand);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--accent);
 }
 .button.text {
   background: none;
-  color: var(--brand);
+  color: var(--accent);
 }
 .button.danger {
   background: var(--error-soft);
@@ -522,7 +535,7 @@ details[open] > summary .chevron {
   cursor: default;
 }
 .brand {
-  color: var(--brand);
+  color: var(--accent);
 }
 .spin {
   animation: spin 1s linear infinite;
@@ -554,8 +567,8 @@ details[open] > summary .chevron {
   color: var(--error);
 }
 .notice.info {
-  background: var(--brand-soft);
-  color: var(--brand);
+  background: var(--field);
+  color: var(--ink);
 }
 button.notice {
   width: 100%;
@@ -580,7 +593,7 @@ button.notice .chevron {
   height: 64px;
   border-radius: 50%;
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 .saved {
   color: var(--ok);
@@ -595,7 +608,7 @@ button.notice .chevron {
   grid-template-columns: repeat(4, 1fr);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--surface);
 }
 .app .tabs a {
   display: grid;
@@ -609,7 +622,8 @@ button.notice .chevron {
   text-decoration: none;
 }
 .app .tabs a.active {
-  color: var(--brand);
+  color: var(--ink);
+  font-weight: 600;
 }
 .logo {
   display: flex;
@@ -664,6 +678,7 @@ button.notice .chevron {
   border: 0;
   border-radius: 20px;
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
   text-align: left;
 }
 .way b {
@@ -701,6 +716,7 @@ button.notice .chevron {
   border: 0;
   border-radius: 20px;
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
   text-align: left;
   overflow: hidden;
   scroll-snap-align: start;
@@ -720,7 +736,7 @@ button.notice .chevron {
   display: grid;
   place-items: center;
   background: var(--brand-soft);
-  color: var(--brand);
+  color: var(--accent);
 }
 .quote {
   display: -webkit-box;
@@ -736,7 +752,7 @@ button.notice .chevron {
 .stars {
   display: inline-flex;
   gap: 2px;
-  color: var(--ink);
+  color: var(--star);
 }
 .stars button {
   display: grid;
@@ -813,17 +829,18 @@ video.photo {
   flex-shrink: 0;
   min-height: 44px;
   padding: 0 14px;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--surface);
   font-size: 14px;
 }
 .card .chip {
-  background: var(--field);
+  background: var(--surface);
 }
 .chip[aria-pressed='true'] {
-  background: var(--brand);
-  color: var(--on-brand);
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--accent);
 }
 .grid {
   display: grid;
@@ -838,11 +855,12 @@ video.photo {
   border: 0;
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
   text-align: left;
 }
 .tile svg {
   margin-bottom: 4px;
-  color: var(--brand);
+  color: var(--accent);
 }
 .tile b {
   font-weight: 600;
@@ -922,7 +940,7 @@ video.photo {
   display: grid;
   gap: 4px;
   padding: 4px 4px 8px;
-  border: 2px solid transparent;
+  border: 1.5px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   font-size: 13px;
@@ -964,6 +982,7 @@ video.photo {
   height: 52px;
   padding: 0 14px;
   border-radius: 12px;
+  border: 1px solid var(--line);
   background: var(--surface);
   color: var(--muted);
 }
@@ -994,7 +1013,8 @@ a.button {
 }
 /* On the page itself a control needs its own ground: the usual one is nearly the page colour. */
 :is(.content, .group) > .segments {
-  background: var(--line);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .content > .field :is(select, input) {
   background: var(--surface);
@@ -1003,35 +1023,6 @@ a.button {
   color: var(--muted);
 }
 
-/* The house plan editor fills the screen above one button. */
-.house {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-}
-.house[hidden] {
-  display: none;
-}
-.house iframe {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-}
-.house .center {
-  position: absolute;
-  inset: 0;
-}
-.house .action {
-  position: static;
-}
-
-/* In the dark the chosen part is lighter than its ground, as a raised key; darker looks switched off. */
-[data-theme='dark'] .segments button[aria-pressed='true'] {
-  background: var(--brand-soft);
-  color: var(--brand);
-}
 [data-theme='dark'] .swatch i {
   border-color: rgb(255 255 255 / 32%);
 }
@@ -1052,7 +1043,8 @@ a.button {
   max-height: 72vh;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--sheet);
+  background: var(--sheet) linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 14px 14px;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
 }
 .sheet-paper svg text {
   font-family: 'Onest Variable', system-ui, sans-serif;
@@ -1063,9 +1055,6 @@ a.button {
   align-items: center;
   gap: 12px;
   padding: 0 4px;
-}
-.content .chip[aria-pressed='true'] {
-  background: var(--brand);
 }
 .facts {
   display: grid;
@@ -1109,13 +1098,13 @@ div.view3d[role='img'] {
   gap: 14px;
   width: 100%;
   padding: 12px;
-  border: 2px solid var(--line);
+  border: 1.5px solid var(--line);
   border-radius: 16px;
-  background: none;
+  background: var(--surface);
   text-align: left;
 }
 .pick[aria-pressed='true'] {
-  border-color: var(--ink);
+  border-color: var(--brand);
 }
 .pick:disabled {
   opacity: 0.45;
@@ -1149,4 +1138,551 @@ progress.wide::-webkit-progress-value {
 }
 progress.wide::-moz-progress-bar {
   background: var(--brand);
+}
+
+/* Design: the 3D stays in sight while the choices below are scrolled. */
+.stage {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+  background: var(--bg);
+}
+.stage .view3d {
+  height: min(40vh, 380px);
+}
+.stage .segments {
+  background: var(--field);
+}
+.kinds {
+  display: flex;
+  gap: 4px;
+  margin: -6px -16px 0;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kinds button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+}
+.kinds button[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: var(--accent);
+  font-weight: 600;
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 8px;
+}
+.sample {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+.sample-face,
+.places .sample svg,
+.plans .sample svg {
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+}
+.sample-face {
+  height: 60px;
+}
+.sample[aria-pressed='true'] {
+  font-weight: 600;
+}
+.sample[aria-pressed='true'] > :is(.sample-face, svg) {
+  border-color: var(--brand);
+}
+.sample-face :is(i, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+}
+.sample-face i {
+  border: 1px solid rgb(128 128 128 / 45%);
+}
+.sample-face .none {
+  background: linear-gradient(to top right, transparent 48%, var(--muted) 49% 51%, transparent 52%);
+}
+.grain {
+  background-blend-mode: multiply;
+}
+.grain:is(.laminate_floor_02, .oak_veneer_01) {
+  background-image: repeating-linear-gradient(90deg, rgb(0 0 0 / 22%) 0 1px, transparent 1px 13px), repeating-linear-gradient(90deg, rgb(255 255 255 / 9%) 0 2px, transparent 2px 5px);
+}
+.grain.herringbone_parquet {
+  background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 22%) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, rgb(0 0 0 / 22%) 0 1px, transparent 1px 9px);
+}
+.grain:is(.grey_tiles, .marble_01) {
+  background-image: linear-gradient(rgb(0 0 0 / 24%) 1px, transparent 1px), linear-gradient(90deg, rgb(0 0 0 / 24%) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.grain.red_brick {
+  background-image: repeating-linear-gradient(rgb(255 255 255 / 45%) 0 1px, transparent 1px 8px), repeating-linear-gradient(90deg, rgb(255 255 255 / 40%) 0 1px, transparent 1px 17px);
+}
+.styles {
+  display: grid;
+  gap: 6px;
+}
+.style-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--field);
+  text-align: left;
+}
+.style-row[aria-pressed='true'] {
+  border-color: var(--brand);
+}
+.palette {
+  display: grid;
+  grid-template-columns: 26px 26px;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.palette i {
+  height: 22px;
+}
+.places,
+.plans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.plans {
+  grid-template-columns: 1fr 1fr;
+}
+.plans .sample svg {
+  background: var(--surface);
+}
+.step {
+  display: flex;
+  gap: 6px;
+}
+.step button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--field);
+}
+.step button:disabled {
+  opacity: 0.35;
+}
+
+/* Home: a house on every card, whose it is below the picture. */
+.home-card {
+  padding-bottom: 0;
+}
+.home-card > :last-child {
+  padding-bottom: 14px;
+}
+.home-card .sheet-paper {
+  display: block;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+.who b {
+  font-weight: 600;
+}
+.face {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.count {
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 14px;
+  font-weight: 600;
+}
+.round-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+}
+.round-button:disabled {
+  opacity: 0.4;
+}
+.round-button[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+
+/* Sizes */
+.size {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.size > label {
+  font-weight: 500;
+}
+.size-set {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.size-set output {
+  min-width: 70px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.size-set button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.size-set button:disabled {
+  opacity: 0.35;
+}
+.size input {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.size input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--brand) var(--part), var(--line) var(--part));
+}
+.size input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--brand) var(--part), var(--line) var(--part));
+}
+.size input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -10px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+.size input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+.size-box {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.size-box :is(polygon, polyline) {
+  fill: color-mix(in srgb, var(--glass) 30%, transparent);
+  stroke: var(--wall);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.size-box .hidden-lines polyline {
+  fill: none;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.size-box text {
+  fill: var(--ink);
+  font-size: 11px;
+}
+
+/* The plan under the fingers */
+.editor {
+  display: grid;
+  gap: 10px;
+}
+.editor-paper {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--sheet);
+}
+.undo {
+  justify-self: start;
+}
+.editor svg[role='group'] {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.editor text {
+  fill: var(--ink);
+  font-family: 'Onest Variable', system-ui, sans-serif;
+  text-anchor: middle;
+}
+.editor .quiet {
+  opacity: 0.45;
+}
+.dim line {
+  stroke: var(--muted);
+}
+.dim.on line {
+  stroke: var(--brand);
+}
+.room-name rect {
+  fill: var(--sheet);
+  opacity: 0.86;
+}
+.room-name .soft {
+  fill: var(--muted);
+}
+.handle {
+  cursor: grab;
+  touch-action: none;
+}
+.tools {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
+.tools button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 0 7px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 12px;
+}
+.tools button[aria-pressed='true'] {
+  background: var(--brand-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.tool-panel {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+  min-height: 52px;
+  padding: 0 4px;
+}
+.plan-pick svg {
+  border-radius: 8px;
+}
+.inside {
+  padding: 12px;
+}
+
+/* 3D */
+.segments button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.on-view {
+  position: absolute;
+  top: 10px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.on-view.left {
+  left: 10px;
+}
+.on-view.right {
+  right: 10px;
+}
+.on-view :is(.round-button, .zoom) {
+  box-shadow: 0 1px 5px rgb(0 0 0 / 14%);
+}
+.zoom {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.zoom button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zoom button + button {
+  border-top: 1px solid var(--line);
+}
+.strip.in-card {
+  gap: 10px;
+}
+.picture-card {
+  flex: 0 0 112px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 4px 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13px;
+  scroll-snap-align: start;
+}
+.picture-card img {
+  display: block;
+  width: 96px;
+  height: 72px;
+  object-fit: contain;
+}
+.picture-card[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.dots > span {
+  width: 78px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.dots button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.dots i {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgb(128 128 128 / 40%);
+  border-radius: 50%;
+}
+.dots button[aria-pressed='true'] i {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand);
+}
+.chip.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.two {
+  display: flex;
+  gap: 10px;
+}
+.two .button {
+  padding: 0 10px;
+}
+
+/* The plot keeps its natural colours in the dark too, so what is written on it stays dark. */
+.on-plot {
+  color: #1f1a16;
+  --ink: #1f1a16;
+  --wall: #6b5f55;
+  --sheet: #fffdf9;
+  --muted: #6d645b;
+  --brand-soft: #fbe9e1;
+}
+.on-plot text {
+  fill: #1f1a16;
+}
+.editor text.on-ground {
+  fill: #1f1a16;
+  stroke: #fffdf9;
+  stroke-width: 0.22em;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.block {
+  display: block;
+}
+
+/* The admin's numbers */
+.kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.kpis .tile {
+  text-align: left;
+}
+.kpis .big {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.row.outside {
+  color: var(--accent);
 }
