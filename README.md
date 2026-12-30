@@ -9,7 +9,7 @@ Telegram bot va Mini App: uyning rejasi, tashqi ko'rinishi va xonalari. Mijoz bu
 - jadvallar va material miqdori: `shared/house-lists.ts`
 - qurilish bosqichlari (yer, xandaq, poydevor, devor, yopma, tom): o'lcham va miqdor `shared/house-stages.ts`, chizmalar `shared/stage-drawings.ts`, 3D rasmlar `src/three/house-stages.ts`
 
-**Uy katalogi.** Ilova umumiy ko'rinishni beradi, hamma tafsilot PDF'da: mundarija, 6 bosqich, har xona, fasadlar, jamlanma. Butun uy, faqat interyer yoki faqat eksteryer olinadi. Mundarijadagi har yozuv aniq bitta bet, buni test tekshiradi. Har o'lcham yonida manbasi turadi: `aniq` (uy modelidan), `me'yor` (ShNQ 2.01.03-26, Qo'qon 8 ball), `odatiy` (boshlang'ich qiymat, muhandis tasdiqlaydi). Mustahkamlik hisoblanmaydi.
+**Uy katalogi.** Ilova umumiy ko'rinishni beradi, hamma tafsilot PDF'da: muqova rasmi, mundarija, hovli va ko'cha, qavatlar, xonalar joylashuvi, isitish, suv va elektr, har xona, fasadlar, deraza va eshiklar yaqindan, bosqichlar, jamlanma. Mijoz buyurtma beradi (`server/services/orders.ts`), rasmlarni serverdan tashqaridagi kompyuter chizadi (`render/README.md`, admin botga `/kompyuter` deb yozadi), oxirida server PDF yig'ib chatga yuboradi. Sahnalar `server/scene` da, bitta uy modelidan yasaladi. Butun uy, faqat interyer yoki faqat eksteryer olinadi. Mundarijadagi har yozuv aniq bitta bet, buni test tekshiradi. Har o'lcham yonida manbasi turadi: `aniq` (uy modelidan), `me'yor` (ShNQ 2.01.03-26, Qo'qon 8 ball), `odatiy` (boshlang'ich qiymat, muhandis tasdiqlaydi). Mustahkamlik hisoblanmaydi.
 
 Katalogdagi 3D rasmlarni telefon shu modeldan chizadi, AI rasmi ishlatilmaydi. Uy javoblari faqat telefonda saqlanadi, bazaga yozilmaydi. Poydevor, armatura va tom o'lchamlari odatiy boshlang'ich qiymat, ularni muhandis tasdiqlaydi. Gaz, suv va elektr hali yo'q. Ilova buni yozib turadi.
 
@@ -90,7 +90,7 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## 3D ko'rinish
 
-3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. PDF uchun 3D rasmni ham telefon chizadi.
+3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. Uy katalogining rasmlari telefonda emas, buyurtma navbatida chiziladi; hammom katalogining rasmini telefon chizadi.
 Jihozlar modeli (`src/three/models/*.glb`) tayyor holda repoda turadi. Ularni o'zgartirish uchun:
 
 ```bash

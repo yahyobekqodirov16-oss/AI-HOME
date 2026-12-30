@@ -216,8 +216,9 @@ export function makeYard(house: House): Yard {
     points.push({ kind: 'septik', name: 'Septik, 2-kamera', x: ex - 1700, y: y - 0, r: 650 });
   } else {
     // Around the house on its free side, out to the street.
-    const [bx, by] = out(1500);
-    const lane = onRight ? home.x + home.w + 1500 : home.x - 1500;
+    const [bx, by] = out(Math.min(1500, (house.sideways ? right : p.back) / 2));
+    const away = Math.min(1500, (side * 3) / 4);
+    const lane = onRight ? home.x + home.w + away : home.x - away;
     if (house.sideways) sewer.push([bx, by], [bx, D + street.garden + street.walk / 2]);
     else sewer.push([bx, by], [lane, by], [lane, D + street.garden + street.walk / 2]);
     points.push({ kind: 'kuzatuv', name: 'Kuzatuv qudug‘i', x: sewer[1]?.[0] ?? ex, y: sewer[1]?.[1] ?? ey, r: 350 });
@@ -226,7 +227,8 @@ export function makeYard(house: House): Yard {
   }
   pipes.push({ kind: 'kanalizatsiya', name: 'Kanalizatsiya', points: sewer, size: 'Ø110 mm, nishab 2 sm/m' });
   // Water comes in along the other side of the entrance, to the bathroom.
-  const lane = onRight ? home.x + home.w + 500 : home.x - 500;
+  const edge = Math.min(500, side / 3);
+  const lane = onRight ? home.x + home.w + edge : home.x - edge;
   const meterY = D - 1500;
   const supply: [number, number][] = [[lane, D + street.garden + street.walk / 2], [lane, meterY]];
   if (house.sideways) supply.push([lane, put(bathX - 900, 0)[1]], put(bathX - 900, house.d + WALL.outer));

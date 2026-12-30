@@ -27,6 +27,7 @@ import {
   type Material,
   type ProjectInput,
 } from '../../shared/domain.js';
+import type { HouseInput } from '../../shared/house-maker.js';
 
 export const levelEnum = pgEnum('level', LEVELS);
 export const roleEnum = pgEnum('material_role', ROLES);
@@ -209,4 +210,42 @@ export const usageEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('usage_user_idx').on(t.userId, t.kind, t.createdAt)],
+);
+
+export const orderStatusEnum = pgEnum('order_status', ['navbatda', 'chizilmoqda', 'yuborildi', 'xato']);
+/** A house catalog the customer asked for. Another computer draws its pictures one by one, then the PDF goes to the chat. */
+export const catalogOrders = pgTable(
+  'catalog_orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: bigint('user_id', { mode: 'number' })
+      .notNull()
+      .references(() => users.telegramId, { onDelete: 'cascade' }),
+    house: jsonb('house').$type<HouseInput>().notNull(),
+    part: text('part').$type<'uy' | 'interyer' | 'eksteryer'>().notNull(),
+    status: orderStatusEnum('status').notNull().default('navbatda'),
+    /** How often its PDF was made and sent. */
+    tries: integer('tries').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('catalog_orders_status_idx').on(t.status, t.createdAt), index('catalog_orders_user_idx').on(t.userId, t.createdAt)],
+);
+/** The pictures wait here only until the PDF is sent, then they are deleted: the database is small. */
+export const catalogPictures = pgTable(
+  'catalog_pictures',
+  {
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => catalogOrders.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Pictures of one scene are drawn together. */
+    scene: text('scene').notNull(),
+    sort: integer('sort').notNull(),
+    data: bytea('data'),
+    /** Could not be drawn: the catalog goes without it. */
+    skipped: boolean('skipped').notNull().default(false),
+    takenAt: timestamp('taken_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.name] })],
 );

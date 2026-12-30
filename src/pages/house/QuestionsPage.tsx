@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { frontSheet, plotSheet, sizeText } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
-import { FRONTS, makeHouse, plotSotix, type HouseInput } from '../../../shared/house-maker.js';
+import { FRONTS, STREET_SIDES, makeHouse, plotSotix, type HouseInput } from '../../../shared/house-maker.js';
 import { livingArea } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
 import { Progress } from '../../components/SizeCard.js';
@@ -131,6 +131,17 @@ export function HouseQuestionsPage() {
                 value={String(draft.bedrooms) as '2' | '3' | '4'}
                 onChange={(v) => set({ bedrooms: Number(v) as HouseInput['bedrooms'] })}
               />
+            </section>
+            <section className="group">
+              <h2>Ko‘cha qaysi tomonda? Bilmasangiz, bosmang</h2>
+              <div className="chips">
+                {STREET_SIDES.map(({ id, name }) => (
+                  <button key={id} type="button" className="chip" aria-pressed={draft.street === id} onClick={() => set({ street: draft.street === id ? null : id })}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <p className="muted">Quyosh qaysi xonaga tushishi shundan chiqadi. Telefondagi kompasdan qarasa bo‘ladi.</p>
             </section>
             {house ? (
               <>

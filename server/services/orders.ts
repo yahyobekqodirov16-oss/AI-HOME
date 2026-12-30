@@ -1,0 +1,151 @@
+import { and, asc, count, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import type { CatalogOrder } from '../../shared/domain.js';
+import { makeHouse, type House } from '../../shared/house-maker.js';
+import type { Database } from '../db/client.js';
+import { catalogOrders, catalogPictures } from '../db/schema.js';
+import type { CatalogScope, PictureSet } from '../scene/catalog.js';
+
+type Row = typeof catalogOrders.$inferSelect;
+const OPEN = ['navbatda', 'chizilmoqda'] as const;
+/** A scene that was taken and never came back, because the computer was switched off, is given out again. */
+const FORGOTTEN_MS = 60 * 60_000;
+/** The scenes need three.js, which the rest of the server does not. */
+const scenes = () => import('../scene/catalog.js');
+const waiting = and(isNull(catalogPictures.data), eq(catalogPictures.skipped, false));
+
+const houseOf = (row: Pick<Row, 'house'>): House => {
+  const house = makeHouse(row.house);
+  if (!house) throw new Error('The house of an order no longer fits its plot');
+  return house;
+};
+
+/** One open order for one person: a second one would only wait behind the first. */
+export async function createOrder(db: Database, userId: number, house: House, part: CatalogScope): Promise<string | null> {
+  const { pictureSets } = await scenes();
+  const pictures = pictureSets(house, part).flatMap((set) => set.pictures.map((name) => ({ name, scene: set.id })));
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${userId}::bigint)`);
+    const [open] = await tx
+      .select({ id: catalogOrders.id })
+      .from(catalogOrders)
+      .where(and(eq(catalogOrders.userId, userId), inArray(catalogOrders.status, [...OPEN])))
+      .limit(1);
+    if (open) return null;
+    const [order] = await tx.insert(catalogOrders).values({ userId, house: house.input, part }).returning({ id: catalogOrders.id });
+    if (!order) throw new Error('Order was not saved');
+    await tx.insert(catalogPictures).values(pictures.map((p, sort) => ({ orderId: order.id, sort, ...p })));
+    return order.id;
+  });
+}
+
+export async function cancelOrder(db: Database, userId: number, id: string): Promise<boolean> {
+  const gone = await db
+    .delete(catalogOrders)
+    .where(and(eq(catalogOrders.id, id), eq(catalogOrders.userId, userId), inArray(catalogOrders.status, [...OPEN])))
+    .returning({ id: catalogOrders.id });
+  return gone.length > 0;
+}
+
+const progress = async (db: Database, ids: string[]) => {
+  const rows = ids.length
+    ? await db
+        .select({ id: catalogPictures.orderId, all: count(), left: sql<number>`count(*) filter (where ${waiting})`.mapWith(Number) })
+        .from(catalogPictures)
+        .where(inArray(catalogPictures.orderId, ids))
+        .groupBy(catalogPictures.orderId)
+    : [];
+  return new Map(rows.map((r) => [r.id, r]));
+};
+const view = (row: Row, p?: { all: number; left: number }): CatalogOrder => ({
+  id: row.id,
+  part: row.part,
+  status: row.status,
+  house: row.house,
+  pictures: p?.all ?? 0,
+  drawn: p ? p.all - p.left : 0,
+  createdAt: row.createdAt.toISOString(),
+});
+export async function lastOrder(db: Database, userId: number): Promise<CatalogOrder | null> {
+  const [row] = await db.select().from(catalogOrders).where(eq(catalogOrders.userId, userId)).orderBy(desc(catalogOrders.createdAt)).limit(1);
+  return row ? view(row, (await progress(db, [row.id])).get(row.id)) : null;
+}
+export async function openOrders(db: Database): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(catalogOrders).where(inArray(catalogOrders.status, [...OPEN]));
+  return row?.n ?? 0;
+}
+
+export type Job =
+  | { kind: 'draw'; order: string; scene: string; names: string[]; left: number; make: () => Promise<ReturnType<PictureSet['make']>> }
+  /** All pictures are there: the PDF can be made. */
+  | { kind: 'finish'; order: string };
+
+/** The next thing for the drawing computer: the oldest order first, its first pictures first. */
+export async function nextJob(db: Database, { now = new Date(), restart = false } = {}): Promise<Job | null> {
+  // The computer has just been switched on: what it had taken before is not being drawn by anyone.
+  if (restart) await db.update(catalogPictures).set({ takenAt: null }).where(waiting);
+  const orders = await db.select().from(catalogOrders).where(inArray(catalogOrders.status, [...OPEN])).orderBy(asc(catalogOrders.createdAt)).limit(20);
+  for (const order of orders) {
+    const own = eq(catalogPictures.orderId, order.id);
+    const rows = await db
+      .select({ name: catalogPictures.name, scene: catalogPictures.scene, takenAt: catalogPictures.takenAt })
+      .from(catalogPictures)
+      .where(and(own, waiting))
+      .orderBy(asc(catalogPictures.sort));
+    if (!rows.length) return { kind: 'finish', order: order.id };
+    const old = now.getTime() - FORGOTTEN_MS;
+    const first = rows.find((r) => !r.takenAt || r.takenAt.getTime() < old);
+    if (!first) continue;
+    // Two computers asking at once: only one gets the scene.
+    const taken = await db
+      .update(catalogPictures)
+      .set({ takenAt: now })
+      .where(and(own, eq(catalogPictures.scene, first.scene), waiting, or(isNull(catalogPictures.takenAt), lt(catalogPictures.takenAt, new Date(old)))))
+      .returning({ name: catalogPictures.name });
+    if (!taken.length) continue;
+    if (order.status === 'navbatda') await setStatus(db, order.id, 'chizilmoqda');
+    const names = taken.map((t) => t.name);
+    const set = (await scenes()).pictureSets(houseOf(order), order.part).find((x) => x.id === first.scene);
+    if (!set) {
+      // A new version of the app no longer has this picture.
+      for (const name of names) await skipPicture(db, order.id, name);
+      return nextJob(db, { now });
+    }
+    return { kind: 'draw', order: order.id, scene: first.scene, names, left: rows.length, make: async () => set.make() };
+  }
+  return null;
+}
+
+const setStatus = (db: Database, id: string, status: Row['status']) => db.update(catalogOrders).set({ status, updatedAt: new Date() }).where(eq(catalogOrders.id, id));
+
+const one = (order: string, name: string) => and(eq(catalogPictures.orderId, order), eq(catalogPictures.name, name));
+export async function savePicture(db: Database, order: string, name: string, data: Buffer): Promise<boolean> {
+  return (await db.update(catalogPictures).set({ data, skipped: false }).where(one(order, name)).returning({ name: catalogPictures.name })).length > 0;
+}
+export async function skipPicture(db: Database, order: string, name: string): Promise<boolean> {
+  return (await db.update(catalogPictures).set({ skipped: true }).where(one(order, name)).returning({ name: catalogPictures.name })).length > 0;
+}
+
+/** Making the PDF costs seconds of server time: an order that never arrives must not use up the month's share. */
+const MAX_TRIES = 4;
+/** Makes the PDF of an order whose pictures are ready, gives it to `send`, and forgets the pictures. */
+export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer) => Promise<void>): Promise<boolean> {
+  const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), inArray(catalogOrders.status, [...OPEN])));
+  if (!order) return false;
+  const rows = await db.select().from(catalogPictures).where(eq(catalogPictures.orderId, id));
+  if (rows.some((r) => !r.data && !r.skipped)) return false;
+  await db.update(catalogOrders).set({ tries: order.tries + 1 }).where(eq(catalogOrders.id, id));
+  const house = houseOf(order);
+  const [{ renderHousePdf }, { pictureMarks }] = await Promise.all([import('../pdf/house.js'), scenes()]);
+  const files = Object.fromEntries(rows.flatMap((r) => (r.data ? [[r.name, r.data]] : [])));
+  let status: Row['status'] = 'yuborildi';
+  try {
+    await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part));
+  } catch (error) {
+    // The customer blocked the bot: asking again and again would not help. Anything else is tried again later, a few times.
+    if ((error as { code?: string }).code !== 'bot_blocked' && order.tries + 1 < MAX_TRIES) throw error;
+    status = 'xato';
+  }
+  await setStatus(db, id, status);
+  await db.delete(catalogPictures).where(eq(catalogPictures.orderId, id));
+  return status === 'yuborildi';
+}

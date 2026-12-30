@@ -34,6 +34,13 @@ export const FRONTS = [
   { id: 'klassik', name: 'Klassik' },
   { id: 'gishtli', name: 'G‘ishtli' },
 ] as const;
+export const STREET_SIDES = [
+  { id: 'janub', name: 'Janub' },
+  { id: 'shimol', name: 'Shimol' },
+  { id: 'sharq', name: 'Sharq' },
+  { id: 'garb', name: 'G‘arb' },
+] as const;
+export type StreetSide = (typeof STREET_SIDES)[number]['id'];
 export type FrontId = (typeof FRONTS)[number]['id'];
 
 const plotSide = z.number().min(8, 'Yer tomoni 8 metrdan kichik bo‘lmasin').max(100, 'Yer tomoni 100 metrdan katta bo‘lmasin');
@@ -45,6 +52,8 @@ export const houseInput = z.object({
   storeys: z.union([z.literal(1), z.literal(2)]),
   bedrooms: z.union([z.literal(2), z.literal(3), z.literal(4)]),
   front: z.enum(FRONTS.map((f) => f.id)),
+  /** The side of the world where the street is, seen from the plot. Not known: south is taken, and the catalog says so. */
+  street: z.enum(STREET_SIDES.map((x) => x.id)).optional(),
 });
 export type HouseInput = z.infer<typeof houseInput>;
 

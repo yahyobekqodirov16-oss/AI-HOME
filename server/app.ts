@@ -5,12 +5,13 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import type { Update } from 'grammy/types';
 import { z } from 'zod';
 import {
   aiDesignInput,
   labourInput,
-  housePdfInput,
+  houseCatalogInput,
   pdfInput,
   storyInput,
   storyPhotoInput,
@@ -67,7 +68,7 @@ import {
   setStoryStatus,
 } from './services/stories.js';
 import { makeHouse } from '../shared/house-maker.js';
-import { renderHousePdf } from './pdf/house.js';
+import { cancelOrder, createOrder, finishOrder, lastOrder, nextJob, savePicture, skipPicture } from './services/orders.js';
 import { takeQuota } from './services/usage.js';
 import { upsertUser } from './services/users.js';
 
@@ -85,6 +86,7 @@ type Bindings = { Variables: { userId: number } };
 const RECALCULATIONS_PER_DAY = 30;
 const PDFS_PER_DAY = 10;
 const LEADS_PER_DAY = 3;
+const PICTURE_NAME = /^[\p{L}\d_-]{1,40}$/u;
 /** Safari plays a video only in ranges, and a function may not answer with more than 4.5 MB at once. */
 const VIDEO_CHUNK = 3 * 1024 * 1024;
 
@@ -131,9 +133,9 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
       maxSize: kilobytes * 1024,
       onError: (c) => errorResponse(c, new ApiError(413, 'too_large', 'So‘rov juda katta')),
     });
-  // A house catalog brings a picture of every stage and room; Vercel takes at most 4.5 MB.
+  // Vercel takes at most 4.5 MB.
   const [small, withPhoto, withAlbum] = [limit(512), limit(1700), limit(4300)];
-  app.use((c, next) => (c.req.path.endsWith('/houses/pdf') ? withAlbum : /\/(photos|pdf|design)$/.test(c.req.path) ? withPhoto : small)(c, next));
+  app.use((c, next) => (c.req.path.includes('/worker/') ? withAlbum : /\/(photos|pdf|design)$/.test(c.req.path) ? withPhoto : small)(c, next));
 
   const catalogLimit = () =>
     new ApiError(
@@ -269,16 +271,73 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
     return c.json({ ok: true });
   });
 
-  app.post('/houses/pdf', auth, check('json', housePdfInput), async (c) => {
-    const { house: answers, part, ...pictures } = c.req.valid('json');
+  /** Only the drawings, at once. */
+  app.post('/houses/pdf', auth, check('json', houseCatalogInput), async (c) => {
+    const { house: answers, part } = c.req.valid('json');
     const house = makeHouse(answers);
     if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
     if (!(await takeQuota(db, c.get('userId'), 'pdf', PDFS_PER_DAY))) {
       throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF yuborildi. Ertaga davom eting.');
     }
-    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, pictures, part));
+    const { renderHousePdf } = await import('./pdf/house.js');
+    await bot.sendHouse(c.get('userId'), house, await renderHousePdf(house, {}, part));
     return c.json({ ok: true });
   });
+  /** The whole catalog with renders: another computer draws them, the PDF comes to the chat later. */
+  app.post('/houses/orders', auth, check('json', houseCatalogInput), async (c) => {
+    const { house: answers, part } = c.req.valid('json');
+    const userId = c.get('userId');
+    const house = makeHouse(answers);
+    if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
+    if (!(await takeQuota(db, userId, 'pdf', PDFS_PER_DAY))) {
+      throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p buyurtma berildi. Ertaga davom eting.');
+    }
+    if (!(await createOrder(db, userId, house, part))) throw ApiError.conflict('order_open', 'Bitta buyurtmangiz tayyorlanmoqda. U kelgach yangisini bering yoki uni bekor qiling.');
+    defer(bot.notifyAdmins('Yangi katalog buyurtmasi keldi. Kompyuterda “Boshlash” dasturi yoqilgan bo‘lsa, rasmlarni o‘zi chizadi.').catch((error: unknown) => console.error('Order notice failed:', error)));
+    return c.json(await lastOrder(db, userId), 201);
+  });
+  app.get('/houses/orders/last', auth, async (c) => c.json(await lastOrder(db, c.get('userId'))));
+  app.delete('/houses/orders/:id', auth, check('param', idParam), async (c) => {
+    if (!(await cancelOrder(db, c.get('userId'), c.req.valid('param').id))) throw ApiError.notFound('Bunday buyurtma topilmadi');
+    return c.body(null, 204);
+  });
+
+  // The computer that draws. It asks for work, so it needs no address of its own.
+  const worker = createMiddleware<Bindings>(async (c, next) => {
+    if (!sameSecret(c.req.header('X-Worker-Key'), env.WORKER_KEY)) throw ApiError.unauthorized('Kalit noto‘g‘ri');
+    await next();
+  });
+  const picture = z.object({ id: z.uuid(), name: z.string().regex(PICTURE_NAME) });
+  app.post('/worker/next', worker, async (c) => {
+    const job = await nextJob(db, { restart: c.req.query('restart') === '1' });
+    if (!job) return c.body(null, 204);
+    if (job.kind === 'finish') return c.json(job);
+    const { make, ...rest } = job;
+    const { scene, shots } = await make();
+    const body = gzipSync(JSON.stringify({ ...rest, scene_data: scene, shots }));
+    // A stream may be larger than the 4.5 MB of a plain answer.
+    const pieces = new ReadableStream<Uint8Array>({
+      start(out) {
+        for (let i = 0; i < body.length; i += 65_536) out.enqueue(body.subarray(i, i + 65_536));
+        out.close();
+      },
+    });
+    return new Response(pieces, { headers: { 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store' } });
+  });
+  app.put('/worker/orders/:id/:name', worker, check('param', picture), async (c) => {
+    const { id, name } = c.req.valid('param');
+    const data = Buffer.from(await c.req.arrayBuffer());
+    if (data[0] !== 0xff || data[1] !== 0xd8) throw ApiError.badRequest('bad_picture', 'JPEG kerak');
+    // The customer may have cancelled meanwhile.
+    return c.json({ kept: await savePicture(db, id, name, data) });
+  });
+  app.delete('/worker/orders/:id/:name', worker, check('param', picture), async (c) => {
+    const { id, name } = c.req.valid('param');
+    return c.json({ skipped: await skipPicture(db, id, name) });
+  });
+  app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) =>
+    c.json({ sent: await finishOrder(db, c.req.valid('param').id, (userId, house, pdf) => bot.sendHouse(userId, house, pdf)) }),
+  );
 
   app.post('/projects/:id/lead', auth, check('param', idParam), check('json', leadInput), async (c) => {
     const userId = c.get('userId');

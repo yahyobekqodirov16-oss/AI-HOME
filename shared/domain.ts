@@ -1,4 +1,3 @@
-import { STAGE_PICTURES } from './stage-pictures.js';
 import { z } from 'zod';
 import { houseInput } from './house-maker.js';
 
@@ -439,19 +438,20 @@ const photo = z
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'Rasm o‘qilmadi, boshqasini tanlang');
 export const pdfInput = z.object({ picture: photo.optional() });
 /** The house itself is made again on the server from the answers, so that nobody can send other numbers. */
-export const housePdfInput = z.object({
+export const houseCatalogInput = z.object({
   house: houseInput,
-  outside: photo.optional(),
-  inside: z.array(photo).max(2).default([]),
   /** The whole album, or only what is needed for the rooms or the outside. */
   part: z.enum(['uy', 'interyer', 'eksteryer']).default('uy'),
-  /** 3D pictures of the building stages and of the rooms, the rooms by their number on the plan. */
-  stages: z.partialRecord(z.enum(STAGE_PICTURES), photo).default({}),
-  rooms: z.record(z.string().regex(/^[12]\d\d$/), photo).default({}),
-  /** Windows, doors, stairs and floors one by one, by the id in house-details.ts. */
-  details: z.record(z.string().regex(/^[\w-]{1,24}$/), photo).default({}),
 });
-export type HousePdfInput = z.input<typeof housePdfInput>;
+export type HouseCatalogInput = z.output<typeof houseCatalogInput>;
+/** A catalog with renders, prepared in the background and sent to the chat. */
+export interface CatalogOrder extends HouseCatalogInput {
+  id: string;
+  status: 'navbatda' | 'chizilmoqda' | 'yuborildi' | 'xato';
+  pictures: number;
+  drawn: number;
+  createdAt: string;
+}
 export const aiDesignInput = z.object({
   city: z.string().trim().min(1, 'Shaharni tanlang').max(80),
   length: metres('Uzunlik', 1, 10),

@@ -63,7 +63,7 @@ export const metres = (mm: number, digits = 2): string => (mm / 1000).toFixed(di
 export const areaText = (mm2: number): string => `${formatNumber(mm2 / 1e6, 1)} m²`;
 /** A level as on real drawings: +2,700, 0,000, -0,450. */
 export const levelText = (mm: number): string => (mm === 0 ? '0,000' : `${mm > 0 ? '+' : '−'}${metres(Math.abs(mm), 3)}`);
-const SMALL = 260;
+export const SMALL = 260;
 /** Letters are about this wide for their size; used to keep a text inside its room. */
 const LETTER = 0.58;
 export const fit = (text: string, size: number, room: number) => Math.min(size, room / (text.length * LETTER));
@@ -679,7 +679,7 @@ export function plotSheet(house: House): Sheet {
   const pad = text * 6;
   return { name: 'Yer va uy joylashuvi', x: -pad, y: -pad, w: W + pad + text * 2, h: D + pad + text * 3.4, shapes };
 }
-function scaled(s: Shape, k: number): Shape {
+export function scaled(s: Shape, k: number): Shape {
   if (s.t === 'line') return { ...s, x1: s.x1 * k, y1: s.y1 * k, x2: s.x2 * k, y2: s.y2 * k, width: s.width * k };
   if (s.t === 'text') return { ...s, x: s.x * k, y: s.y * k, size: s.size * k };
   return s;
