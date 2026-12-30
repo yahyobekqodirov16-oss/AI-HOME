@@ -58,7 +58,7 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
     put('frame', -half, 0, 120, 70, g.height, 110, 6);
     put('frame', half - 70, 0, 120, 70, g.height, 110, 6);
     put('frame', -half, g.height - 70, 120, g.width, 70, 110, 6);
-    put('steel', -half, 0, 90, g.width, 14, 200);
+    put('steel', -half, 0, 90, g.width, 14, o - 90);
     put('accent', -half + 70, 10, 150, g.width - 140, g.height - 80, 60, 5);
     const inner = g.width - 140;
     for (const [k, h] of [[0.07, 0.38], [0.52, 0.4]] as const)
