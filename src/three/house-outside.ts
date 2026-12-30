@@ -23,7 +23,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FRONT_LOOK, columns, houseTop, wallTop } from '../../shared/drawing.js';
 import { CEILING, PLINTH, SLAB, WALL, leavesOf, type House, type HouseGap } from '../../shared/house-maker.js';
 
-import { StillCamera, skyBackground } from './still.js';
 import { brickTexture, grainTexture, realSize, roofTexture } from './surfaces.js';
 
 const m = (mm: number) => mm / 1000;
@@ -318,39 +317,4 @@ function free(scene: Object3D): void {
     (x.material as MeshStandardMaterial).map?.dispose();
     (x.material as MeshStandardMaterial).dispose();
   });
-}
-/** The outside as a picture for the PDF: grass, a path and a clear sky. */
-export async function outsidePicture(house: House): Promise<string> {
-  const camera = new StillCamera(1520, 860, 2500);
-  const background = skyBackground();
-  const model = buildOutside(house);
-  const lawn = new Mesh(new PlaneGeometry(2000, 2000), new MeshStandardMaterial({ color: '#8fa06c', roughness: 1, map: grainTexture(0.24, 2600, 2.5, 9) }));
-  (lawn.material as MeshStandardMaterial).map?.repeat.set(700, 700);
-  lawn.rotation.x = -Math.PI / 2;
-  lawn.receiveShadow = true;
-  model.add(lawn);
-  const [x, z, top] = [m(house.outerW / 2), m(house.outerD / 2), m(houseTop(house) + PLINTH)];
-  const paving = new Mesh(new BoxGeometry(2 * x + 2, 0.04, 2 * z + 2 + 2 * m(house.porch)), new MeshStandardMaterial({ color: '#c9c5bb', roughness: 0.95, map: grainTexture(0.1, 2600, 1.2, 3) }));
-  paving.position.y = 0.01;
-  paving.receiveShadow = true;
-  const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
-  const path = new Mesh(new BoxGeometry(1.6, 0.04, 40), paving.material);
-  path.position.set(m((entry?.x ?? house.w / 2) - house.w / 2), 0.008, z + 20);
-  path.receiveShadow = true;
-  model.add(paving, path);
-  const front = z + m(house.porch);
-  try {
-    return await camera.jpeg({
-      model,
-      frame: [-x, x].flatMap((a) => [-z, front].flatMap((c) => [0, top].map((up) => new Vector3(a, up, c)))),
-      way: [0.6, 0.13, 1],
-      background,
-      fill: 0.82,
-      fov: 32,
-    });
-  } finally {
-    free(model);
-    background.dispose();
-    camera.close();
-  }
 }

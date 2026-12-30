@@ -1,7 +1,9 @@
 /** Materials that look like themselves: brick in its real size, plaster, concrete and earth with their grain, and the CC0 photos of Poly Haven for floors. */
-import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type BufferGeometry, type Texture, type Vector3 } from 'three';
+import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, type BufferGeometry, type Vector3 } from 'three';
 
-const canvasTexture = (size: number, paint: (c: CanvasRenderingContext2D) => void): CanvasTexture => {
+/** The server has no canvas: there the name is enough, the catalog program puts a photo in its place. */
+const canvasTexture = (name: string, size: number, paint: (c: CanvasRenderingContext2D) => void): Texture => {
+  if (typeof document === 'undefined') return Object.assign(new Texture(), { name });
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   paint(canvas.getContext('2d') as CanvasRenderingContext2D);
@@ -20,8 +22,8 @@ function random(seed: number): () => number {
   };
 }
 /** Rows of 65 mm bricks with 10 mm joints; one picture covers 0.52 × 0.3 m of a wall. */
-export const brickTexture = (): CanvasTexture =>
-  canvasTexture(256, (c) => {
+export const brickTexture = (): Texture =>
+  canvasTexture('brick', 256, (c) => {
     c.fillStyle = '#d3cabd';
     c.fillRect(0, 0, 256, 256);
     const next = random(7);
@@ -40,8 +42,8 @@ export const brickTexture = (): CanvasTexture =>
       }
   });
 /** White with grain: it is multiplied by the colour of the material. */
-export const grainTexture = (strength: number, spots: number, large: number, seed: number): CanvasTexture =>
-  canvasTexture(256, (c) => {
+export const grainTexture = (strength: number, spots: number, large: number, seed: number): Texture =>
+  canvasTexture(large > 2 ? 'rough' : 'fine', 256, (c) => {
     c.fillStyle = '#fff';
     c.fillRect(0, 0, 256, 256);
     const next = random(seed);
@@ -71,30 +73,14 @@ export function realSize(geometry: BufferGeometry, at: Vector3, wide: number, hi
   }
 }
 
-const PHOTOS = `${import.meta.env.BASE_URL}uy-rejasi/catalog/materials/`;
 /** Name of the photo and the metres it covers. */
 const PHOTO = { laminate: ['laminate_floor_02', 1.6] } as const;
 export type Photo = keyof typeof PHOTO;
 export const photoSize = (name: Photo): number => PHOTO[name][1];
-/** A photo that did not load is not a reason to have no picture: the colour alone stays. */
-export async function loadPhotos(names: Photo[]): Promise<Partial<Record<Photo, Texture>>> {
-  const loader = new TextureLoader();
-  const list = await Promise.all(
-    names.map(async (name) => {
-      const texture = await loader.loadAsync(`${PHOTOS}${PHOTO[name][0]}_diff.jpg`).catch(() => null);
-      if (!texture) return [];
-      texture.wrapS = texture.wrapT = RepeatWrapping;
-      texture.colorSpace = SRGBColorSpace;
-      texture.anisotropy = 8;
-      return [[name, texture] as const];
-    }),
-  );
-  return Object.fromEntries(list.flat());
-}
 export const matte = (color: string, map?: Texture, roughness = 0.9): MeshStandardMaterial => new MeshStandardMaterial({ color, roughness, ...(map && { map }) });
 /** Light grain that runs up the picture; it is multiplied by the colour of the wood. */
-export const woodTexture = (): CanvasTexture =>
-  canvasTexture(256, (c) => {
+export const woodTexture = (): Texture =>
+  canvasTexture('wood', 256, (c) => {
     c.fillStyle = '#fff';
     c.fillRect(0, 0, 256, 256);
     const next = random(11);
@@ -109,8 +95,8 @@ export const woodTexture = (): CanvasTexture =>
     }
   });
 /** Metal tiles: waves of 0.2 m and rows of 0.35 m; one picture covers 1 × 1.05 m. White, for the colour of the roof. */
-export const roofTexture = (): CanvasTexture =>
-  canvasTexture(256, (c) => {
+export const roofTexture = (): Texture =>
+  canvasTexture('roof', 256, (c) => {
     for (let x = 0; x < 256; x++) {
       const light = 206 + Math.round(48 * Math.cos((x / 256) * 5 * 2 * Math.PI));
       c.fillStyle = `rgb(${light},${light},${light})`;

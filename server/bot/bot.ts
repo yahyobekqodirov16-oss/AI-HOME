@@ -132,6 +132,14 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   });
   // The number an admin needs for ADMIN_TELEGRAM_IDS.
   chat.command('id', (ctx) => ctx.reply(`Telegram ID raqamingiz: ${ctx.from.id}`));
+  // What the drawing program on the admin's computer needs: a file to put beside it.
+  chat.command('kompyuter', async (ctx) => {
+    if (!env.ADMIN_TELEGRAM_IDS.includes(ctx.from.id)) return void (await ctx.reply('Bu buyruq faqat admin uchun.'));
+    const settings = Buffer.from(`${env.APP_URL}\r\n${env.WORKER_KEY}\r\n`);
+    await ctx.replyWithDocument(new InputFile(settings, 'sozlama.txt'), {
+      caption: 'Shu faylni kompyuterdagi rasm chizuvchi dastur papkasiga qo‘ying, keyin “Boshlash” faylini ikki marta bosing.\n\nFaylni hech kimga bermang: ichida maxfiy kalit bor.',
+    });
+  });
   chat.command('maxfiylik', async (ctx) => {
     const user = await upsertUser(db, ctx.from);
     const status = user.aiConsent ? 'yoqilgan' : 'o‘chirilgan';

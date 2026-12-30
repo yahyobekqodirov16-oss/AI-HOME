@@ -21,8 +21,8 @@ import {
 import { detailSheets, legendSheet } from '../shared/detail-drawings.js';
 import { details, doorParts, windowParts } from '../shared/house-details.js';
 import { homeRules, roomChecks } from '../shared/house-norms.js';
-import { housePdfInput } from '../shared/domain.js';
 import { catalogLength, renderHousePdf } from '../server/pdf/house.js';
+import { pictureIds, pictureMarks } from '../server/scene/catalog.js';
 
 const houses: House[] = [];
 for (const { id: front } of FRONTS)
@@ -150,7 +150,6 @@ describe('parts of the house, one by one', () => {
       expect(new Set(list.map((d) => d.id)).size).toBe(list.length);
       const count = list.reduce((a, d) => a + (d.type?.count ?? 0), 0);
       expect(count).toBe(house.floors.flatMap((f) => f.gaps).length);
-      expect(() => housePdfInput.shape.details.parse(Object.fromEntries(list.map((d) => [d.id, 'data:image/jpeg;base64,/9j/4AAQ'])))).not.toThrow();
       for (const d of list) {
         expect(JSON.stringify(d)).not.toMatch(/NaN|undefined|Infinity/);
         if (d.kind === 'window' && d.type) {
@@ -194,7 +193,8 @@ it.each(['uy', 'interyer', 'eksteryer'] as const)('gives every entry of the cont
   for (const house of [houses.find((h) => h.floors.length === 1), houses.findLast((h) => h.floors.length === 2)]) {
     if (!house) throw new Error('No house');
     // With pictures as well: they take room on the pages of windows and doors.
-    const pictures = { details: Object.fromEntries(details(house).map((d) => [d.id, DOT])) };
+    const dot = Buffer.from(DOT.slice(DOT.indexOf(',') + 1), 'base64');
+    const pictures = { files: Object.fromEntries(pictureIds(house, part).map((name) => [name, dot])), marks: pictureMarks(house, part) };
     for (const own of [{}, pictures]) {
       const pdf = (await renderHousePdf(house, own, part)).toString('latin1');
       expect(pdf.match(/\/Type \/Page\b(?!s)/g)?.length).toBe(catalogLength(house, own, part));

@@ -268,4 +268,4 @@ export function outsideExtras(house: House): QuantityLine[] {
   ];
 }
 export const FOR_ENGINEER =
-  'Poydevor, armatura, plita va tom o‘lchamlari odatiy boshlang‘ich qiymat: tuproq tekshirilgach, ularni litsenziyali muhandis hisoblab tasdiqlaydi. Elektr, suv, gaz va isitish hali kirmagan.';
+  'Poydevor, armatura, plita va tom o‘lchamlari odatiy boshlang‘ich qiymat: tuproq tekshirilgach, ularni litsenziyali muhandis hisoblab tasdiqlaydi. Elektr, suv va isitish joylashuvi katalogda bor, hisobi va gaz loyihasi yo‘q.';

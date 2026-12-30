@@ -1,13 +1,13 @@
 /** Every part of the house alone in 3D: windows, doors, stairs, floors and the wall, made from the sizes in shared/house-details.ts. */
-import { BoxGeometry, Color, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Shape, Vector3, type Material, type Texture } from 'three';
+import { BoxGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, Texture, Vector3, type Material } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FRONT_LOOK } from '../../shared/drawing.js';
 import { LAYER_INK } from '../../shared/detail-drawings.js';
-import { DOOR, ENTRY, FRAME, RAIL_STEP, details, doorParts, sashes, windowParts, type Detail, type LayerLook } from '../../shared/house-details.js';
+import { DOOR, ENTRY, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type LayerLook } from '../../shared/house-details.js';
 import { ENTRY_STEPS, FLIGHT, RISE, STAIR, type House } from '../../shared/house-maker.js';
 import { formatNumber } from '../../shared/format.js';
-import { StillCamera, type Mark3D, type Shot } from './still.js';
-import { brickTexture, grainTexture, loadPhotos, matte, photoSize, realSize, woodTexture, type Photo } from './surfaces.js';
+import { type Mark3D, type Shot } from './still.js';
+import { brickTexture, grainTexture, matte, photoSize, realSize, woodTexture, type Photo } from './surfaces.js';
 
 const m = (mm: number) => mm / 1000;
 const v = (x: number, up: number, z: number) => new Vector3(m(x), m(up), m(z));
@@ -172,7 +172,7 @@ function flight(count: number): [number, number][] {
   return points;
 }
 const tilePaint = (b: Part): Paint => ({ material: new MeshStandardMaterial({ color: '#d5d3cd', roughness: 0.38, map: b.maps.fine }), size: 0.9 });
-const concretePaint = (b: Part): Paint => ({ material: matte('#cbc7bd', b.maps.fine), size: 1.2 });
+const concretePaint = (b: Part): Paint => ({ material: matte('#a9a59c', b.maps.fine), size: 1.2 });
 
 function stairsPart(b: Part): Shot['way'] {
   const n = FLIGHT - 1;
@@ -338,46 +338,25 @@ function wallPart(b: Part, d: Detail, house: House): Shot['way'] {
   return [0.5, 0.5, 1];
 }
 
-/** All details of the catalog as JPEG pictures, by the id of the detail. */
-export async function detailPictures(house: House, scope: 'uy' | 'interyer' | 'eksteryer'): Promise<Record<string, string>> {
-  const camera = new StillCamera(1200, 640, 1100);
-  const photos = await loadPhotos(['laminate']);
-  const maps: Maps = { ...photos, brick: brickTexture(), fine: grainTexture(0.07, 2600, 1.1, 3), rough: grainTexture(0.3, 1500, 6, 5), grain: woodTexture() };
-  const background = new Color('#c9cdd1');
-  const result: Record<string, string> = {};
-  try {
-    for (const d of details(house, scope)) {
-      const b = new Part(maps);
-      const way =
-        d.kind === 'window'
-          ? windowPart(b, d)
-          : d.kind === 'door'
-            ? doorPart(b, d)
-            : d.kind === 'stairs'
-              ? stairsPart(b)
-              : d.kind === 'step'
-                ? stepPart(b)
-                : d.kind === 'entrance'
-                  ? entrancePart(b, house)
-                  : d.kind === 'floor'
-                    ? floorPart(b, d, house)
-                    : wallPart(b, d, house);
-      // An empty table: nothing stands beside the part.
-      const ground = new Mesh(new PlaneGeometry(400, 400), matte('#c3c8cc', undefined, 1));
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.y = -0.001;
-      ground.receiveShadow = true;
-      b.group.add(ground);
-      result[d.id] = await camera.jpeg({ model: b.group, frame: b.frame, way, marks: b.marks, background, fov: 24, fill: 0.84 }, 0.82);
-      b.group.traverse((x) => {
-        if (!(x instanceof Mesh)) return;
-        x.geometry.dispose();
-        (x.material as Material).dispose();
-      });
-    }
-  } finally {
-    for (const map of Object.values(maps)) map?.dispose();
-    camera.close();
-  }
-  return result;
+function partOf(b: Part, d: Detail, house: House): Shot['way'] {
+  return d.kind === 'window'
+    ? windowPart(b, d)
+    : d.kind === 'door'
+      ? doorPart(b, d)
+      : d.kind === 'stairs'
+        ? stairsPart(b)
+        : d.kind === 'step'
+          ? stepPart(b)
+          : d.kind === 'entrance'
+            ? entrancePart(b, house)
+            : d.kind === 'floor'
+              ? floorPart(b, d, house)
+              : wallPart(b, d, house);
+}
+/** One part without a camera of the phone: for the program that draws the printed catalog. */
+export function detailModel(house: House, d: Detail): { group: Group; frame: Vector3[]; way: Shot['way']; marks: Mark3D[] } {
+  const maps: Maps = { brick: brickTexture(), fine: grainTexture(0.07, 2600, 1.1, 3), rough: grainTexture(0.3, 1500, 6, 5), grain: woodTexture(), laminate: Object.assign(new Texture(), { name: 'laminate' }) };
+  const b = new Part(maps);
+  const way = partOf(b, d, house);
+  return { group: b.group, frame: b.frame, way, marks: b.marks };
 }

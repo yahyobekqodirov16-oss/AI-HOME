@@ -15,6 +15,8 @@ export const envSchema = z.object({
   INITDATA_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86_400),
   /** Telegram allows A-Z, a-z, 0-9, _ and - here. */
   TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[\w-]{24,256}$/),
+  /** The computer that draws the pictures of the catalogs shows this key. */
+  WORKER_KEY: z.string().min(24),
   ADMIN_TELEGRAM_IDS: z
     .string()
     .default('')
@@ -46,6 +48,7 @@ export function withDefaults(source: Record<string, string | undefined>): Record
     BOT_TOKEN: token,
     APP_URL: source.APP_URL || (host ? `https://${host}` : undefined),
     JWT_SECRET: source.JWT_SECRET || derive('jwt'),
+    WORKER_KEY: source.WORKER_KEY || derive('worker'),
     TELEGRAM_WEBHOOK_SECRET: source.TELEGRAM_WEBHOOK_SECRET || derive('webhook'),
   };
 }

@@ -29,6 +29,13 @@
       "when": 1798553673399,
       "tag": "0003_bolimlar",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798609490040,
+      "tag": "0004_buyurtmalar",
+      "breakpoints": true
     }
   ]
 }

@@ -85,6 +85,6 @@ describe('house tables', () => {
 it('prints the album even when a picture cannot be read', async () => {
   const house = houses[0];
   if (!house) throw new Error('No house');
-  const pdf = await renderHousePdf(house, { outside: 'data:image/jpeg;base64,AAAA', inside: [] });
+  const pdf = await renderHousePdf(house, { files: { muqova: Buffer.from('AAAA') } });
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
 }, 20_000);

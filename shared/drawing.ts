@@ -63,7 +63,7 @@ export const metres = (mm: number, digits = 2): string => (mm / 1000).toFixed(di
 export const areaText = (mm2: number): string => `${formatNumber(mm2 / 1e6, 1)} m²`;
 /** A level as on real drawings: +2,700, 0,000, -0,450. */
 export const levelText = (mm: number): string => (mm === 0 ? '0,000' : `${mm > 0 ? '+' : '−'}${metres(Math.abs(mm), 3)}`);
-const SMALL = 260;
+export const SMALL = 260;
 /** Letters are about this wide for their size; used to keep a text inside its room. */
 const LETTER = 0.58;
 export const fit = (text: string, size: number, room: number) => Math.min(size, room / (text.length * LETTER));
@@ -616,13 +616,23 @@ export function sectionSheet(house: House): Sheet {
   return { name: 'Kesim', x: -2100, y: y0, w: outerD + 2650 + 2100, h: PLINTH + 1950 - y0, shapes };
 }
 
-/** Where the house stands: near the street side, so that the yard behind it stays in one piece. */
+/** Where the house stands: a front court when the plot is deep, the garden behind the house in one piece. */
 export function placeOnPlot(house: House) {
   const { plotWidth, plotLength } = house.input;
+  const { setback, sideways } = house;
   const [W, D] = [plotWidth * 1000, plotLength * 1000];
-  const [w, d] = house.sideways ? [house.outerD + house.porch, house.outerW] : [house.outerW, house.outerD + house.porch];
-  const front = Math.min(3000, D - d - SETBACK);
-  return { W, D, w, d, x: SETBACK, y: D - d - front, front, back: D - d - front, right: W - w - SETBACK };
+  const [w, d] = sideways ? [house.outerD + house.porch, house.outerW] : [house.outerW, house.outerD + house.porch];
+  const spare = D - d;
+  const front = Math.max(Math.min(SETBACK, spare - setback), Math.min(10_000, Math.round((spare * 0.4) / 500) * 500));
+  // The free side is where the entrance looks: on the right of a house along the street, on the left of a house across it.
+  const x = sideways ? W - w - setback : setback;
+  return { W, D, w, d, x, y: D - d - front, front, back: D - d - front, right: W - w - x };
+}
+/** From the plan of the house to the plot, in millimetres. */
+export function toPlot(house: House): (x: number, y: number) => [number, number] {
+  const p = placeOnPlot(house);
+  const o = WALL.outer;
+  return house.sideways ? (x, y) => [p.x + p.w - (y + o), p.y + x + o] : (x, y) => [p.x + x + o, p.y + y + o];
 }
 
 export function plotSheet(house: House): Sheet {
@@ -669,7 +679,7 @@ export function plotSheet(house: House): Sheet {
   const pad = text * 6;
   return { name: 'Yer va uy joylashuvi', x: -pad, y: -pad, w: W + pad + text * 2, h: D + pad + text * 3.4, shapes };
 }
-function scaled(s: Shape, k: number): Shape {
+export function scaled(s: Shape, k: number): Shape {
   if (s.t === 'line') return { ...s, x1: s.x1 * k, y1: s.y1 * k, x2: s.x2 * k, y2: s.y2 * k, width: s.width * k };
   if (s.t === 'text') return { ...s, x: s.x * k, y: s.y * k, size: s.size * k };
   return s;

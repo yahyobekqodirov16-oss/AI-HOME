@@ -31,8 +31,7 @@ import {
   trenchWidth,
 } from '../../shared/house-stages.js';
 import { formatNumber } from '../../shared/format.js';
-import { stagePictureIds, type StagePicture } from '../../shared/stage-pictures.js';
-import { StillCamera, skyBackground } from './still.js';
+import { type StagePicture } from '../../shared/stage-pictures.js';
 import { brickTexture, grainTexture, matte, realSize } from './surfaces.js';
 
 type Point = [x: number, up: number, y: number];
@@ -449,33 +448,10 @@ function make(b: Builder, house: House, id: StagePicture): Site {
   );
 }
 
-/** All stages of one house as JPEG pictures. One renderer for all: phones allow only a few. */
-export async function stagePictures(house: House): Promise<Partial<Record<StagePicture, string>>> {
-  const camera = new StillCamera(1320, 760);
-  const maps = { brick: brickTexture(), fine: grainTexture(0.1, 2600, 1.2, 3), rough: grainTexture(0.22, 1400, 5, 5), grass: grainTexture(0.2, 2600, 2.5, 9) };
-  const background = skyBackground();
-  const result: Partial<Record<StagePicture, string>> = {};
-  try {
-    for (const id of stagePictureIds(house)) {
-      const b = new Builder(house, maps);
-      const { group, marks, frame, way } = make(b, house, id);
-      result[id] = await camera.jpeg({
-        model: group,
-        frame: frame.map((p) => b.at(p)),
-        way,
-        marks: marks.map(({ text, from, to }) => ({ text, from: b.at(from), ...(to && { to: b.at(to) }) })),
-        background,
-      }, 0.78);
-      group.traverse((x) => {
-        if (!(x instanceof Mesh)) return;
-        x.geometry.dispose();
-        (x.material as MeshStandardMaterial).dispose();
-        if (x instanceof InstancedMesh) x.dispose();
-      });
-    }
-  } finally {
-    for (const map of [...Object.values(maps), background]) map.dispose();
-    camera.close();
-  }
-  return result;
+/** One stage without a camera of the phone: for the program that draws the printed catalog. */
+export function stageModel(house: House, id: StagePicture): { group: Group; frame: Vector3[]; way: [number, number, number]; marks: { text: string; from: Vector3; to?: Vector3 }[] } {
+  const maps = { brick: brickTexture(), fine: grainTexture(0.1, 2600, 1.2, 3), rough: grainTexture(0.22, 1400, 5, 5), grass: Object.assign(grainTexture(0.2, 2600, 2.5, 9), { name: 'grass' }) };
+  const b = new Builder(house, maps);
+  const { group, marks, frame, way } = make(b, house, id);
+  return { group, frame: frame.map((p) => b.at(p)), way, marks: marks.map(({ text, from, to }) => ({ text, from: b.at(from), ...(to && { to: b.at(to) }) })) };
 }

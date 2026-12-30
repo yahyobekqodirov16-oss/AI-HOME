@@ -2,9 +2,13 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
+import { createOrder, finishOrder, lastOrder, nextJob } from '../server/services/orders.js';
+import { makeHouse } from '../shared/house-maker.js';
+import { gunzipSync } from 'node:zlib';
+import type { CatalogOrder, AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
 import { DEMO_CITY } from '../shared/demo-data.js';
 import { createApp } from '../server/app.js';
 import { createBot } from '../server/bot/bot.js';
@@ -40,6 +44,11 @@ const room = {
   doorHeight: 2,
 };
 
+/** The smallest JPEG that opens. */
+const sharpDot = async (): Promise<Buffer> => {
+  const text = (await readFile(new URL('./house-stages.test.ts', import.meta.url), 'utf8')).match(/base64,([A-Za-z0-9+/=]{100,})/)?.[1] ?? '';
+  return Buffer.from(text, 'base64');
+};
 function initData(id: number, startParam?: string): string {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
@@ -624,4 +633,71 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect(sent?.payload.chat_id).toBe(77);
     expect(String(sent?.payload.caption)).toContain('4 yotoqxona');
   }, 20_000);
+  it('gives the pictures of an order to the drawing computer and sends the PDF when all are ready', async () => {
+    const token = await signIn(78);
+    const wanted = { house: { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' }, part: 'eksteryer' };
+    const jpeg = await sharpDot();
+    const ask = (method: string, path: string, body?: Buffer, key = env.WORKER_KEY) =>
+      app.request(`/api/worker/${path}`, { method, headers: { 'X-Worker-Key': key }, ...(body && { body: new Uint8Array(body) }) });
+    const next = async () => {
+      const res = await ask('POST', 'next');
+      if (res.status === 204) return null;
+      const raw = Buffer.from(await res.arrayBuffer());
+      return JSON.parse((raw[0] === 0x1f ? gunzipSync(raw) : raw).toString()) as { kind: string; order: string; names: string[]; scene_data: { meshes: unknown[] }; shots: Record<string, unknown> };
+    };
+    expect((await ask('POST', 'next', undefined, 'x'.repeat(64))).status).toBe(401);
+    expect(await next()).toBeNull();
+    const order = (await (await call('POST', '/houses/orders', token, wanted)).json()) as CatalogOrder;
+    expect(order).toMatchObject({ status: 'navbatda', drawn: 0, part: 'eksteryer' });
+    // One at a time, and only its owner can cancel it.
+    expect((await call('POST', '/houses/orders', token, wanted)).status).toBe(409);
+    expect((await call('DELETE', `/houses/orders/${order.id}`, await signIn(79))).status).toBe(404);
+    calls.length = 0;
+    let drawn = 0;
+    for (let job = await next(); job; job = await next()) {
+      if (job.kind === 'finish') {
+        expect(await (await ask('POST', `orders/${job.order}/finish`)).json()).toEqual({ sent: true });
+        break;
+      }
+      expect(job.scene_data.meshes.length).toBeGreaterThan(0);
+      for (const name of job.names) {
+        expect(job.shots[name]).toBeTruthy();
+        const path = `orders/${job.order}/${encodeURIComponent(name)}`;
+        expect((await ask('PUT', path, Buffer.from('not a picture'))).status).toBe(400);
+        // The first one cannot be drawn: the catalog goes without it.
+        expect((await (drawn++ ? ask('PUT', path, jpeg) : ask('DELETE', path))).status).toBe(200);
+      }
+    }
+    expect(drawn).toBe(order.pictures);
+    expect(calls.find((c) => c.method === 'sendDocument')?.payload.chat_id).toBe(78);
+    expect(await (await call('GET', '/houses/orders/last', token)).json()).toMatchObject({ status: 'yuborildi' });
+    expect(await db.select().from(schema.catalogPictures)).toHaveLength(0);
+    expect(await next()).toBeNull();
+    // A new one can be cancelled.
+    const second = (await (await call('POST', '/houses/orders', token, wanted)).json()) as CatalogOrder;
+    expect((await call('DELETE', `/houses/orders/${second.id}`, token)).status).toBe(204);
+    expect(await next()).toBeNull();
+  }, 60_000);
+  it('gives up on an order that cannot be sent after a few tries', async () => {
+    const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' });
+    if (!house) throw new Error('No house');
+    await signIn(78);
+    const id = await createOrder(db, 78, house, 'eksteryer');
+    if (!id) throw new Error('No order');
+    await db.update(schema.catalogPictures).set({ skipped: true });
+    const fails = async () => {
+      throw new Error('Telegram does not answer');
+    };
+    for (let k = 0; k < 3; k++) await expect(finishOrder(db, id, fails)).rejects.toThrow();
+    expect(await finishOrder(db, id, fails)).toBe(false);
+    expect((await lastOrder(db, 78))?.status).toBe('xato');
+    expect(await nextJob(db)).toBeNull();
+  }, 60_000);
+  it('gives the key of the drawing computer only to an admin', async () => {
+    calls.length = 0;
+    await command(5, '/kompyuter');
+    expect(calls.some((c) => c.method === 'sendDocument')).toBe(false);
+    await command(99, '/kompyuter');
+    expect(calls.some((c) => c.method === 'sendDocument')).toBe(true);
+  });
 });
