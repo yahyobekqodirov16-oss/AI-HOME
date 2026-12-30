@@ -12,6 +12,10 @@ from urllib.parse import parse_qs, urlparse
 CHILD = r"""
 import sys, json, time, os, resource
 sys.path[:0] = json.loads(sys.argv[1])
+import ctypes
+for lib in ("libatomic.so.1", "libz.so.1"):
+    try: ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+    except OSError: ctypes.CDLL(os.path.join(sys.argv[2], lib), mode=ctypes.RTLD_GLOBAL)
 t = [time.time()]
 import drjit as dr, mitsuba as mi, numpy as np
 mi.set_variant("scalar_rgb"); dr.set_thread_count(1); t.append(time.time())
@@ -25,7 +29,7 @@ print(json.dumps({"RENDER_SEKUND": round(t[2]-t[1], 1), "import": round(t[1]-t[0
 
 def attempt(name: str, extra: dict) -> str:
     try:
-        run = subprocess.run([sys.executable, "-c", CHILD, json.dumps(sys.path)], env={**os.environ, **extra}, capture_output=True, text=True, timeout=120)
+        run = subprocess.run([sys.executable, "-c", CHILD, json.dumps(sys.path), os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")], env={**os.environ, **extra}, capture_output=True, text=True, timeout=120)
         if run.returncode == 0:
             return run.stdout.strip()
         lines = [x for x in run.stderr.splitlines() if x and not x.startswith(" ")]
