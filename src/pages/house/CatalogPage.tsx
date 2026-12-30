@@ -3,6 +3,7 @@ import type { HousePdfInput } from '../../../shared/domain.js';
 import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
 import { Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
+import type { StagePicture } from '../../../shared/stage-pictures.js';
 import { insidePictures } from '../../lib/house-pictures.js';
 import { webApp } from '../../lib/telegram.js';
 import { useHouse } from './data.js';
@@ -24,16 +25,19 @@ const INSIDE: Record<Part, readonly (readonly [string, string])[]> = {
     ['5. Belbog‘ va yopma', 'Beton, armatura, oraliqlar'],
     ['6. Tom', 'Qatlamlari yoki stropili, material'],
     ['Har bir xona alohida', 'To‘rtta devor, 3D va pardoz materiali'],
+    ['Deraza, eshik, zina, pol yaqindan', 'Har biri alohida betda: 2D, 3D, aniq o‘lcham'],
     ['Fasadlar', 'Har tomonning yuzasi, rangi va materiali'],
-    ['Jamlanma', 'Hamma material va zilzila me’yori'],
+    ['Jamlanma', 'Hamma material, uy-joy va zilzila me’yori'],
   ],
   interyer: [
     ['Mundarija va rejalar', 'Xonalar o‘lchami va 3D ko‘rinishi'],
     ['Har bir xona alohida', 'Reja, to‘rtta devor, 3D'],
+    ['Deraza, eshik, zina, pol yaqindan', 'Har biri alohida: 2D, 3D, aniq o‘lcham'],
     ['Pardoz materiali', 'Har xonaga va jami'],
   ],
   eksteryer: [
     ['Mundarija va yer', 'Uy joylashuvi, kesim'],
+    ['Deraza, kirish eshigi, zina, devor', 'Har biri alohida: 2D, 3D, aniq o‘lcham'],
     ['To‘rt tomondan fasad', 'O‘lcham va balandliklar'],
     ['Material, rang va tom', 'Har tomonning yuzasi va miqdori'],
   ],
@@ -57,15 +61,16 @@ export function HouseCatalogPage() {
     // The drawings are complete without the 3D pictures, for phones that cannot make them. One after another: a phone
     // has memory for few 3D scenes at once.
     const outside = part === 'interyer' ? undefined : await import('../../three/house-outside.js').then((m) => m.outsidePicture(house)).catch(() => undefined);
-    const stages = part === 'uy' ? await import('../../three/house-stages.js').then((m) => m.stagePictures(house)).catch(() => ({})) : {};
+    const stages: Partial<Record<StagePicture, string>> = part === 'uy' ? await import('../../three/house-stages.js').then((m) => m.stagePictures(house)).catch(() => ({})) : {};
+    const details: Record<string, string> = await import('../../three/house-details.js').then((m) => m.detailPictures(house, part)).catch(() => ({}));
     const { inside, rooms } = part === 'eksteryer' ? { inside: [], rooms: {} } : await insidePictures(house).catch(() => ({ inside: [], rooms: {} }));
     let left = ROOM_FOR_PICTURES - (outside?.length ?? 0) - inside.reduce((a, x) => a + x.length, 0);
     const fitting = <T extends Record<string, string>>(list: T): T =>
       Object.fromEntries(Object.entries(list).filter(([, x]) => (left -= x.length) > 0)) as T;
-    setWithout3d((part !== 'interyer' && !outside) || (part === 'uy' && !Object.keys(stages).length) || (part !== 'eksteryer' && !inside.length));
+    setWithout3d((part !== 'interyer' && !outside) || (part === 'uy' && !Object.keys(stages).length) || (part !== 'eksteryer' && !inside.length) || !Object.keys(details).length);
     setState('sending');
     try {
-      await api.sendHousePdf({ house: house.input, part, ...(outside && { outside }), inside, stages: fitting(stages), rooms: fitting(rooms) });
+      await api.sendHousePdf({ house: house.input, part, ...(outside && { outside }), inside, stages: fitting(stages), details: fitting(details), rooms: fitting(rooms) });
       setState('sent');
     } catch (e) {
       setProblem(errorText(e));
@@ -99,7 +104,7 @@ export function HouseCatalogPage() {
           setState('idle');
         }}
       />
-      {state === 'drawing' && <Notice kind="info">Bir daqiqagacha vaqt oladi. Ilovani yopmang.</Notice>}
+      {state === 'drawing' && <Notice kind="info">Ikki daqiqagacha vaqt oladi. Ilovani yopmang.</Notice>}
       {state === 'sent' && (
         <Notice kind="info" title="Katalog chatga yuborildi">
           {without3d ? 'Bu telefonda ba’zi 3D rasmlar chiqmadi, chizma va jadvallar to‘liq.' : 'Uni usta yoki arxitektorga ko‘rsatsangiz bo‘ladi.'}

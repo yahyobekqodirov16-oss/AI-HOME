@@ -72,6 +72,8 @@ export const houseToShow = (): Project | undefined =>
 export async function startViewer(): Promise<void> {
   const host = await getEditorHost();
   await host.setView('3d');
+  if (new URLSearchParams(location.search).has('yengil'))
+    window.dispatchEvent(new CustomEvent('floorplan:studio-3d', { detail: { quality: 'low' } }));
   const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
   const settled = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   window.aiHomeViewer = {

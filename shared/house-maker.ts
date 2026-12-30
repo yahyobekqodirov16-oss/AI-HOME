@@ -16,6 +16,15 @@ export const PLINTH = 450;
 /** A veranda along the front of the "milliy" house. */
 const PORCH = 1800;
 const EAVES = 500;
+/** Two flights with a landing by the outer wall: every step is the same, as the norm asks (SHNQ 2.08.01-24, 178). */
+export const STAIR = { steps: 18, going: 260, width: 1000, gap: 100, landing: 1000, slab: 150, rail: 1200 } as const;
+/** Steps in one flight: the last rise of a flight is the landing or the floor. */
+export const FLIGHT = STAIR.steps / 2;
+export const RISE = (CEILING + SLAB) / STAIR.steps;
+/** The entrance steps from the yard. */
+export const ENTRY_STEPS = { count: 3, rise: PLINTH / 3, going: 300, landing: 700, side: 250 } as const;
+/** How many parts a window has. The outer ones open, the middle one of three does not. */
+export const leavesOf = (width: number): number => (width <= 1000 ? 1 : width <= 1800 ? 2 : 3);
 
 export const FRONTS = [
   { id: 'zamonaviy', name: 'Zamonaviy' },
@@ -111,11 +120,14 @@ const WIDTHS: Record<RoomUse, [number, number, boolean]> = {
   living: [5000, 3700, true],
   kitchen: [3700, 3000, true],
   office: [3500, 2800, true],
-  bathroom: [2200, 1900, false],
+  bathroom: [2200, 2200, false],
   hallway: [2200, 1800, false],
   stairs: [2200, 2200, false],
   storage: [2200, 1500, false],
 };
+/** On a very small plot these may be less than the norm for homes asks; the catalog then says so. */
+const TIGHT_BATHROOM = 1900;
+const LEAST_LIVING = 16_000_000;
 const DEPTH: [number, number] = [4000, 3700];
 const CORRIDOR: [number, number] = [1500, 1200];
 
@@ -159,44 +171,57 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 function frame(input: HouseInput) {
   const rows = program(input);
-  const need = (k: number) => {
-    const w = Math.max(
-      ...rows.flat().map((row) => round(sum(row.map(([, , use]) => mix(WIDTHS[use], k))) + WALL.part * (row.length - 1))),
-    );
+  const need = (k: number, tight: boolean) => {
+    const own = (use: RoomUse) => (tight && use === 'bathroom' ? TIGHT_BATHROOM : mix(WIDTHS[use], k));
+    const w = Math.max(...rows.flat().map((row) => round(sum(row.map(([, , use]) => own(use))) + WALL.part * (row.length - 1))));
     const depth = round(mix(DEPTH, k));
     const corridor = round(mix(CORRIDOR, k));
     return { w, depth, corridor, d: 2 * depth + corridor + 2 * WALL.middle };
   };
   const porch = input.front === 'milliy' ? PORCH : 0;
   const [plotW, plotD] = [input.plotWidth * 1000 - 2 * SETBACK, input.plotLength * 1000 - 2 * SETBACK];
-  for (let k = 1; k >= -0.001; k -= 0.1) {
-    const size = need(Math.max(0, k));
-    const [w, d] = [size.w + 2 * WALL.outer, size.d + 2 * WALL.outer + porch];
-    if (w <= plotW && d <= plotD) return { rows, size, porch, sideways: false };
-    if (d <= plotW && w <= plotD) return { rows, size, porch, sideways: true };
-  }
+  for (const tight of [false, true])
+    for (let k = 1; k >= -0.001; k -= 0.1) {
+      const size = need(Math.max(0, k), tight);
+      const [w, d] = [size.w + 2 * WALL.outer, size.d + 2 * WALL.outer + porch];
+      if (w <= plotW && d <= plotD) return { rows, size, porch, sideways: false, tight };
+      if (d <= plotW && w <= plotD) return { rows, size, porch, sideways: true, tight };
+    }
   return null;
 }
 
 /** Clear widths of one row that fill the house exactly. */
-function widths(row: Plan[], total: number): number[] {
+function widths(row: Plan[], total: number, depth: number, tight: boolean): number[] {
+  const least = (use: RoomUse) => (tight && use === 'bathroom' ? TIGHT_BATHROOM : WIDTHS[use][1]);
   const free = total - WALL.part * (row.length - 1);
   // Bathrooms, halls and stairs keep their size; the rest share what is left by their usual proportions.
   const fixed = sum(row.map(([, , use]) => (WIDTHS[use][2] ? 0 : WIDTHS[use][0])));
   const share = sum(row.map(([, , use]) => (WIDTHS[use][2] ? WIDTHS[use][0] : 0)));
   const shrink = Math.min(1, free / sum(row.map(([, , use]) => WIDTHS[use][0])));
   const list = row.map(([, , use]) => {
-    const [usual, small, grows] = WIDTHS[use];
+    const [usual, , grows] = WIDTHS[use];
     return round(
       grows
-        ? ((free - (shrink < 1 ? sum(row.map(([, , u]) => (WIDTHS[u][2] ? 0 : WIDTHS[u][1]))) : fixed)) * usual) / share
+        ? ((free - (shrink < 1 ? sum(row.map(([, , u]) => (WIDTHS[u][2] ? 0 : least(u)))) : fixed)) * usual) / share
         : shrink < 1
-          ? small
+          ? least(use)
           : usual,
     );
   });
   const last = row.findLastIndex(([, , use]) => WIDTHS[use][2]);
   list[last] = (list[last] ?? 0) + free - sum(list);
+  // A small living room takes what it lacks from the rooms beside it that have the most to spare.
+  row.forEach(([, , use], i) => {
+    if (use !== 'living') return;
+    const lacks = () => Math.ceil(LEAST_LIVING / depth / 10) * 10 - (list[i] ?? 0);
+    const spare = (k: number) => Math.max(0, (list[k] ?? 0) - least(row[k]?.[2] ?? 'living'));
+    const others = row.flatMap(([, , u], k) => (WIDTHS[u][2] && u !== 'living' ? [k] : []));
+    for (const k of others.sort((a, c) => spare(c) - spare(a))) {
+      const part = Math.min(Math.max(0, lacks()), spare(k));
+      list[k] = (list[k] ?? 0) - part;
+      list[i] = (list[i] ?? 0) + part;
+    }
+  });
   return list;
 }
 
@@ -278,7 +303,10 @@ function furnish(room: HouseSpace, upper: boolean): HouseItem[] {
     );
   }
   if (id === 'kirish') put('shoecab', w - 180, d * 0.45, 1000, 350, 90);
-  if (id === 'zina') put('stair-u', w / 2, d - 1540, 2100, 3080, far);
+  if (id === 'zina') {
+    const deep = STAIR.landing + (FLIGHT - 1) * STAIR.going;
+    put('stair-u', w / 2, d - deep / 2, 2 * STAIR.width + STAIR.gap, deep, far);
+  }
   return items;
 }
 
@@ -286,7 +314,7 @@ function furnish(room: HouseSpace, upper: boolean): HouseItem[] {
 export function makeHouse(input: HouseInput): House | null {
   const found = frame(input);
   if (!found) return null;
-  const { rows, size, porch, sideways } = found;
+  const { rows, size, porch, sideways, tight } = found;
   const { w, d, depth, corridor } = size;
   const half = WALL.outer / 2;
   const lower = depth + corridor + 2 * WALL.middle;
@@ -314,7 +342,7 @@ export function makeHouse(input: HouseInput): House | null {
         if (to > from)
           walls.push({ id: `${row}-${from}`, x1: from, y1: middle, x2: to, y2: middle, thickness: WALL.middle, outer: false });
       };
-      const spaces = withStorage(plans, widths(plans, w), level);
+      const spaces = withStorage(plans, widths(plans, w, depth, tight), level);
       spaces.forEach(([[id, name, use], width], i) => {
         const room: HouseSpace = { id, name, use, x, y, w: width, d: depth };
         rooms.push(room);
@@ -357,7 +385,10 @@ export function makeHouse(input: HouseInput): House | null {
             ? 600
             : use === 'stairs'
               ? 900
-              : Math.min(2100, Math.max(1200, Math.round((room.w * 0.42) / 100) * 100));
+              : // Whole steps of 300 mm: fewer kinds of windows to order.
+                Math.min(2100, Math.max(1200, Math.round((room.w * 0.42) / 300) * 300));
+          // The landing of the stairs is half a storey up, so the window there stands above it.
+          const landing = id === 'zina';
           gaps.push({
             id: `${id}-deraza`,
             kind: 'window',
@@ -365,8 +396,8 @@ export function makeHouse(input: HouseInput): House | null {
             x: round(x + room.w / 2),
             y: upper ? -half : d + half,
             width,
-            sill: small ? 1500 : 900,
-            height: small ? 600 : 1500,
+            sill: landing ? 1800 : small ? 1500 : 900,
+            height: small || landing ? 600 : 1500,
             vertical: false,
           });
         }
@@ -452,7 +483,7 @@ export function editorProject(house: House): Record<string, unknown> {
       rot: g.vertical ? 90 : 0,
       wallId: own(g.wall),
       ...(g.kind === 'window'
-        ? { sillHeight: g.sill, windowHeight: g.height, sections: g.width > 1000 ? 2 : 1, color: '#bae6fd' }
+        ? { sillHeight: g.sill, windowHeight: g.height, sections: leavesOf(g.width), color: '#bae6fd' }
         : { h: g.height, color: '#c8ab8d' }),
     }));
     const furniture = floor.items.map((f) => ({
@@ -466,10 +497,10 @@ export function editorProject(house: House): Record<string, unknown> {
       ...(f.type === 'stair-u' && {
         rise: CEILING + SLAB,
         h: CEILING + SLAB,
-        steps: 18,
-        going: 260,
-        width: 1000,
-        landing: 1000,
+        steps: STAIR.steps,
+        going: STAIR.going,
+        width: STAIR.width,
+        landing: STAIR.landing,
         landingType: 'landing',
         turn: 'right',
         handrail: 'right',

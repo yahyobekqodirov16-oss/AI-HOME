@@ -1,25 +1,16 @@
 /** The building site in 3D, stage by stage, from the same house and the same sizes as the drawings, with the main numbers on it. */
 import {
-  AmbientLight,
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
-  Color,
-  DirectionalLight,
   Float32BufferAttribute,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
-  MeshStandardMaterial,
-  PCFShadowMap,
-  PerspectiveCamera,
+  type MeshStandardMaterial,
   Quaternion,
-  RepeatWrapping,
-  Scene,
-  SRGBColorSpace,
+  type Texture,
   Vector3,
-  WebGLRenderer,
 } from 'three';
 import { columns, metres, placeOnPlot } from '../../shared/drawing.js';
 import { CEILING, PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
@@ -41,6 +32,8 @@ import {
 } from '../../shared/house-stages.js';
 import { formatNumber } from '../../shared/format.js';
 import { stagePictureIds, type StagePicture } from '../../shared/stage-pictures.js';
+import { StillCamera, skyBackground } from './still.js';
+import { brickTexture, grainTexture, matte, realSize } from './surfaces.js';
 
 type Point = [x: number, up: number, y: number];
 interface Mark {
@@ -65,7 +58,7 @@ const PAINT = {
   soil: '#a98c63',
   dug: '#8b6f49',
   sand: '#d9c78f',
-  grass: '#c9cfbd',
+  grass: '#a9b68a',
   wood: '#cf9f5f',
   floor: '#d6d2c8',
   dark: '#3b3d3f',
@@ -74,32 +67,12 @@ const PAINT = {
 } as const;
 type Paint = keyof typeof PAINT;
 
-/** Rows of 65 mm bricks with 10 mm joints; one picture covers 0.52 × 0.3 m of a wall. */
-function brickTexture(): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [256, 256];
-  const c = canvas.getContext('2d') as CanvasRenderingContext2D;
-  c.fillStyle = '#d8d0c4';
-  c.fillRect(0, 0, 256, 256);
-  const shades = ['#c17a5c', '#b96f52', '#c98468', '#bd755a'];
-  for (let row = 0; row < 4; row++)
-    for (let i = -1; i < 2; i++) {
-      c.fillStyle = shades[(row * 3 + i + 4) % 4] as string;
-      c.fillRect(i * 128 + (row % 2 ? 64 : 0) + 3, row * 64 + 5, 123, 56);
-    }
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 class Builder {
   readonly group = new Group();
   private readonly paints = new Map<Paint, MeshStandardMaterial>();
   constructor(
     private readonly house: House,
-    private readonly bricks: CanvasTexture,
+    private readonly maps: Record<'brick' | 'fine' | 'rough' | 'grass', Texture>,
   ) {}
   /** From the plan to the scene: metres, the yard at zero, the street towards the camera. */
   at([x, up, y]: Point): Vector3 {
@@ -108,8 +81,8 @@ class Builder {
   paint(name: Paint): MeshStandardMaterial {
     const known = this.paints.get(name);
     if (known) return known;
-    const made = new MeshStandardMaterial({ color: name === 'brick' ? '#ffffff' : PAINT[name], roughness: 0.92 });
-    if (name === 'brick') made.map = this.bricks;
+    const map = name === 'brick' ? this.maps.brick : name === 'grass' ? this.maps.grass : ['soil', 'dug', 'sand', 'wool'].includes(name) ? this.maps.rough : ['concrete', 'fresh', 'floor'].includes(name) ? this.maps.fine : undefined;
+    const made = matte(name === 'brick' ? '#ffffff' : PAINT[name], map, 0.92);
     this.paints.set(name, made);
     return made;
   }
@@ -119,18 +92,9 @@ class Builder {
     const geometry = new BoxGeometry(m(w), m(h), m(d));
     const mesh = new Mesh(geometry, this.paint(paint));
     mesh.position.copy(this.at([x + w / 2, up + h / 2, y + d / 2]));
-    if (paint === 'brick') {
-      // Bricks keep their real size on every wall.
-      const [position, normal, uv] = [geometry.attributes.position, geometry.attributes.normal, geometry.attributes.uv];
-      if (position && normal && uv)
-        for (let i = 0; i < position.count; i++) {
-          const side = Math.abs(normal.getX(i)) > 0.5;
-          const flat = Math.abs(normal.getY(i)) > 0.5;
-          const along = side ? position.getZ(i) + mesh.position.z : position.getX(i) + mesh.position.x;
-          const high = flat ? position.getZ(i) + mesh.position.z : position.getY(i) + mesh.position.y - m(PLINTH);
-          uv.setXY(i, along / 0.52, high / 0.3);
-        }
-    }
+    // Bricks and grain keep their real size on every wall.
+    if (paint === 'brick') realSize(geometry, mesh.position, 0.52, 0.3, m(PLINTH));
+    else realSize(geometry, mesh.position, paint === 'grass' ? 2.2 : 1.4);
     mesh.castShadow = mesh.receiveShadow = true;
     this.group.add(mesh);
   }
@@ -485,135 +449,33 @@ function make(b: Builder, house: House, id: StagePicture): Site {
   );
 }
 
-/** Numbers are written over the finished picture, so that they stay sharp. */
-function writeMarks(c: CanvasRenderingContext2D, marks: Mark[], place: (p: Point) => [number, number], w: number, h: number): void {
-  const size = Math.round(w * 0.0165);
-  c.font = `600 ${size}px "Noto Sans", "Segoe UI", Roboto, sans-serif`;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineWidth = size / 8;
-  c.strokeStyle = c.fillStyle = '#111';
-  const taken: [number, number, number, number][] = [];
-  const labels: [string, number, number, number, number][] = [];
-  for (const mark of marks) {
-    const [ax, ay] = place(mark.from);
-    const wide = c.measureText(mark.text).width + size * 0.9;
-    const high = size * 1.55;
-    let [x, y] = [ax, ay - size * 3];
-    if (mark.to) {
-      const [bx, by] = place(mark.to);
-      c.beginPath();
-      c.moveTo(ax, ay);
-      c.lineTo(bx, by);
-      c.stroke();
-      for (const [px, py] of [[ax, ay], [bx, by]] as const) {
-        c.beginPath();
-        c.moveTo(px - size * 0.4, py + size * 0.4);
-        c.lineTo(px + size * 0.4, py - size * 0.4);
-        c.stroke();
-      }
-      [x, y] = [(ax + bx) / 2, (ay + by) / 2];
-    }
-    const [sx, sy] = [x, y];
-    const fits = () => {
-      x = Math.min(w - wide / 2 - 4, Math.max(wide / 2 + 4, x));
-      y = Math.min(h - high / 2 - 4, Math.max(high / 2 + 4, y));
-      return taken.every(([l, t, r, u]) => x + wide / 2 < l || x - wide / 2 > r || y + high / 2 < t || y - high / 2 > u);
-    };
-    // Up and down in turns until it covers no other number.
-    for (let i = 1; !fits() && i < 40; i++) [x, y] = [sx, sy + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * size * 0.8];
-    if (!mark.to || Math.abs(y - sy) > size) {
-      c.beginPath();
-      c.moveTo(mark.to ? sx : ax, mark.to ? sy : ay);
-      c.lineTo(x, y);
-      c.stroke();
-    }
-    if (!mark.to) {
-      c.beginPath();
-      c.arc(ax, ay, size * 0.28, 0, 7);
-      c.fill();
-    }
-    taken.push([x - wide / 2 - 3, y - high / 2 - 3, x + wide / 2 + 3, y + high / 2 + 3]);
-    labels.push([mark.text, x, y, wide, high]);
-  }
-  for (const [words, x, y, wide, high] of labels) {
-    c.fillStyle = '#fff';
-    c.fillRect(x - wide / 2, y - high / 2, wide, high);
-    c.lineWidth = 1;
-    c.strokeRect(x - wide / 2, y - high / 2, wide, high);
-    c.fillStyle = '#111';
-    c.fillText(words, x, y + size * 0.05);
-  }
-}
-
 /** All stages of one house as JPEG pictures. One renderer for all: phones allow only a few. */
 export async function stagePictures(house: House): Promise<Partial<Record<StagePicture, string>>> {
-  const [w, h] = [1320, 760];
-  const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  const bricks = brickTexture();
+  const camera = new StillCamera(1320, 760);
+  const maps = { brick: brickTexture(), fine: grainTexture(0.1, 2600, 1.2, 3), rough: grainTexture(0.22, 1400, 5, 5), grass: grainTexture(0.2, 2600, 2.5, 9) };
+  const background = skyBackground();
   const result: Partial<Record<StagePicture, string>> = {};
   try {
-    renderer.setSize(w, h, false);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFShadowMap;
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [w, h];
-    const c = canvas.getContext('2d') as CanvasRenderingContext2D;
     for (const id of stagePictureIds(house)) {
-      const b = new Builder(house, bricks);
+      const b = new Builder(house, maps);
       const { group, marks, frame, way } = make(b, house, id);
-      const scene = new Scene();
-      scene.background = new Color('#dfe4d6');
-      scene.add(group, new AmbientLight('#ffffff', 1.7));
-      const points = frame.map((p) => b.at(p));
-      const middle = points.reduce((a, p) => a.add(p), new Vector3()).multiplyScalar(1 / points.length);
-      const reach = Math.max(...points.map((p) => p.distanceTo(middle)));
-      const sun = new DirectionalLight('#fff3df', 2.4);
-      sun.position.copy(middle).add(new Vector3(reach * 0.9, reach * 2, reach * 0.7));
-      sun.target.position.copy(middle);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      sun.shadow.bias = -0.0006;
-      sun.shadow.normalBias = 0.03;
-      Object.assign(sun.shadow.camera, { left: -reach * 1.3, right: reach * 1.3, top: reach * 1.3, bottom: -reach * 1.3, far: reach * 6 });
-      scene.add(sun, sun.target);
-      const camera = new PerspectiveCamera(30, w / h, 0.5, 2000);
-      const toward = new Vector3(...way).normalize();
-      const stand = (away: number) => {
-        camera.clearViewOffset();
-        camera.position.copy(middle).addScaledVector(toward, away);
-        camera.lookAt(middle);
-        camera.updateMatrixWorld();
-        const seen = points.map((p) => p.clone().project(camera));
-        const [xs, ys] = [seen.map((q) => q.x), seen.map((q) => q.y)];
-        const [left, right, low, high] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-        // What is shown stands in the middle of the picture; its numbers need some place above.
-        camera.setViewOffset(w, h, ((left + right) / 4) * w, (-(low + high) / 4 - 0.02) * h, w, h);
-        return right - left < 1.86 && high - low < 1.72;
-      };
-      let away = reach;
-      while (!stand(away) && away < reach * 12) away *= 1.03;
-      renderer.render(scene, camera);
-      c.drawImage(renderer.domElement, 0, 0, w, h);
-      writeMarks(c, marks, (p) => {
-        const q = b.at(p).project(camera);
-        return [((q.x + 1) / 2) * w, ((1 - q.y) / 2) * h];
-      }, w, h);
-      result[id] = canvas.toDataURL('image/jpeg', 0.82);
+      result[id] = await camera.jpeg({
+        model: group,
+        frame: frame.map((p) => b.at(p)),
+        way,
+        marks: marks.map(({ text, from, to }) => ({ text, from: b.at(from), ...(to && { to: b.at(to) }) })),
+        background,
+      }, 0.78);
       group.traverse((x) => {
         if (!(x instanceof Mesh)) return;
         x.geometry.dispose();
         (x.material as MeshStandardMaterial).dispose();
         if (x instanceof InstancedMesh) x.dispose();
       });
-      sun.shadow.map?.dispose();
-      // The phone stays able to answer a touch between two pictures.
-      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   } finally {
-    bricks.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
+    for (const map of [...Object.values(maps), background]) map.dispose();
+    camera.close();
   }
   return result;
 }

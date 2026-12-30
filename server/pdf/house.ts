@@ -46,6 +46,9 @@ import {
   wallSheet,
 } from '../../shared/stage-drawings.js';
 import type { StagePicture } from '../../shared/stage-pictures.js';
+import { detailSheets, legendSheet } from '../../shared/detail-drawings.js';
+import { details, type Detail } from '../../shared/house-details.js';
+import { HOME_NORM, HOME_NORM_URL, homeRules, roomChecks } from '../../shared/house-norms.js';
 import { muted, rule, s, warn } from './look.js';
 
 /** Pictures made by the phone: the outside, the inside of every storey, the building stages and the rooms by number. */
@@ -54,6 +57,8 @@ export interface HousePictures {
   inside?: string[] | undefined;
   stages?: Partial<Record<StagePicture, string>> | undefined;
   rooms?: Record<string, string> | undefined;
+  /** Windows, doors, stairs and floors one by one. */
+  details?: Record<string, string> | undefined;
 }
 export type CatalogPart = 'uy' | 'interyer' | 'eksteryer';
 
@@ -88,7 +93,7 @@ function draw(shape: Shape, key: number) {
         y2: shape.y2,
         stroke: color(shape.ink),
         strokeWidth: shape.width,
-        ...(shape.dash && { strokeDasharray: '90 60' }),
+        ...(shape.dash && { strokeDasharray: `${shape.width * 6.4} ${shape.width * 4.3}` }),
       });
     case 'path':
       return h(Path, { key, d: shape.d, fill: 'none', stroke: color(shape.ink), strokeWidth: shape.width });
@@ -196,6 +201,8 @@ const PART = {
   build: 'Qurilish, bosqichma-bosqich',
   inside: 'Interyer, xonama-xona',
   outside: 'Eksteryer',
+  details: 'Har bir qism yaqindan',
+  norms: 'Qonun-qoida bilan solishtirish',
   sums: 'Jamlanma',
 } as const;
 
@@ -458,6 +465,132 @@ function roomPages(house: House, pictures: HousePictures): CatalogPage[] {
   ];
 }
 
+/** One part of the house on its own page: 3D, drawing, what each size means, and what the builder checks. */
+function detailPages(house: House, pictures: HousePictures, scope: CatalogPart): CatalogPage[] {
+  const part = PART.details;
+  return details(house, scope).flatMap((d: Detail): CatalogPage[] => {
+    const src = pictures.details?.[d.id];
+    const sheets = detailSheets(house, d);
+    const [first] = sheets;
+    const layered = d.layers !== undefined;
+    const table = h(Table, {
+      tight: true,
+      columns: [
+        [layered ? 'Qatlam' : 'O‘lcham', 1.25],
+        ['Qiymati', 1.15],
+        ['Oddiy qilib aytganda', 1.9],
+        ['Manba', 0.55],
+      ],
+      rows: d.rows.map((r, i) => [layered ? `${i + 1}. ${r.name}` : r.name, r.value, r.plain, BASIS[r.basis]]),
+    });
+    // A long list of rooms does not fit beside the title.
+    const where = d.note.length > 90 && h(Text, { style: { marginTop: 5, fontSize: 7.5 } }, d.note.slice(d.note.indexOf('.') + 2));
+    const work = h(
+      View,
+      { style: { marginTop: 7 } },
+      h(Heading, null, 'Usta uchun'),
+      d.steps.map((words, i) =>
+        h(View, { key: i, style: [s.row, { marginBottom: 2.5 }] }, h(Text, { style: { width: 12, fontWeight: 700, fontSize: 7.5 } }, String(i + 1)), h(Text, { style: { flex: 1, fontSize: 7.5 } }, words)),
+      ),
+    );
+    const own = { part, title: d.title, note: d.note.length > 90 ? d.note.slice(0, d.note.indexOf('.')) : d.note };
+    if (sheets.length > 1)
+      return [
+        {
+          ...own,
+          body: h(
+            View,
+            { style: [s.row, { gap: 16 }] },
+            src ? picture(src, 430, 229) : h(Drawing, { sheet: first as Sheet, width: 430, height: FULL }),
+            h(View, { style: { flex: 1 } }, table, work),
+          ),
+        },
+        { part, title: `${d.title}: reja va kesim`, note: MM, body: two(sheets[0] as Sheet, sheets[1] as Sheet) },
+      ];
+    return [
+      {
+        ...own,
+        body: h(
+          View,
+          { style: [s.row, { gap: 14 }] },
+          h(View, { style: { width: 366 } }, src ? picture(src, 366, d.kind === 'window' || where ? 172 : 195) : null, h(View, { style: { marginTop: src ? 7 : 0 } }, table), where, work),
+          h(Drawing, { sheet: first as Sheet, width: 390, height: FULL }),
+        ),
+      },
+    ];
+  });
+}
+
+/** The norm for homes beside this house: every room, then heights, doors and stairs. */
+function normPages(house: House): CatalogPage[] {
+  const part = PART.norms;
+  const many = house.floors.length > 1;
+  const note = `${HOME_NORM}, turar joy obyektlarini loyihalash`;
+  const verdict = (fits: boolean) => (fits ? 'Me’yorda' : 'Me’yordan kichik');
+  const source = h(Text, { style: [s.muted, { marginTop: 6, fontSize: 8 }] }, `Me’yor matni: ${HOME_NORM_URL}. U ko‘p kvartirali uy va hovli uylar uchun birga yozilgan, bu yerda qulaylik o‘lchovi sifatida olindi.`);
+  const checks = roomChecks(house);
+  return [
+    {
+      part,
+      title: 'Xonalar uy-joy me’yori bilan',
+      note,
+      body: h(
+        View,
+        null,
+        h(Table, {
+          tight: true,
+          columns: [
+            ['Xona', 1.7],
+            ['Maydoni', 0.9, 'num'],
+            ['Kamida', 0.8, 'num'],
+            ['Eni', 0.8, 'num'],
+            ['Kamida', 0.8, 'num'],
+            ['Deraza polga nisbatan', 1.3, 'num'],
+            ['Kamida', 0.7, 'num'],
+            ['   Band', 1],
+            ['Natija', 1],
+          ],
+          rows: checks.map((c) => [
+            many ? `${c.name}, ${c.floor + 1}-qavat` : c.name,
+            m2(c.area),
+            c.leastArea ? m2(c.leastArea) : '',
+            `${metres(c.width)} m`,
+            c.leastWidth ? `${metres(c.leastWidth)} m` : '',
+            c.light ? `1:${formatNumber(c.light, 1)}` : '',
+            c.light ? '1:10' : '',
+            c.clause ? `   ${c.clause}` : '',
+            c.clause ? verdict(c.fits) : 'Talab yo‘q',
+          ]),
+        }),
+        h(Text, { style: { marginTop: 10 } }, 'Deraza 1:10 degani: 10 m² polga kamida 1 m² deraza. 1:7 bo‘lsa, xona me’yordan yorug‘roq.'),
+        checks.every((c) => c.fits) ? null : h(Text, { style: { marginTop: 4, color: warn } }, 'Yer kichik bo‘lgani uchun ba’zi xonalar me’yordan kichik chiqdi. Xona sonini kamaytirsangiz, qolganlari kattalashadi.'),
+        source,
+      ),
+    },
+    {
+      part,
+      title: 'Balandlik, eshik va zina me’yor bilan',
+      note,
+      body: h(
+        View,
+        null,
+        h(Table, {
+          columns: [
+            ['Qoida', 2.2],
+            ['Me’yor', 1.6],
+            ['Bu uyda', 1.1],
+            ['Nima uchun kerak', 2.2],
+            ['Natija', 0.9],
+          ],
+          rows: homeRules(house).map((r) => [r.rule, r.norm, r.here, r.plain, verdict(r.fits)]),
+        }),
+        h(Text, { style: { marginTop: 10, color: warn } }, 'Uyning qo‘shni chegarasi va ko‘chadan masofasini tuman qurilish bo‘limi belgilaydi, issiqlik, elektr va yong‘in xavfsizligi bu yerda tekshirilmagan.'),
+        source,
+      ),
+    },
+  ];
+}
+
 function facadePages(house: House): CatalogPage[] {
   const part = PART.outside;
   const rows = facadeRows(house);
@@ -659,10 +792,12 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
   });
   const section: CatalogPage = { part, title: 'Uy kesimi', note: `${MM}, balandlik belgilari metrda`, body: one(sectionSheet(house)) };
   const plot: CatalogPage = { part, title: 'Yer va uy joylashuvi', note: MM, body: one(plotSheet(house)) };
-  if (scope === 'interyer') return [...plans, ...inside, ...roomPages(house, pictures), ...sumPages(house, scope)];
+  const legend: CatalogPage = { part, title: 'Chizma qanday o‘qiladi', note: 'Qalin yozuv: hamma uchun, kulrang: usta tilida', body: one(legendSheet()) };
+  const close = detailPages(house, pictures, scope);
+  if (scope === 'interyer') return [legend, ...plans, ...inside, ...roomPages(house, pictures), ...close, ...normPages(house), ...sumPages(house, scope)];
   if (scope === 'eksteryer')
-    return [plot, section, ...facadePages(house), { part: PART.outside, title: 'Tom rejasi', note: MM, body: one(roofSheet(house)) }, ...sumPages(house, scope)];
-  return [...plans, ...inside, section, ...stagePages(house, pictures), ...roomPages(house, pictures), ...facadePages(house), ...sumPages(house, scope)];
+    return [legend, plot, section, ...facadePages(house), { part: PART.outside, title: 'Tom rejasi', note: MM, body: one(roofSheet(house)) }, ...close, ...sumPages(house, scope)];
+  return [legend, ...plans, ...inside, section, ...stagePages(house, pictures), ...roomPages(house, pictures), ...close, ...facadePages(house), ...normPages(house), ...sumPages(house, scope)];
 }
 
 const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi' };
@@ -673,11 +808,12 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
     { text: `${i + 1}-qism. ${name}` },
     ...pages.flatMap((p, k) => (p.part === name ? [{ text: p.title, page: k + 3 }] : [])),
   ]);
-  const perColumn = Math.max(20, Math.ceil(entries.length / 2));
-  const column = (list: typeof entries) =>
+  const columns = entries.length > 56 ? 3 : 2;
+  const perColumn = Math.max(20, Math.ceil(entries.length / columns));
+  const column = (list: typeof entries, key: number) =>
     h(
       View,
-      { style: { flex: 1 } },
+      { key, style: { flex: 1 } },
       list.map(({ text, page }, i) =>
         page
           ? h(
@@ -685,7 +821,7 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
               { key: i, src: `#bet${page}`, style: { textDecoration: 'none', color: '#0a0a0a' } },
               h(
                 View,
-                { style: [s.cellRow, { paddingVertical: 1.2, paddingLeft: 10, fontSize: 8, width: 350 }] },
+                { style: [s.cellRow, { paddingVertical: 1.2, paddingLeft: 10, fontSize: columns > 2 ? 7.2 : 8, width: columns > 2 ? 240 : 350 }] },
                 h(Text, { style: { flex: 1 } }, text),
                 h(Text, { style: { width: 26, textAlign: 'right' } }, String(page)),
               ),
@@ -696,7 +832,7 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
   return h(
     View,
     null,
-    h(View, { style: [s.row, { gap: 40 }] }, column(entries.slice(0, perColumn)), column(entries.slice(perColumn))),
+    h(View, { style: [s.row, { gap: columns > 2 ? 20 : 40 }] }, Array.from({ length: columns }, (_, i) => column(entries.slice(i * perColumn, (i + 1) * perColumn), i))),
     scope === 'uy' &&
       h(
         View,

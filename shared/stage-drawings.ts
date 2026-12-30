@@ -41,12 +41,12 @@ import {
 export const CONCRETE: Ink = '#c9c5bb';
 export const STEEL: Ink = '#b03a2e';
 export const WOOD: Ink = '#cf9f5f';
-const BRICK: Ink = '#d9a489';
-const SOIL: Ink = '#e6dcc8';
-const SAND: Ink = '#efe2b4';
+export const BRICK: Ink = '#d9a489';
+export const SOIL: Ink = '#e6dcc8';
+export const SAND: Ink = '#efe2b4';
 const o = WALL.outer;
 
-const line = (x1: number, y1: number, x2: number, y2: number, ink: Ink = 'ink', width = 16, dash = false): Shape => ({
+export const line = (x1: number, y1: number, x2: number, y2: number, ink: Ink = 'ink', width = 16, dash = false): Shape => ({
   t: 'line',
   x1,
   y1,
@@ -56,7 +56,7 @@ const line = (x1: number, y1: number, x2: number, y2: number, ink: Ink = 'ink', 
   width,
   ...(dash && { dash }),
 });
-const text = (x: number, y: number, words: string, size = 260, ink: Ink = 'ink', more: Partial<Extract<Shape, { t: 'text' }>> = {}): Shape => ({
+export const text = (x: number, y: number, words: string, size = 260, ink: Ink = 'ink', more: Partial<Extract<Shape, { t: 'text' }>> = {}): Shape => ({
   t: 'text',
   x,
   y,
@@ -66,7 +66,7 @@ const text = (x: number, y: number, words: string, size = 260, ink: Ink = 'ink',
   ...more,
 });
 /** A note with a line from it to the thing it is about. */
-const note = (x: number, y: number, tx: number, ty: number, words: string, size: number): Shape[] => [
+export const note = (x: number, y: number, tx: number, ty: number, words: string, size: number): Shape[] => [
   line(x, y, tx, ty, 'ink', size / 16),
   { t: 'circle', x, y, r: size / 6, fill: 'ink' },
   text(tx + (tx > x ? size / 3 : -size / 3), ty + size / 3, words, size, 'ink', { anchor: tx > x ? 'start' : 'end' }),

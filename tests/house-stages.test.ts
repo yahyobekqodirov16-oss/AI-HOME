@@ -18,6 +18,10 @@ import {
   wallSection,
   wallSheet,
 } from '../shared/stage-drawings.js';
+import { detailSheets, legendSheet } from '../shared/detail-drawings.js';
+import { details, doorParts, windowParts } from '../shared/house-details.js';
+import { homeRules, roomChecks } from '../shared/house-norms.js';
+import { housePdfInput } from '../shared/domain.js';
 import { catalogLength, renderHousePdf } from '../server/pdf/house.js';
 
 const houses: House[] = [];
@@ -41,12 +45,17 @@ const sheets = (house: House): Sheet[] => [
   roofSheet(house),
   roofSection(house),
   rafterSheet(house) ?? roofSheet(house),
+  legendSheet(),
+  ...details(house).flatMap((d) => detailSheets(house, d)),
   ...house.floors.flatMap((floor, i) => [
     masonrySheet(house, i),
     plateSheet(house, i),
     ...floor.rooms.flatMap((room) => [roomSheet(floor, room), ...roomWalls(house, floor, room).map((w) => wallSheet(w, true))]),
   ]),
 ];
+
+/** A tiny grey picture. */
+const DOT = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAADAAQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwAooooA/9k=';
 
 describe('stage drawings', () => {
   it('have only real numbers and stay on the sheet', () => {
@@ -134,10 +143,61 @@ describe('rooms and sides', () => {
   });
 });
 
+describe('parts of the house, one by one', () => {
+  it('show every kind of window and door, and fill the opening exactly', () => {
+    for (const house of houses) {
+      const list = details(house);
+      expect(new Set(list.map((d) => d.id)).size).toBe(list.length);
+      const count = list.reduce((a, d) => a + (d.type?.count ?? 0), 0);
+      expect(count).toBe(house.floors.flatMap((f) => f.gaps).length);
+      expect(() => housePdfInput.shape.details.parse(Object.fromEntries(list.map((d) => [d.id, 'data:image/jpeg;base64,/9j/4AAQ'])))).not.toThrow();
+      for (const d of list) {
+        expect(JSON.stringify(d)).not.toMatch(/NaN|undefined|Infinity/);
+        if (d.kind === 'window' && d.type) {
+          const p = windowParts(d.type);
+          expect(p.w + 40).toBe(d.type.width);
+          expect(Math.min(...p.glass), d.title).toBeGreaterThan(300);
+        }
+        if (d.kind === 'door' && d.type) {
+          const p = doorParts(d.type);
+          expect(p.w + 2 * p.side).toBeCloseTo(d.type.width, 5);
+          expect(p.h + p.top + (p.entry ? p.side : 0)).toBeCloseTo(d.type.height, 5);
+          expect(p.side).toBeGreaterThan(5);
+        }
+        // Each room is named beside its window or door.
+        if (d.type) expect(d.note).toMatch(/dona\. \S/);
+        // Floors of all rooms end at one level.
+        if (d.kind === 'floor') expect((d.layers ?? []).reduce((a, x) => a + x.thick, 0)).toBe(d.id.endsWith('-2') ? 300 : 460);
+      }
+    }
+  });
+});
+describe('norm for homes', () => {
+  it('is met by every house on a plot of a usual size', () => {
+    for (const house of houses.filter((h) => h.input.plotLength >= 30)) {
+      expect(roomChecks(house).filter((c) => !c.fits)).toEqual([]);
+      expect(homeRules(house).filter((r) => !r.fits)).toEqual([]);
+    }
+  });
+  it('says so when a small plot makes a bathroom narrower', () => {
+    const checks = [8, 9, 10, 11, 12].flatMap((plotWidth) =>
+      [1, 2].flatMap((storeys) => {
+        const house = makeHouse({ plotLength: 40, plotWidth, storeys: storeys as 1 | 2, bedrooms: 2, front: 'zamonaviy' });
+        return house ? roomChecks(house) : [];
+      }),
+    );
+    for (const c of checks) expect(c.fits).toBe(c.area >= (c.leastArea ?? 0) && c.width >= (c.leastWidth ?? 0) && (c.light ?? 0) <= 10);
+  });
+});
+
 it.each(['uy', 'interyer', 'eksteryer'] as const)('gives every entry of the contents exactly one page: %s', async (part) => {
   for (const house of [houses.find((h) => h.floors.length === 1), houses.findLast((h) => h.floors.length === 2)]) {
     if (!house) throw new Error('No house');
-    const pdf = (await renderHousePdf(house, {}, part)).toString('latin1');
-    expect(pdf.match(/\/Type \/Page\b(?!s)/g)?.length).toBe(catalogLength(house, {}, part));
+    // With pictures as well: they take room on the pages of windows and doors.
+    const pictures = { details: Object.fromEntries(details(house).map((d) => [d.id, DOT])) };
+    for (const own of [{}, pictures]) {
+      const pdf = (await renderHousePdf(house, own, part)).toString('latin1');
+      expect(pdf.match(/\/Type \/Page\b(?!s)/g)?.length).toBe(catalogLength(house, own, part));
+    }
   }
-}, 30_000);
+}, 60_000);

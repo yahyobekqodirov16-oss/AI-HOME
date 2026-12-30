@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { House } from '../../shared/house-maker.js';
-import { VIEWER_URL, prepareViewer, waitForViewer, type HouseViewer } from '../lib/house-pictures.js';
+import { VIEWER_URL, lightPhone, prepareViewer, waitForViewer, type HouseViewer } from '../lib/house-pictures.js';
 import { Spinner } from './Button.js';
 
 const NO_3D = '3D ko‘rinish ochilmadi. Internetni tekshirib, qayta kiring. Chizmalar 3D siz ham to‘liq.';
@@ -47,7 +47,7 @@ export function Inside3D({ house, onReady }: { house: House; onReady: (viewer: H
   // Before the frame starts loading: it reads the house at once.
   const [src] = useState(() => {
     prepareViewer(house);
-    return VIEWER_URL;
+    return lightPhone() ? `${VIEWER_URL}&yengil` : VIEWER_URL;
   });
   useEffect(() => {
     let gone = false;

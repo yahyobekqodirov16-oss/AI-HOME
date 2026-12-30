@@ -448,6 +448,8 @@ export const housePdfInput = z.object({
   /** 3D pictures of the building stages and of the rooms, the rooms by their number on the plan. */
   stages: z.partialRecord(z.enum(STAGE_PICTURES), photo).default({}),
   rooms: z.record(z.string().regex(/^[12]\d\d$/), photo).default({}),
+  /** Windows, doors, stairs and floors one by one, by the id in house-details.ts. */
+  details: z.record(z.string().regex(/^[\w-]{1,24}$/), photo).default({}),
 });
 export type HousePdfInput = z.input<typeof housePdfInput>;
 export const aiDesignInput = z.object({
