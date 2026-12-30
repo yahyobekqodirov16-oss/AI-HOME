@@ -3,7 +3,7 @@ import { THINGS, isBuilding, sized } from '../../shared/yard-things.js';
 import { Bot, GrammyError, InlineKeyboard, InputFile, type BotConfig, type Context } from 'grammy';
 import type { Update } from 'grammy/types';
 import { sizeText } from '../../shared/drawing.js';
-import type { House } from '../../shared/house-maker.js';
+import { bedroomCount, type House } from '../../shared/house-maker.js';
 import { LEVEL_NAMES, styleById, type AiNotes, type Project } from '../../shared/domain.js';
 import { totalName } from '../../shared/estimate.js';
 import { formatNumber, formatRange } from '../../shared/format.js';
@@ -319,7 +319,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
       await sendPdf(chatId, pdf, 'hammom-katalogi.pdf', caption);
     },
     async sendHouse(chatId, house, pdf, part) {
-      const { storeys, bedrooms, plotWidth, plotLength, yard } = house.input;
+      const { storeys, plotWidth, plotLength, yard } = house.input;
       const size = isBuilding(part) ? sized(part, yard?.things?.[part] || undefined) : { w: 0, d: 0 };
       const [what, file] = isBuilding(part)
         ? [`${THINGS[part].name} loyihasi: ${sizeText(size.w, size.d)}`, `${part}-loyihasi.pdf`]
@@ -327,7 +327,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
           ? [`${house.floors[0].rooms[0].name} loyihasi: ${sizeText(house.floors[0].rooms[0].w, house.floors[0].rooms[0].d)}`, `${ROOM_FILES[house.input.room?.use ?? 'living']}-loyihasi.pdf`]
         : part === 'hovli'
           ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
-          : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedrooms} yotoqxona`, 'uy-loyihasi.pdf'];
+          : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedroomCount(house.input)} yotoqxona`, 'uy-loyihasi.pdf'];
       await sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
     },
   };

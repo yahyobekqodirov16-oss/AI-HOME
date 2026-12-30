@@ -8,7 +8,7 @@ import { formatNumber } from './format.js';
 import { WALL, type House } from './house-maker.js';
 import type { CarBody, CarColour } from './car-shape.js';
 import { APRON, THINGS, YARD_EXTRAS, isBuilding, isExtra, sized, type Building, type ThingKind, type YardExtra } from './yard-things.js';
-import { placeOnPlot, toPlot } from './drawing.js';
+import { placeOnPlot, plotOutline, toPlot } from './drawing.js';
 
 /** Distances with a source. ShNQ 2.07.01-23, https://lex.uz/uz/docs/-7024185 */
 export const YARD_NORM = {
@@ -103,6 +103,8 @@ export interface Yard {
   W: number;
   D: number;
   house: { x: number; y: number; w: number; d: number };
+  /** The house with its veranda, corner after corner. */
+  outline: [number, number][];
   /** Ground under the house and its veranda, mm²: less than its rectangle where there is a notch. */
   built: number;
   /** Depths of the strips outside the fence, from the fence outwards. */
@@ -536,6 +538,7 @@ export function makeYard(house: House): Yard {
     W,
     D,
     house: home,
+    outline: plotOutline(house),
     built: footprint(house) + house.outerW * house.porch,
     street,
     fence: { height: 2000, frontHeight: 2200, thick: 250 },

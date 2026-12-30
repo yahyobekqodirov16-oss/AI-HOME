@@ -76,7 +76,7 @@ function carFromAbove(c: YardCar): Shape[] {
 }
 /** Everything that stands on the plot, pale when pipes are drawn over it. */
 function ground(yard: Yard, pale: boolean): Shape[] {
-  const { W, D, house: h } = yard;
+  const { W, D } = yard;
   const line = 40;
   const light = (ink: Ink): Ink => (pale ? 'paper' : ink);
   const shapes: Shape[] = [box(0, 0, W, D, { fill: light('#eef3e4') })];
@@ -93,7 +93,7 @@ function ground(yard: Yard, pale: boolean): Shape[] {
     shapes.push({ t: 'line', x1: g.x - g.w / 2, y1: D - t / 2, x2: from, y2: D - t / 2, ink: 'soft', width: line, dash: true });
   }
   shapes.push(box(from, D - t, W - from, t, { fill: 'wall' }));
-  shapes.push(box(h.x, h.y, h.w, h.d, { fill: 'paper', stroke: 'ink', width: line * 2.4 }));
+  shapes.push({ t: 'poly', points: yard.outline, fill: 'paper', stroke: 'ink', width: line * 2.4 });
   for (const s of yard.sheds) {
     const closed = s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'tandir');
     shapes.push(box(s.x, s.y, s.w, s.d, { fill: s.kind === 'hovuz' ? light('#a9d3e6') : closed ? 'paper' : 'none' as Ink, stroke: closed ? 'ink' : 'soft', width: closed ? line * 2 : line }));

@@ -1,3 +1,4 @@
+import { bedroomCount } from '../../shared/house-maker.js';
 import { ChevronRight, Images, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, sizeText } from '../../shared/drawing.js';
@@ -45,7 +46,7 @@ export function HomePage() {
         <span className="who">
           <span className="row-text">
             <b>{own ? draft.name : 'Uyingizni 0 dan loyihalang'}</b>
-            <span className="muted">{own ? `${sizeText(own.outerW, own.outerD)}, ${own.input.storeys} qavat, ${own.input.bedrooms} yotoqxona` : 'Reja, tashqi ko‘rinish, xonalar va katalog'}</span>
+            <span className="muted">{own ? `${sizeText(own.outerW, own.outerD)}, ${own.input.storeys} qavat, ${bedroomCount(own.input)} yotoqxona` : 'Reja, tashqi ko‘rinish, xonalar va katalog'}</span>
           </span>
           <span className="round-button">
             <ChevronRight size={20} aria-hidden="true" />
