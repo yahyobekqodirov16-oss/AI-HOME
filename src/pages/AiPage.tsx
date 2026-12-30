@@ -90,7 +90,7 @@ export function AiPage() {
   return (
     <form onSubmit={next} noValidate>
       <Page
-        title={step === 1 ? 'Xona o‘lchami qancha?' : 'Qanday hammom xohlaysiz?'}
+        title={step === 1 ? 'Hammom o‘lchami qancha?' : 'Qanday hammom xohlaysiz?'}
         about={step === 1 ? 'Devordan devorgacha, metrda.' : 'O‘z so‘zingiz bilan yozing.'}
         action={
           <>

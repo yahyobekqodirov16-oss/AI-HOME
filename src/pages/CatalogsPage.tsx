@@ -1,4 +1,4 @@
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Palette } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { LEVEL_NAMES, styleById } from '../../shared/domain.js';
 import { totalName } from '../../shared/estimate.js';
@@ -17,13 +17,20 @@ export function CatalogsPage() {
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!data) return <Loading />;
   return (
-    <Page title="Hammom kataloglarim">
+    <Page title="Hammom" about="O‘lcham, jihoz, material, narx va ish tartibi bitta katalogda">
+      <Button onClick={() => navigate('/ai')}>{config.aiEnabled ? 'AI tuzib bersin' : 'Dastur tuzib bersin'}</Button>
+      <Button mode="soft" onClick={() => navigate('/new')}>
+        O‘zim tuzaman
+      </Button>
+      <Group>
+        <NavRow to="/tools/styles" icon={<Palette size={22} aria-hidden="true" />} title="Uslubdan boshlash" about="Tayyor ko‘rinishlardan birini tanlang" />
+      </Group>
       {data.length === 0 ? (
         <Empty icon={<BookOpen size={28} aria-hidden="true" />} title="Hali katalog yo‘q">
-          Ikki yo‘ldan birini tanlang. Ikkalasida ham o‘lcham, material, narx va ish tartibi bo‘ladi.
+          Tuzgan kataloglaringiz shu yerda turadi.
         </Empty>
       ) : (
-        <Group>
+        <Group title="Kataloglarim">
           {data.map(({ id, input, result, aiDesign }) => {
             const level = result.levels[input.level];
             return (
@@ -38,10 +45,6 @@ export function CatalogsPage() {
           })}
         </Group>
       )}
-      <Button onClick={() => navigate('/ai')}>{config.aiEnabled ? 'AI tuzib bersin' : 'Dastur tuzib bersin'}</Button>
-      <Button mode="soft" onClick={() => navigate('/new')}>
-        O‘zim tuzaman
-      </Button>
     </Page>
   );
 }

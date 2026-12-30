@@ -1,15 +1,4 @@
-import {
-  Boxes,
-  Calculator,
-  House,
-  Images,
-  Lightbulb,
-  LifeBuoy,
-  Palette,
-  Settings,
-  Sparkles,
-  type LucideIcon,
-} from 'lucide-react';
+import { Calculator, Images, Lightbulb, LifeBuoy, Settings } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { STYLES } from '../../shared/domain.js';
 import { GUIDES } from '../../shared/guides.js';
@@ -18,39 +7,15 @@ import { Empty, Group, NavRow, Page } from '../components/ui.js';
 import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
-const TOOLS: [string, LucideIcon, string, string][] = [
-  ['/start/interior', House, 'Bitta xona', 'Devor, pol, gilam va mebel'],
-  ['/tools/calc', Calculator, 'Kalkulyatorlar', 'Plitka, bo‘yoq, beton va boshqa'],
-  ['/tools/styles', Palette, 'Uslublar', 'Tayyor ko‘rinishlar'],
-  ['/tools/guides', Lightbulb, 'Maslahatlar', 'O‘lchash, usta, xarid'],
-  ['/stories', Images, 'Mijozlar uylari', 'Rasm, video va fikrlar'],
-];
-
 export function ToolsPage() {
-  const navigate = useNavigate();
-  const { user, config } = useSession();
+  const { user } = useSession();
   return (
-    <Page title="Yana" about="Hamma asboblar bitta joyda" tabs>
-      {/* The same two names as on the first screen. */}
-      <Group title="Hammom katalogi">
-        <NavRow
-          to="/ai"
-          icon={<Sparkles size={22} aria-hidden="true" />}
-          title={config.aiEnabled ? 'AI tuzib bersin' : 'Dastur tuzib bersin'}
-          about="Istagingiz bo‘yicha"
-        />
-        <NavRow to="/new" icon={<Boxes size={22} aria-hidden="true" />} title="O‘zim tuzaman" about="3D ustaxonada" />
+    <Page title="Yana" about="Hisoblash, maslahat va yordam" tabs>
+      <Group title="Asboblar">
+        <NavRow to="/tools/calc" icon={<Calculator size={22} aria-hidden="true" />} title="Kalkulyatorlar" about="Plitka, bo‘yoq, beton va boshqa" />
+        <NavRow to="/tools/guides" icon={<Lightbulb size={22} aria-hidden="true" />} title="Maslahatlar" about="O‘lchash, usta, xarid" />
+        <NavRow to="/stories" icon={<Images size={22} aria-hidden="true" />} title="Mijozlar uylari" about="Rasm, video va fikrlar" />
       </Group>
-      <h2 className="inset">Asboblar</h2>
-      <div className="grid">
-        {TOOLS.map(([to, Icon, name, about]) => (
-          <button key={to} type="button" className="tile" onClick={() => navigate(to)}>
-            <Icon size={26} aria-hidden="true" />
-            <b>{name}</b>
-            <span className="muted">{about}</span>
-          </button>
-        ))}
-      </div>
       <Group>
         <NavRow
           to="/tools/help"
@@ -75,7 +40,7 @@ export function StylesPage() {
   const navigate = useNavigate();
   const { config } = useSession();
   return (
-    <Page title="Uslublar" about="Birini tanlang va shu ko‘rinishda katalog tuzing. Rasmlarni AI chizgan.">
+    <Page title="Hammom uslublari" about="Birini tanlang va shu ko‘rinishda katalog tuzing. Rasmlarni AI chizgan.">
       {STYLES.map((s) => (
         <button
           key={s.id}

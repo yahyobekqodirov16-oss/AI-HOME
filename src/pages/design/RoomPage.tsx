@@ -1,18 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { metres } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
 import { roomFinish, roomRows } from '../../../shared/house-lists.js';
 import { lookInput, type LookInput } from '../../../shared/house-look.js';
 import { CEILINGS, houseInput, makeRoom } from '../../../shared/house-maker.js';
-import { Button } from '../../components/Button.js';
 import { Group, NavRow, Page } from '../../components/ui.js';
 import { SizeSlider } from '../../components/SizeSlider.js';
+import { ROOM_NAMES, roomKey, type RoomKind } from '../../lib/projects.js';
 import { toMetres } from '../../lib/sizes.js';
 import { Designer } from './Designer.js';
 
-const ROOMS = { mehmonxona: ['living', 'Mehmonxona'], yotoqxona: ['bedroom', 'Yotoqxona'], oshxona: ['kitchen', 'Oshxona'], 'ish-xonasi': ['office', 'Ish xonasi'] } as const;
-type Kind = keyof typeof ROOMS;
+const ROOMS = { mehmonxona: 'living', yotoqxona: 'bedroom', oshxona: 'kitchen', 'ish-xonasi': 'office' } as const satisfies Record<RoomKind, string>;
 /** The furniture needs this much; smaller rooms are not drawn wrongly, they are refused. */
 const LEAST = { w: 3300, d: 3700 };
 const MOST = 8000;
@@ -23,10 +22,9 @@ interface Saved {
   look: LookInput;
   ceiling?: number;
 }
-const key = (kind: Kind) => `ai-home:xona:${kind}`;
-function saved(kind: Kind): Saved {
+function saved(kind: RoomKind): Saved {
   try {
-    const { w, d, look, ceiling } = JSON.parse(localStorage.getItem(key(kind)) ?? '{}') as Record<string, unknown>;
+    const { w, d, look, ceiling } = JSON.parse(localStorage.getItem(roomKey(kind)) ?? '{}') as Record<string, unknown>;
     if (typeof w === 'string' && typeof d === 'string' && mm(toMetres(w)) >= LEAST.w && mm(toMetres(d)) >= LEAST.d) return { w, d, look: lookInput.safeParse(look).data ?? {}, ceiling: houseInput.shape.ceiling.safeParse(ceiling).data };
   } catch {
     // Starts from the usual size.
@@ -37,17 +35,16 @@ function saved(kind: Kind): Saved {
 /** One room without a house: its sizes, its look in 3D and what it needs. */
 export function RoomPage() {
   const { kind = '' } = useParams();
-  return kind in ROOMS ? <Room key={kind} kind={kind as Kind} /> : <Navigate to="/start/interior" replace />;
+  return kind in ROOMS ? <Room key={kind} kind={kind as RoomKind} /> : <Navigate to="/start/interior" replace />;
 }
-function Room({ kind }: { kind: Kind }) {
-  const navigate = useNavigate();
-  const [use, name] = ROOMS[kind];
+function Room({ kind }: { kind: RoomKind }) {
+  const use = ROOMS[kind];
   const [state, setState] = useState(() => saved(kind));
   const change = (part: Partial<Saved>) => {
     const next = { ...state, ...part };
     setState(next);
     try {
-      localStorage.setItem(key(kind), JSON.stringify(next));
+      localStorage.setItem(roomKey(kind), JSON.stringify(next));
     } catch {
       // Kept until the screen is closed.
     }
@@ -58,7 +55,7 @@ function Room({ kind }: { kind: Kind }) {
   const house = useMemo(() => (fits ? make(state.look) : null), [fits, w, d, state.look, state.ceiling]);
   const row = house && roomRows(house)[0];
   return (
-    <Page title={name}>
+    <Page title={ROOM_NAMES[kind]}>
       {house && <Designer house={house} make={make} onLook={(look) => change({ look })} single />}
       <div className="card stack">
         <SizeSlider name="Deraza tomondan eni" value={mm(w)} range={[LEAST.w, MOST]} onChange={(v) => change({ w: metres(v, 1) })} />
@@ -81,9 +78,10 @@ function Room({ kind }: { kind: Kind }) {
           <NavRow to="/materials" title="Material narxlari" />
         </Group>
       )}
-      <Button mode="soft" onClick={() => navigate('/start')}>
-        Butun uyni loyihalash
-      </Button>
+      <Group title="Keyin nima?">
+        <NavRow to="/start/interior" title="Boshqa xona" about="Yotoqxona, oshxona, hammom va boshqalar" />
+        <NavRow to="/start?goal=uy" title="Butun uyni loyihalash" about="Xonalar, tashqi ko‘rinish, hovli va katalog" />
+      </Group>
     </Page>
   );
 }

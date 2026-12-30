@@ -1,16 +1,23 @@
 import { Armchair, Bath, BedDouble, Calculator, CookingPot, House, Lamp, Sofa, Store, Tag, Trees, Warehouse } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { frontSheet, sizeText } from '../../shared/drawing.js';
 import { BUILDINGS, THINGS } from '../../shared/yard-things.js';
-import { Chevron, Group, NavRow, Page } from '../components/ui.js';
-import { saveHouse, savedHouse, type HouseDraft } from '../lib/house.js';
+import { Button } from '../components/Button.js';
+import { SheetSvg } from '../components/SheetSvg.js';
+import { Chevron, Group, NavRow, Notice, Page } from '../components/ui.js';
+import { EMPTY_HOUSE, houseOf, saveHouse, savedHouse, type HouseDraft } from '../lib/house.js';
 
 const icon = (Icon: typeof House) => <Icon size={24} aria-hidden="true" />;
 
 /** The whole house or only the part one needs. Every way works alone. */
 export function StartPage() {
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const wanted = (['uy', 'tashqi', 'hovli'] as const).find((g) => g === search.get('goal'));
+  if (wanted && savedHouse().done) return <HaveHouse goal={wanted} />;
   const go = (goal: HouseDraft['goal']) => {
     const draft = savedHouse();
+    if (draft.done) return navigate(`/start?goal=${goal}`);
     saveHouse({ ...draft, goal });
     navigate('/house/new');
   };
@@ -45,6 +52,46 @@ export function StartPage() {
   );
 }
 
+/** There is a house already: go on with it, or put a new one in its place. */
+function HaveHouse({ goal }: { goal: 'uy' | 'tashqi' | 'hovli' }) {
+  const navigate = useNavigate();
+  const draft = savedHouse();
+  const house = houseOf(draft);
+  const part = { uy: '', tashqi: 'tashqi ko‘rinishi', hovli: 'hovlisi' }[goal];
+  return (
+    <Page title={part ? `Qaysi uyning ${part}?` : 'Sizda uy loyihasi bor'} about="Shu loyihani davom ettirasizmi yoki yangisini boshlaysizmi?">
+      {house && (
+        <div className="card stack">
+          <div className="sheet-paper">
+            <SheetSvg sheet={frontSheet(house, 'old', true)} />
+          </div>
+          <p>
+            <b>{draft.name}</b>, {sizeText(house.outerW, house.outerD)}
+          </p>
+          <Button
+            onClick={() => {
+              if (draft.goal !== goal) saveHouse({ ...draft, goal: 'uy' });
+              navigate(goal === 'uy' ? '/house' : goal === 'tashqi' ? '/house/front' : '/house/plot', { replace: true });
+            }}
+          >
+            Shu uy bilan davom etish
+          </Button>
+        </div>
+      )}
+      <Button
+        mode="soft"
+        onClick={() => {
+          saveHouse({ ...EMPTY_HOUSE, goal });
+          navigate('/house/new');
+        }}
+      >
+        Yangi uy boshlash
+      </Button>
+      <Notice kind="info">Telefonda bitta uy loyihasi saqlanadi: yangisini boshlasangiz, “{draft.name}” o‘chadi. Chatga kelgan kataloglar qoladi.</Notice>
+    </Page>
+  );
+}
+
 export function BuildingsPage() {
   return (
     <Page title="Qaysi bino?" about="Uysiz, alohida loyiha va katalog chiqadi.">
@@ -66,7 +113,7 @@ export function InteriorPage() {
         <NavRow to="/room/yotoqxona" icon={icon(BedDouble)} title="Yotoqxona" about={about} />
         <NavRow to="/room/oshxona" icon={icon(CookingPot)} title="Oshxona" about={about} />
         <NavRow to="/room/ish-xonasi" icon={icon(Lamp)} title="Ish xonasi" about={about} />
-        <NavRow to="/new" icon={icon(Bath)} title="Hammom" about="Ko‘rinish, material, narx va PDF katalog" />
+        <NavRow to="/catalogs" icon={icon(Bath)} title="Hammom" about="Ko‘rinish, material, narx va PDF katalog" />
       </Group>
     </Page>
   );

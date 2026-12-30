@@ -1,5 +1,6 @@
 import { houseInput, makeHouse, type House, type HouseInput, type StreetSide } from '../../shared/house-maker.js';
 import { toMetres } from './sizes.js';
+import { HOUSE_STEPS, type HouseStep } from './steps.js';
 
 /** Answers about the house, kept on this phone. The sizes stay as they were typed. */
 export interface HouseDraft extends Omit<HouseInput, 'plotLength' | 'plotWidth' | 'street'> {
@@ -13,6 +14,8 @@ export interface HouseDraft extends Omit<HouseInput, 'plotLength' | 'plotWidth' 
   done: boolean;
   /** What the customer came for: decides which screen comes after the questions. */
   goal: 'uy' | 'tashqi' | 'ichki' | 'hovli';
+  /** The step that was open last. */
+  at?: HouseStep | undefined;
 }
 export const EMPTY_HOUSE: HouseDraft = {
   plotLength: '',
@@ -55,6 +58,7 @@ export function savedHouse(): HouseDraft {
       plotWidth,
       done: done === true,
       goal: goal === 'tashqi' || goal === 'ichki' || goal === 'hovli' ? goal : 'uy',
+      at: HOUSE_STEPS.find((s) => s.id === all.at)?.id,
     };
   } catch {
     return EMPTY_HOUSE;
