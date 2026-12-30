@@ -136,7 +136,12 @@ def main() -> None:
         (HERE / "sky.hdr").write_bytes(get(json.loads(get(API + SKY))["hdri"]["2k"]["hdr"]["url"]))
     with pool.ThreadPoolExecutor(8) as crew:
         jobs = {crew.submit(texture, n): n for n in TEXTURES} | {crew.submit(model, n): n for n in MODELS}
-        failed = [jobs[job] for job in pool.as_completed(jobs) if job.exception()]
+        failed = []
+        for k, job in enumerate(pool.as_completed(jobs), 1):
+            print(f"\r  {k} / {len(jobs)}", end="", flush=True)
+            if job.exception():
+                failed.append(jobs[job])
+        print()
     if failed:
         sys.exit("Not loaded, run again: " + ", ".join(failed))
 
