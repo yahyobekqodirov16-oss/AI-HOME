@@ -46,7 +46,7 @@ import {
   wallSheet,
 } from '../../shared/stage-drawings.js';
 import type { StagePicture } from '../../shared/stage-pictures.js';
-import { INK, electricSheet, gardenSheet, heatSheet, pipesSheet, plotItems, raySheet, socketSign, sunSheet, waterSheet } from '../../shared/system-drawings.js';
+import { INK, electricSheet, extraItems, extrasSheet, gardenSheet, heatSheet, pipesSheet, plotItems, raySheet, socketSign, sunSheet, waterSheet } from '../../shared/system-drawings.js';
 import { PLACE, SIDE_NAME, SYSTEM_RULES, heatRows, placements, streetOf, sunDays, systemRows } from '../../shared/systems.js';
 import { checkHouse, forEngineer, mistakes } from '../../shared/house-check.js';
 import { SITE_CHECKS, SOURCES, WATER, WEATHER } from '../../shared/site-checks.js';
@@ -1118,6 +1118,25 @@ function plotPages(house: House): CatalogPage[] {
         ),
       ),
     },
+    ...(yard.cars.length || yard.extras.length
+      ? [
+          {
+            part,
+            title: yard.extras.length ? 'Mashinalar va hovli jihozlari' : 'Mashina qayerda turadi',
+            note: 'Har biri rejada o‘z o‘lchamida chizilgan',
+            body: beside(
+              extrasSheet(house),
+              400,
+              h(
+                View,
+                null,
+                h(Table, { tight: true, columns: [['№', 0.3], ['Nima', 1.7], ['O‘lchami', 1.1], ['Izoh', 2]], rows: extraItems(house).map((i) => [String(i.n), i.name, i.size, i.about]) }),
+                small('Jihozlar tayyor holda olinadi, o‘lchami odatiy qiymat. Mashina rasmi namuna, aniq markani bildirmaydi.'),
+              ),
+            ),
+          },
+        ]
+      : []),
     {
       part,
       title: 'Quyosh uyga qayerdan tushadi',

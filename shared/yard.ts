@@ -6,7 +6,8 @@
 import { footprint } from './house-shape.js';
 import { formatNumber } from './format.js';
 import { WALL, type House } from './house-maker.js';
-import { APRON, THINGS, isBuilding, sized, type Building, type ThingKind } from './yard-things.js';
+import type { CarBody, CarColour } from './car-shape.js';
+import { APRON, THINGS, YARD_EXTRAS, isBuilding, isExtra, sized, type Building, type ThingKind, type YardExtra } from './yard-things.js';
 import { placeOnPlot, plotOutline, toPlot } from './drawing.js';
 
 /** Distances with a source. ShNQ 2.07.01-23, https://lex.uz/uz/docs/-7024185 */
@@ -78,6 +79,26 @@ export interface YardShed {
   d: number;
   h: number;
 }
+/** A smaller thing on the ground; w and d are its place as it stands, turned already. */
+export interface YardPiece {
+  kind: YardExtra;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  h: number;
+  /** Degrees on the plan; at 0 it looks to the street. */
+  turn: number;
+}
+/** A car by its middle, its nose to the street. */
+export interface YardCar {
+  body: CarBody;
+  colour: CarColour;
+  x: number;
+  y: number;
+  place: 'garaj' | 'soyabon' | 'ochiq joy' | 'avto yo‘l';
+}
 export interface Yard {
   W: number;
   D: number;
@@ -92,6 +113,10 @@ export interface Yard {
   gates: YardGate[];
   areas: YardArea[];
   sheds: YardShed[];
+  extras: YardPiece[];
+  cars: YardCar[];
+  /** Cars that have no place inside the plot. */
+  carsOut: number;
   trees: YardTree[];
   pipes: YardPipe[];
   points: YardPoint[];
@@ -105,6 +130,8 @@ export interface Yard {
 
 export const PAVING = 60;
 export const DRIVE = 3500;
+/** The canopy over one car. */
+const CANOPY = 5600;
 const TREES: Record<TreeKind, [r: number, h: number]> = {
   'o‘rik': [1700, 4000],
   gilos: [1500, 4200],
@@ -153,6 +180,7 @@ export function makeYard(house: House): Yard {
   const [doorX, doorY] = put(entry?.x ?? house.w / 2, house.d + WALL.outer + house.porch);
   const areas: YardArea[] = [];
   const sheds: YardShed[] = [];
+  const extras: YardPiece[] = [];
   const gates: YardGate[] = [];
   const points: YardPoint[] = [];
   const pipes: YardPipe[] = [];
@@ -191,16 +219,24 @@ export function makeYard(house: House): Yard {
     else garage = { x, y: Math.round(best), w, d, h: THINGS.garaj.h };
   }
   const carW = garage ? garage.w : DRIVE;
-  const canopyY = Math.max(1000, Math.min(D - 5600 - 1000, placeOf('avto')?.y ?? home.y + Math.max(0, home.d - 7000)));
+  const canopyY = Math.max(1000, Math.min(D - CANOPY - 1000, placeOf('avto')?.y ?? home.y + Math.max(0, home.d - 7000)));
   const driveTop = garage ? garage.y + garage.d : beside ? (wants('avto') ? canopyY : home.y + Math.max(0, home.d - 7000)) : home.y + home.d + 1200;
   if (parks) {
     area('maydon', 'Avto yo‘l', driveX, driveTop, DRIVE, D - driveTop);
     gates.push({ kind: 'darvoza', x: driveX + DRIVE / 2, w: gateW });
     area('maydon', 'Darvoza oldi', driveX, D, DRIVE, street.garden + street.walk + street.ditch);
     if (garage) sheds.push({ kind: 'garaj', name: 'Garaj', ...garage });
-    else if (beside && wants('avto')) sheds.push({ kind: 'avto', name: 'Avto soyaboni', x: driveX, y: driveTop, w: DRIVE, d: 5600, h: 2700 });
+    else if (beside && wants('avto')) sheds.push({ kind: 'avto', name: 'Avto soyaboni', x: driveX, y: driveTop, w: DRIVE, d: CANOPY, h: 2700 });
   }
   if (!garage && asked('avto') && !(parks && beside)) leftOut.push('avto');
+  if (asked('avtojoy')) {
+    // An open place for one more car, beside the drive at the gate.
+    const { w, d } = THINGS.avtojoy;
+    const r = { x: onRight ? driveX - w : driveX + DRIVE, y: D - d, w, d };
+    const foot = straight ? { x: doorX - path / 2, y: doorY, w: path, d: D - doorY } : { x: driveX + DRIVE, y: 0, w: path + 900, d: D };
+    if (parks && !hits(r, home, 1000) && !hits(r, foot, 200) && !sheds.some((s) => hits(r, s, 300))) area('maydon', 'Mashina joyi', r.x, r.y, r.w, r.d);
+    else leftOut.push('avtojoy');
+  }
   // On foot: from the small gate to the entrance.
   const walkX = straight ? doorX : parks ? driveX + (garage && garage.y + garage.d > doorY - path ? carW : DRIVE) + 900 : Math.max(1200, left / 2);
   const gateX = walkX;
@@ -289,7 +325,7 @@ export function makeYard(house: House): Yard {
   /** Whether a thing can stand there: on the plot, off the house, other things, ways and pipes. */
   const free = (r: Rect, away: number): boolean => {
     if (r.x < YARD_NORM.shed || r.y < YARD_NORM.shed || r.x + r.w > W - YARD_NORM.shed || r.y + r.d > D - YARD_NORM.shed) return false;
-    if (hits(r, home, away) || sheds.some((s) => hits(r, s, 700))) return false;
+    if (hits(r, home, away) || sheds.some((s) => hits(r, s, 700)) || extras.some((s) => hits(r, s, 400))) return false;
     if (areas.some((a) => a.y < D && hits(r, a, a.kind === 'ekin' ? 500 : 100))) return false;
     if (points.some((q) => inside(r, q.x, q.y, q.r + 300))) return false;
     return pipes.every((q) =>
@@ -299,9 +335,15 @@ export function makeYard(house: House): Yard {
       }),
     );
   };
+  const turnOf = (kind: ThingKind) => (isExtra(kind) && (asked(kind) || {}).turn) || 0;
+  /** Its size as it stands: turned by a quarter its sides change. */
+  const placed = (kind: ThingKind) => {
+    const { w, d } = sized(kind, asked(kind) || undefined);
+    return turnOf(kind) % 180 ? { w: d, d: w } : { w, d };
+  };
   /** The free place nearest to the wanted one. Houses for animals look for the distance of the norm first. */
   const settle = (kind: ThingKind, wanted: { x: number; y: number }, exact: boolean): Rect | null => {
-    const { w, d } = sized(kind, asked(kind) || undefined);
+    const { w, d } = placed(kind);
     const { away } = THINGS[kind];
     const animals = kind === 'molxona' || kind === 'tovuqxona';
     const first = { x: Math.round(wanted.x), y: Math.round(wanted.y), w, d };
@@ -348,19 +390,27 @@ export function makeYard(house: House): Yard {
   const far = onRight ? 1000 : W - 1000;
   const from = (x: number, w: number) => (onRight ? x : x - w);
   const usual = (kind: ThingKind): { x: number; y: number } => {
-    const { w, d } = sized(kind, asked(kind) || undefined);
+    const { w, d } = placed(kind);
     if (kind === 'oshxona') return { x: from(far, w), y: home.y - o - 1700 - d };
     if (kind === 'tandir') return { x: from(far + (onRight ? 6500 : -6500), w), y: home.y - o - 2500 - d };
     if (kind === 'hovuz') return { x: W / 2 - w / 2, y: home.y - 5000 - d };
     if (kind === 'molxona') return { x: from(far, w), y: 1000 };
+    const front = home.y + home.d + o + 500;
+    if (kind === 'chiqindi') return { x: onRight ? driveX - w - 300 : driveX + DRIVE + 300, y: D - 1100 - d };
+    if (kind === 'velosiped' || kind === 'skameyka') return { x: doorX + (onRight ? -1100 - w : 1100), y: front };
+    if (kind === 'favvora') return { x: doorX + (onRight ? -2200 - w : 2200), y: (front + D - 1500 - d) / 2 };
+    if (kind === 'stol' || kind === 'belanchak' || kind === 'gamak') return { x: from(far + (onRight ? 200 : -200), w), y: front + 300 };
+    if (kind === 'itxona') return { x: from(far, w), y: D - 1500 - d };
+    if (kind === 'suvbak' || kind === 'issiqxona') return { x: onRight ? 1000 : W - 1000 - w, y: 1000 };
+    if (isExtra(kind)) return { x: W / 2 - w / 2, y: home.y - o - 1500 - d };
     if (kind === 'tovuqxona') return { x: from(far + (onRight ? 6000 : -6000), w), y: 1000 };
     return { x: onRight ? 1200 : W - 1200 - w, y: home.y - o - 1000 - d };
   };
   const bed = (r: { x: number; y: number }) => {
     for (let i = 0; i < 3; i++) area('ekin', 'Sabzavot egati', r.x, r.y + 3400 - i * 1700, 4200, 1200);
   };
-  const extras = (['ishkom', 'hovuz', 'oshxona', 'tandir', 'molxona', 'tovuqxona', 'ekin'] as const).filter((k) => (k === 'ishkom' ? placeOf(k) : k === 'ekin' ? asked(k) : wants(k)));
-  for (const kind of [...extras].sort((a, b) => Number(!placeOf(a)) - Number(!placeOf(b)))) {
+  const rest = (['ishkom', 'hovuz', 'oshxona', 'tandir', 'molxona', 'tovuqxona', 'ekin', ...YARD_EXTRAS] as const).filter((k) => (k === 'ishkom' ? placeOf(k) : k === 'ekin' ? asked(k) : wants(k)));
+  for (const kind of [...rest].sort((a, b) => Number(!placeOf(a)) - Number(!placeOf(b)))) {
     const at = placeOf(kind);
     const r = settle(kind, at ?? usual(kind), at !== null);
     if (!r) {
@@ -369,6 +419,7 @@ export function makeYard(house: House): Yard {
     }
     if (kind === 'ishkom') putSeat(r.x, r.y);
     else if (kind === 'ekin') bed(r);
+    else if (isExtra(kind)) extras.push({ kind, name: THINGS[kind].name, ...r, h: THINGS[kind].h, turn: turnOf(kind) });
     else sheds.push({ kind, name: THINGS[kind].name, ...r, h: THINGS[kind].h });
   }
   // Electricity: from the post at the gate to the hall.
@@ -381,7 +432,7 @@ export function makeYard(house: House): Yard {
   for (let i = 0; i < lit; i++) points.push({ kind: 'chiroq', name: 'Yo‘lak chirog‘i', x: walkX - path / 2 - 350, y: Math.round(doorY + ((D - doorY) * (i + 0.5)) / lit), r: 90 });
 
   // What is left is green: a lawn in front, vegetables and fruit trees behind.
-  const busy = () => [home, ...sheds, ...areas.filter((a) => a.y < D && !['maysa', 'bog‘', 'gulzor', 'ekin'].includes(a.kind))];
+  const busy = () => [home, ...sheds, ...extras, ...areas.filter((a) => a.y < D && !['maysa', 'bog‘', 'gulzor', 'ekin'].includes(a.kind))];
   const frontTop = home.y + home.d + o;
   // Paving before the doors and around the pool.
   for (const s of [...sheds]) {
@@ -414,7 +465,7 @@ export function makeYard(house: House): Yard {
   // Beds for vegetables on the sunny edge of the garden.
   if (gardenD > 9000 && asked('ekin') === undefined) {
     const block = { ...usual('ekin'), w: THINGS.ekin.w, d: THINGS.ekin.d };
-    if (!sheds.some((s) => hits(block, s, 500)) && !areas.some((a) => a.y < D && a.kind === 'yo‘lak' && hits(block, a, 100))) bed(block);
+    if (![...sheds, ...extras].some((s) => hits(block, s, 500)) && !areas.some((a) => a.y < D && a.kind === 'yo‘lak' && hits(block, a, 100))) bed(block);
   }
 
   const trees: YardTree[] = [];
@@ -422,7 +473,7 @@ export function makeYard(house: House): Yard {
     const bush = kind === 'atirgul';
     if (inside(home, x, y, bush ? 1500 : YARD_NORM.treeFromHouse)) return false;
     if (busy().some((b) => inside(b, x, y, bush ? 350 : YARD_NORM.treeFromPath + 200))) return false;
-    if (!bush && sheds.some((s) => inside(s, x, y, r + 200))) return false;
+    if (!bush && [...sheds, ...extras].some((s) => inside(s, x, y, r + 200))) return false;
     if (areas.some((a) => a.kind === 'ekin' && inside(a, x, y, bush ? 200 : 1300))) return false;
     if (bush) return true;
     if (pipes.some((q) => near(q.points, x, y) < (q.kind === 'suv' || q.kind === 'isitish' || q.kind === 'elektr' ? YARD_NORM.treeFromWater : YARD_NORM.treeFromSewer))) return false;
@@ -464,6 +515,23 @@ export function makeYard(house: House): Yard {
       trees.push({ kind: 'chinor', x, y: D + street.garden - 750, r: TREES.chinor[0], h: TREES.chinor[1] });
 
   for (const s of sheds) if (s.kind !== 'so‘ri') spots.push({ kind: s.kind === 'ayvoncha' ? 'ishkom' : s.kind, x: s.x, y: s.y, w: s.w, d: s.d });
+  for (const s of extras) spots.push({ kind: s.kind, x: s.x, y: s.y, w: s.w, d: s.d });
+  // The cars: where they are seen first, then behind the doors of the garage, then one behind another on the drive.
+  const slots: Pick<YardCar, 'x' | 'y' | 'place'>[] = [];
+  if (parks) {
+    const middle = driveX + DRIVE / 2;
+    const canopy = sheds.find((s) => s.kind === 'avto');
+    const open = areas.find((a) => a.name === 'Mashina joyi');
+    const top = canopy ? canopy.y + canopy.d + 300 : driveTop + 400;
+    const queue = Array.from({ length: Math.max(0, Math.floor((D - 500 - top) / 4900)) }, (_, i) => ({ x: middle, y: Math.round(top + 2350 + i * 4900), place: 'avto yo‘l' as const }));
+    if (canopy) slots.push({ x: middle, y: canopy.y + canopy.d / 2, place: 'soyabon' });
+    if (open) slots.push({ x: open.x + open.w / 2, y: open.y + 2900, place: 'ochiq joy' });
+    if (garage && queue[0]) slots.push(queue.shift()!);
+    if (garage) for (const k of garage.w >= 6000 ? [-1250, 1250] : [0]) slots.push({ x: garage.x + garage.w / 2 + k, y: garage.y + garage.d - 2700, place: 'garaj' });
+    slots.push(...queue);
+  }
+  const wanted = wish?.cars ?? [{ body: 'sedan', colour: 'oq' } as const];
+  const cars = wanted.slice(0, slots.length).map((c, i): YardCar => ({ ...c, ...slots[i]! }));
   const beds = areas.filter((a) => a.kind === 'ekin');
   if (beds.length) spots.push({ kind: 'ekin', x: beds[0]!.x, y: Math.min(...beds.map((b) => b.y)), w: THINGS.ekin.w, d: THINGS.ekin.d });
   return {
@@ -477,6 +545,9 @@ export function makeYard(house: House): Yard {
     gates,
     areas,
     sheds,
+    extras,
+    cars,
+    carsOut: wanted.length - cars.length,
     trees,
     pipes,
     points,

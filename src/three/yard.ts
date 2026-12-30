@@ -4,7 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONT_LOOK, toPlot } from '../../shared/drawing.js';
 import type { House } from '../../shared/house-maker.js';
 import { blocksOfBuilding, planOf } from '../../shared/buildings.js';
+import { CAR_PAINT } from '../../shared/car-shape.js';
 import { isBuilding, type Building } from '../../shared/yard-things.js';
+import { CLEAR, putCar, putExtra } from './yard-extras.js';
 import { cutOut, makeYard, type AreaKind, type YardShed } from '../../shared/yard.js';
 
 const AREA: Record<AreaKind, [color: string, top: number]> = {
@@ -55,9 +57,6 @@ export function buildYard(house: House, inner: Group, only?: Building): Group {
     } else if (s.kind === 'avto') {
       for (const px of [x + 60, x + w - 180]) for (const py of [y + 60, y + d - 180]) block(LOOK.dark!, px, 0, py, 120, h, 120);
       block(look.roof, x - 230, h, y - 250, w + 460, 140, d + 500);
-      block('#8d9499', x + w / 2 - 900, 330, y + d / 2 - 2200, 1800, 560, 4400);
-      block('#5e666b', x + w / 2 - 800, 890, y + d / 2 - 1100, 1600, 520, 2400);
-      for (const px of [x + w / 2 - 920, x + w / 2 + 700]) for (const py of [y + d / 2 - 1700, y + d / 2 + 1100]) block('#1d1f20', px, 60, py, 220, 600, 600);
     } else if (s.kind === 'ayvoncha') {
       for (const px of [x + 60, x + w - 180]) for (const py of [y + 60, y + d / 2 - 60, y + d - 180]) block(LOOK.trim!, px, 0, py, 120, h, 120);
       for (let k = 0; k < 9; k++) block(LOOK.accent!, x - 200, h, y - 100 + ((d + 120) * k) / 8, w + 400, 90, 60);
@@ -88,6 +87,8 @@ export function buildYard(house: House, inner: Group, only?: Building): Group {
       if (a.kind === 'gulzor') for (let i = 0; i < Math.floor(a.w / 600); i++) add(['#d98fa5', '#e3c35f', '#b887c4'][i % 3]!, new IcosahedronGeometry(0.17, 0), a.x + 300 + i * 600, 190, a.y + a.d / 2);
     }
     yard.sheds.forEach(stand);
+    for (const s of yard.extras) putExtra(s, add);
+    for (const c of yard.cars) putCar(c, add);
     for (const t of yard.trees) {
       const [r, h] = [t.r / 1000, t.h / 1000];
       if (t.kind === 'atirgul') {
@@ -115,12 +116,15 @@ export function buildYard(house: House, inner: Group, only?: Building): Group {
     if (house.sideways) inner.rotation.y = -Math.PI / 2;
   }
   const group = new Group();
+  const glossy = new Set(['#1c2529', ...yard.cars.map((c) => CAR_PAINT[c.colour][1])]);
   for (const [color, list] of parts) {
     const geometry = mergeGeometries(list);
     for (const g of list) g.dispose();
     const water = color === LOOK.poolWater;
-    const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: water ? 0.15 : 0.92, flatShading: color === '#7ba055' }));
-    mesh.castShadow = mesh.receiveShadow = true;
+    const clear = color === CLEAR;
+    const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: water || clear ? 0.15 : glossy.has(color) ? 0.35 : 0.92, flatShading: color === '#7ba055', ...(clear && { transparent: true, opacity: 0.3, depthWrite: false }) }));
+    mesh.castShadow = !clear;
+    mesh.receiveShadow = true;
     group.add(mesh);
   }
   if (!shed) group.add(inner);

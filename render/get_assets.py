@@ -21,7 +21,7 @@ sandstone_blocks_05 leafy_grass clay_roof_tiles_02 herringbone_parquet dirt""".s
 MODELS = """modern_arm_chair_01 dining_chair_02 modern_coffee_table_01 side_table_01 modern_wooden_cabinet modern_ceiling_lamp_01 Chandelier_02
 potted_plant_01 potted_plant_02 potted_plant_04 pachira_aquatica_01 ceramic_vase_01 ceramic_vase_03 hanging_picture_frame_02
 fancy_picture_frame_01 tea_set_01 wall_clock standing_picture_frame_01 mid_century_lounge_chair wooden_bowl_01
-food_apple_01 exterior_aircon_unit street_lamp_01 outdoor_table_chair_set_01 covered_car shrub_03 shrub_04 periwinkle_plant
+food_apple_01 exterior_aircon_unit street_lamp_01 outdoor_table_chair_set_01 shrub_03 shrub_04 periwinkle_plant
 flower_gazania Ottoman_01 planter_box_01""".split()
 # Finished furniture: Amazon Berkeley Objects, Amazon.com, CC BY 4.0. Loaded one by one, when an order has it.
 READY = "https://amazon-berkeley-objects.s3.amazonaws.com/3dmodels/original/"

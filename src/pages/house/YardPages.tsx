@@ -1,11 +1,12 @@
-import { Trash2, Undo2 } from 'lucide-react';
+import { Plus, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { buildingAmounts, buildingSheet, planOf } from '../../../shared/buildings.js';
 import { metres, placeOnPlot, sizeText } from '../../../shared/drawing.js';
 import { FRONTS, makeHouse, type House, type HouseInput, type YardWish } from '../../../shared/house-maker.js';
 import { plotShapes } from '../../../shared/system-drawings.js';
-import { SIZE_STEP, THINGS, THING_KINDS, isBuilding, sized, type Building, type ThingKind } from '../../../shared/yard-things.js';
+import { CAR_BODIES, CAR_COLOURS, CAR_NAMES, CAR_PAINT } from '../../../shared/car-shape.js';
+import { SIZE_STEP, THINGS, THING_KINDS, isBuilding, isExtra, sized, type Building, type ThingKind } from '../../../shared/yard-things.js';
 import { makeYard, yardRules, type Yard } from '../../../shared/yard.js';
 import { Outside3D } from '../../components/House3D.js';
 import { SheetCard, drawShape } from '../../components/SheetSvg.js';
@@ -148,6 +149,14 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
     if (!at) return setLive(null);
     commit(d.kind === 'uy' ? { ...wish, home: { x: at.x, y: at.y } } : { ...wish, things: { ...wish.things, [d.kind]: { ...own(d.kind), x: at.x, y: at.y } } });
   };
+  /** Turned by a quarter, a piece has its two sides changed. */
+  const angle = chosen && chosen.kind !== 'uy' ? (own(chosen.kind).turn ?? 0) : 0;
+  const flat = angle % 180 !== 0;
+  const turn = () => {
+    if (!chosen || chosen.kind === 'uy') return;
+    const to = (v: number) => Math.max(0, Math.round(v));
+    setThing(chosen.kind, { ...own(chosen.kind), x: to(chosen.x + (chosen.w - chosen.d) / 2), y: to(chosen.y + (chosen.d - chosen.w) / 2), turn: ((angle + 90) % 360) as 0 | 90 | 180 | 270 });
+  };
   const undo = () => {
     change(past.at(-1));
     setPast(past.slice(0, -1));
@@ -163,6 +172,25 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
         </text>
       </g>
     );
+  const chips = (kinds: readonly ThingKind[]) => (
+    <div className="chips">
+      {kinds.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className="chip"
+          aria-pressed={has(kind) && !yard.left.includes(kind)}
+          onClick={() => {
+            const on = has(kind) && !yard.left.includes(kind);
+            commit({ ...wish, things: { ...wish.things, [kind]: on ? false : {}, ...(kind === 'avto' && garage && { garaj: false as const }) } });
+            setPicked(on || !THINGS[kind].moves ? null : kind);
+          }}
+        >
+          {THINGS[kind].name}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="editor side-by-side">
       <div className="editor-paper">
@@ -222,11 +250,16 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
                   {sizeText(chosen.w, chosen.d)}. {isBuilding(chosen.kind) ? planOf(chosen.kind, chosen.w, chosen.d).note : THINGS[chosen.kind].about}
                 </span>
               </span>
+              {isExtra(chosen.kind) && (
+                <button type="button" className="chip with-icon" onClick={turn}>
+                  <RotateCw size={18} aria-hidden="true" /> Burish
+                </button>
+              )}
               <button type="button" className="chip with-icon" onClick={() => (setThing(chosen.kind as ThingKind, false), setPicked(null))}>
                 <Trash2 size={18} aria-hidden="true" /> Olish
               </button>
             </div>
-            <Sizes kind={chosen.kind} w={chosen.w} d={chosen.d} onChange={(size) => setThing(chosen.kind as ThingKind, { ...own(chosen.kind as ThingKind), x: chosen.x, y: chosen.y, ...size })} />
+            <Sizes kind={chosen.kind} w={flat ? chosen.d : chosen.w} d={flat ? chosen.w : chosen.d} onChange={(size) => setThing(chosen.kind as ThingKind, { ...own(chosen.kind as ThingKind), x: chosen.x, y: chosen.y, ...size })} />
           </div>
         )}
       </div>
@@ -247,30 +280,72 @@ function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; ch
           </div>
         </section>
       )}
+      {side && <Cars yard={yard} cars={wish.cars ?? [{ body: 'sedan', colour: 'oq' }]} change={(cars) => commit({ ...wish, cars })} />}
       {!side && <Notice title="Mashina kirishiga joy yo‘q">Uyning yonida kamida 5,1 m kerak. Uyni suring yoki darvozani boshqa tomonga o‘tkazing.</Notice>}
       <section className="group">
         <h2>Hovlida nima bo‘lsin?</h2>
-        <div className="chips">
-          {THING_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              className="chip"
-              aria-pressed={has(kind) && !yard.left.includes(kind)}
-              onClick={() => {
-                const on = has(kind) && !yard.left.includes(kind);
-                commit({ ...wish, things: { ...wish.things, [kind]: on ? false : {}, ...(kind === 'avto' && garage && { garaj: false as const }) } });
-                setPicked(on || !THINGS[kind].moves ? null : kind);
-              }}
-            >
-              {THINGS[kind].name}
-            </button>
-          ))}
-        </div>
+        {chips(THING_KINDS.filter((k) => !isExtra(k)))}
         {yard.left.length > 0 && <p className="error">Joy yetmadi: {yard.left.map((k) => THINGS[k].name.toLowerCase()).join(', ')}. Boshqa narsani oling yoki uyni suring.</p>}
+      </section>
+      <section className="group">
+        <h2>Jihozlar</h2>
+        {chips(THING_KINDS.filter(isExtra))}
       </section>
       </div>
     </div>
+  );
+}
+
+type CarWish = NonNullable<YardWish['cars']>;
+const PLACE_NAME = { garaj: 'garaj ichida', soyabon: 'soyabon ostida', 'ochiq joy': 'ochiq joyda', 'avto yo‘l': 'avto yo‘lda' } as const;
+/** The cars of the family and where each of them stands. */
+function Cars({ yard, cars, change }: { yard: Yard; cars: CarWish; change: (cars: CarWish) => void }) {
+  const set = (i: number, more: Partial<CarWish[number]>) => change(cars.map((c, k) => (k === i ? { ...c, ...more } : c)));
+  return (
+    <section className="group">
+      <h2>Mashinalar</h2>
+      {cars.map((c, i) => {
+        const stands = yard.cars[i];
+        return (
+          <details key={i} className="card rows">
+            <summary className="row">
+              <span className="row-text">
+                <span>
+                  {i + 1}-mashina: {CAR_NAMES[c.body].toLowerCase()}, {CAR_PAINT[c.colour][0].toLowerCase()}
+                </span>
+                <span className={stands ? 'muted' : 'error'}>{stands ? `Turadi: ${PLACE_NAME[stands.place]}` : 'Hovliga sig‘madi'}</span>
+              </span>
+            </summary>
+            <div className="stack car-choice">
+              <div className="chips">
+                {CAR_BODIES.map((body) => (
+                  <button key={body} type="button" className="chip" aria-pressed={c.body === body} onClick={() => set(i, { body })}>
+                    {CAR_NAMES[body]}
+                  </button>
+                ))}
+              </div>
+              <div className="chips">
+                {CAR_COLOURS.map((colour) => (
+                  <button key={colour} type="button" className="chip with-icon" aria-pressed={c.colour === colour} onClick={() => set(i, { colour })}>
+                    <i className="car-colour" style={{ background: CAR_PAINT[colour][1] }} />
+                    {CAR_PAINT[colour][0]}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="chip with-icon" onClick={() => change(cars.filter((_, k) => k !== i))}>
+                <Trash2 size={18} aria-hidden="true" /> Olish
+              </button>
+            </div>
+          </details>
+        );
+      })}
+      {cars.length < 3 && (
+        <button type="button" className="chip with-icon" onClick={() => change([...cars, { body: (['sedan', 'krossover', 'miniven'] as const)[cars.length] ?? 'sedan', colour: (['oq', 'kulrang', 'ko‘k'] as const)[cars.length] ?? 'oq' }])}>
+          <Plus size={18} aria-hidden="true" /> Mashina qo‘shish
+        </button>
+      )}
+      {yard.carsOut > 0 && <p className="error">{yard.carsOut} ta mashinaga joy yetmadi. Ochiq mashina joyini qo‘shing yoki uyni suring.</p>}
+    </section>
   );
 }
 
