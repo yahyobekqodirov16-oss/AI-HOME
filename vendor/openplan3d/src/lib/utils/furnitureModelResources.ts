@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { catalogAssetUrl } from './catalogAssetUrl';
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // Only bundled catalog filenames reach this cache. Templates live for the page session;
 // thumbnails and placed instances own their disposable geometry, materials and textures.
 const sources = new Map<string, Promise<THREE.Group | null>>();
@@ -60,7 +61,7 @@ export async function loadCatalogModel(file: string): Promise<THREE.Group | null
     retryAfter.delete(file);
     sources.delete(file);
   }
-  if (!sources.has(file)) sources.set(file, loader.loadAsync(catalogAssetUrl(`/models/${file}.glb`))
+  if (!sources.has(file)) sources.set(file, loader.loadAsync(/^https?:/.test(file) ? file : catalogAssetUrl(`/models/${file}.glb`))
     .then(gltf => gltf.scene).catch(() => {
       retryAfter.set(file, Date.now() + MODEL_RETRY_DELAY_MS);
       return null;

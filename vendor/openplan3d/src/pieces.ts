@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { carpet } from '../../../shared/carpet';
-import { blocksOf, type Paint } from '../../../shared/piece-shapes';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { blocksOf, type Block, type Paint } from '../../../shared/piece-shapes';
+import type { ModelId } from '../../../shared/house-look';
+import { readyOf } from '../../../shared/ready-models';
 import { disposeModel, isModelDisposed, loadCatalogModel } from '$lib/utils/furnitureModelResources';
 
 /** As on our plan: millimetres, the back is up at 0 degrees. */
@@ -16,12 +19,47 @@ export interface Piece {
   turn: number;
   wood: string;
   soft: string;
-  model?: 'zamonaviy' | 'klassik' | 'loft' | 'skandinav';
+  model?: ModelId;
+  /** A finished model instead of our own body. */
+  ready?: string;
   rug: readonly [string, string, string | null, string | null] | null;
   /** No window behind it: cupboards can hang there. */
   clear: boolean;
 }
 const material = (color: string, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness });
+
+/** Where the finished models lie: beside the Mini App. */
+export let readyBase = '../mebel3d/';
+export const setReadyBase = (path: string) => void (readyBase = path);
+
+function shapeOf(b: Block): THREE.BufferGeometry {
+  const [bw, bh, bd] = [b.w / 10, b.h / 10, b.d / 10];
+  const r = Math.min(b.r / 10, bw / 2.01, bh / 2.01, bd / 2.01);
+  const shape = b.ball
+    ? new THREE.SphereGeometry(0.5, bw > 12 ? 20 : 10, bw > 12 ? 14 : 8).scale(bw, bh, bd)
+    : b.round
+      ? new THREE.CylinderGeometry((b.top ?? b.w) / 20, bw / 2, bh, bw > 20 ? 36 : 12).scale(1, 1, bd / bw)
+      : r < 0.7
+        ? new THREE.BoxGeometry(bw, bh, bd)
+        : new RoundedBoxGeometry(bw, bh, bd, r > 2 ? 4 : 1, r);
+  shape.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(b.lean ?? 0, b.spin ?? 0, b.roll ?? 0)).setPosition(b.x / 10, b.up / 10 + bh / 2, b.z / 10));
+  if (!shape.index) return shape;
+  const flat = shape.toNonIndexed();
+  shape.dispose();
+  return flat;
+}
+const PLAIN: Record<Exclude<Paint, 'soft' | 'quiet' | 'wood'>, [color: string, roughness: number, metalness?: number]> = {
+  metal: ['#2a2c2e', 0.5], front: ['#eceae3', 0.5], brass: ['#c39a55', 0.35, 0.7], steel: ['#b9bcbf', 0.32, 0.7], glass: ['#dcebec', 0.08], mirror: ['#c3d0d6', 0.06, 0.85], ceramic: ['#f7f7f5', 0.15], screen: ['#121315', 0.25], light: ['#fff1d8', 0.9],
+  leaf: ['#55753d', 0.7], clay: ['#a5623f', 0.85], straw: ['#b98f5c', 0.95], stone: ['#d8d2c6', 0.4], water: ['#8fc7d2', 0.1], red: ['#8f3a2f', 0.75], blue: ['#33506a', 0.75], sand: ['#cdb688', 0.8], green: ['#4d6145', 0.8],
+};
+function paintOf(paint: Paint, p: Piece): THREE.Material {
+  if (paint === 'soft') return material(p.soft, 0.95);
+  if (paint === 'quiet') return material('#e6dfd0', 0.95);
+  if (paint === 'wood') return material(p.wood, 0.7);
+  const [color, roughness, metalness = 0] = PLAIN[paint];
+  const clear = paint === 'glass' ? 0.22 : paint === 'water' ? 0.35 : 1;
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...(clear < 1 && { transparent: true, opacity: clear, depthWrite: false }), ...(paint === 'light' && { emissive: '#ffd9a0', emissiveIntensity: 0.55 }) });
+}
 
 export function buildPiece(p: Piece, redraw: () => void): THREE.Group {
   const group = new THREE.Group();
@@ -64,38 +102,38 @@ export function buildPiece(p: Piece, redraw: () => void): THREE.Group {
     group.add(mesh);
   };
 
-  // Sofas, armchairs, low tables and chairs: the same body as in the pictures of the computer.
+  if (p.ready) {
+    // Real furniture: its own size, colours and cloth. A plain body stands there while it is on its way.
+    const high = (readyOf(p.ready)?.h ?? 700) / 10;
+    box('#d9d4ca', w * 0.96, high * 0.94, d * 0.96, 0, 0, 0, 3);
+    const wait = group.children[0] as THREE.Mesh;
+    void loadCatalogModel(new URL(`${readyBase}${p.ready}.glb`, location.href).href).then((model) => {
+      if (!model) return;
+      if (isModelDisposed(group)) return disposeModel(model);
+      group.remove(wait);
+      disposeModel(wait);
+      model.scale.setScalar(100);
+      group.add(model);
+      redraw();
+    });
+    return group;
+  }
+  // The same body as in the pictures of the computer; one mesh for each paint, a phone draws few big things faster than many small ones.
   const blocks = blocksOf(p);
   if (blocks) {
-    const paints: Record<Paint, THREE.Material> = { soft: material(p.soft, 0.95), quiet: material('#e6dfd0', 0.95), wood: material(p.wood, 0.7), metal: material('#2a2c2e', 0.5) };
-    for (const b of blocks) {
-      const [bw, bh, bd] = [b.w / 10, b.h / 10, b.d / 10];
-      const r = Math.min(b.r / 10, bw / 2.01, bh / 2.01, bd / 2.01);
-      const mesh = new THREE.Mesh(b.round ? new THREE.CylinderGeometry(bw / 2, bw / 2, bh, bw > 20 ? 40 : 14).scale(1, 1, bd / bw) : new RoundedBoxGeometry(bw, bh, bd, r > 2 ? 4 : 2, r), paints[b.paint]);
-      mesh.position.set(b.x / 10, b.up / 10 + bh / 2, b.z / 10);
-      mesh.rotation.x = b.lean ?? 0;
-      mesh.castShadow = mesh.receiveShadow = true;
+    const byPaint = new Map<Paint, THREE.BufferGeometry[]>();
+    for (const b of blocks) byPaint.set(b.paint, [...(byPaint.get(b.paint) ?? []), shapeOf(b)]);
+    for (const [paint, shapes] of byPaint) {
+      const mesh = new THREE.Mesh(mergeGeometries(shapes), paintOf(paint, p));
+      for (const shape of shapes) shape.dispose();
+      mesh.castShadow = paint !== 'glass' && paint !== 'water';
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
     return group;
   }
 
   switch (p.type) {
-    case 'bed':
-      put('bedDouble', w, d, 95);
-      break;
-    case 'nightstand':
-      put('cabinetBedDrawerTable', w, d, 50);
-      put('lampRoundTable', 22, 22, 42, 0, -2, 50);
-      break;
-    case 'wardrobe': {
-      const n = Math.max(1, Math.round(w / 90));
-      for (let i = 0; i < n; i++) put('bookcaseClosedDoors', w / n, d, 235, -w / 2 + (w * (i + 0.5)) / n);
-      break;
-    }
-    case 'tvstand':
-      put('cabinetTelevision', w, d, 50);
-      break;
     case 'tv':
       put('televisionModern', w, 14, w * 0.62, 0, 4, 78);
       break;
@@ -111,30 +149,8 @@ export function buildPiece(p: Piece, redraw: () => void): THREE.Group {
     case 'fridge':
       put('kitchenFridgeLarge', w, d, 190);
       break;
-    case 'table':
-      put('table', w, d, 75);
-      break;
-    case 'desk':
-      put('desk', w, d, 75);
-      put('computerScreen', 48, 16, 38, 0, -d / 2 + 16, 75);
-      break;
-    case 'officechair':
-      put('chairDesk', w, d, 98);
-      break;
-    case 'dresser':
-      put('sideTableDrawers', w, d, 80);
-      break;
-    case 'lamp':
-      put('lampRoundFloor', w, d, 160);
-      break;
     case 'plant':
       put('pottedPlant', w, d, 115);
-      break;
-    case 'bookshelf':
-      put('bookcaseOpen', w, d, 200);
-      break;
-    case 'shoecab':
-      put('bookcaseClosed', w, d, 95);
       break;
     case 'shower':
       put('shower', w, d, 215);
@@ -160,10 +176,6 @@ export function buildPiece(p: Piece, redraw: () => void): THREE.Group {
       for (let i = 0; i < n; i++) box(i % 2 ? p.wood : p.soft, w / n - 5, 34, 13, -w / 2 + (w * (i + 0.5)) / n, 13, -d / 2 + 8, 6);
       break;
     }
-    case 'xontaxta':
-      box(p.wood, w, 5, d, 0, 30, 0, 2);
-      for (const x of [-w / 2 + 9, w / 2 - 9]) for (const z of [-d / 2 + 9, d / 2 - 9]) box(p.wood, 8, 30, 8, x, 0, z, 1.5);
-      break;
     case 'rug':
       if (p.rug) {
         // One picture: many flat pieces over each other would flicker.

@@ -95,6 +95,8 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 ## 3D ko'rinish
 
 3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. Uy katalogining rasmlari telefonda emas, buyurtma navbatida chiziladi; hammom katalogining rasmini telefon chizadi.
+Mebel ikki xil. O'zimiz chizganlari `shared/piece-*.ts` da, ular xonaning mato va yog'och rangini oladi. Tayyorlari (Amazon Berkeley Objects) `public/mebel3d` da, ro'yxati `shared/ready-list.ts` da, ko'paytirish yo'li `scripts/ready-models/lighten.mjs` boshida yozilgan.
+
 Jihozlar modeli (`src/three/models/*.glb`) tayyor holda repoda turadi. Ularni o'zgartirish uchun:
 
 ```bash

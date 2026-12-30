@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { mistakes } from '../shared/house-check.js';
-import { addPiece, addWall, addWindow, changeGap, fits, movePiece, moveWall, planWalls, removeWall, removeWindow, splitUses, withPiece, type HouseEdit } from '../shared/house-edit.js';
+import { addPiece, addWall, addWindow, changeGap, dressPiece, fits, movePiece, moveWall, planWalls, removeWall, removeWindow, splitUses, withPiece, type HouseEdit } from '../shared/house-edit.js';
 import { PIECES, type PieceType } from '../shared/house-look.js';
 import { houseInput, makeHouse, type House, type HouseInput } from '../shared/house-maker.js';
+import { readyIn } from '../shared/ready-models.js';
 
 const base: HouseInput = { plotLength: 40, plotWidth: 25, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
 const made = (input: HouseInput): House => {
@@ -98,7 +99,10 @@ describe('furniture', () => {
       if (!uses.length) continue;
       const rooms = house.floors[0]!.rooms.filter((r) => uses.includes(r.use));
       const placed = rooms.flatMap((r) => {
-        const found = addPiece(house, r.id, type);
+        // One of a kind that is there already makes room for the new one.
+        const old = house.floors[0]!.items.filter((t) => t.id.startsWith(`${r.id}-`) && (t.type === type || PIECES[t.type as PieceType]?.group === PIECES[type].group));
+        const free = old.reduce((h, t) => made({ ...h.input, look: withPiece(h.input.look, r.id, t.id.slice(r.id.length + 1), { off: true }) }), house);
+        const found = addPiece(free, r.id, type);
         return found ? [made({ ...house.input, look: found.look }).floors[0]!.items.find((t) => t.id === found.id)] : [];
       });
       if (rooms.length) expect([type, placed.some(Boolean), placed.every(Boolean)]).toEqual([type, true, true]);
@@ -111,6 +115,21 @@ describe('furniture', () => {
     const moved = made({ ...house.input, look: withPiece(look!, 'mehmon', sofa.id.slice(7), { model: 'loft', soft: 'kok' }) });
     expect(moved.floors[0]!.items.find((t) => t.id === sofa.id)).toMatchObject({ y: sofa.y - 300, model: 'loft', soft: 'kok' });
     expect(fits(house, 'mehmon', { ...sofa, x: sofa.x - 900 })).toBe(false);
+  });
+  it('a finished model comes with its own size, by adding and by changing, and goes again', () => {
+    const small = [...readyIn('armchair')].sort((a, b) => a.w * a.d - b.w * b.d)[0]!;
+    const found = addPiece(house, 'mehmon', 'armchair', { ready: small.id })!;
+    expect(made({ ...house.input, look: found.look }).floors[0]!.items.find((t) => t.id === found.id)).toMatchObject({ ready: small.id, w: small.w, d: small.d });
+    const sofa = house.floors[0]!.items.find((t) => t.id.startsWith('mehmon-') && t.type === 'sofa')!;
+    const other = readyIn('sofa').find((r) => r.w < 1700)!;
+    const next = made({ ...house.input, look: dressPiece(house, 'mehmon', sofa, { ready: other.id })! });
+    const now = next.floors[0]!.items.find((t) => t.id === sofa.id)!;
+    expect(now).toMatchObject({ ready: other.id, w: other.w, d: other.d });
+    expect(mistakes(next)).toEqual([]);
+    const back = made({ ...house.input, look: dressPiece(next, 'mehmon', now, { model: 'loft' })! }).floors[0]!.items.find((t) => t.id === sofa.id)!;
+    expect(back).toMatchObject({ model: 'loft', w: sofa.w, d: sofa.d });
+    expect(back.ready).toBeUndefined();
+    expect(dressPiece(house, 'mehmon', sofa, { ready: small.id })).toBeNull();
   });
   it('a table takes its chairs along, a removed bed its night tables', () => {
     const table = house.floors[0]!.items.find((t) => t.type === 'table')!;

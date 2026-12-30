@@ -2,13 +2,15 @@ import { Check, Footprints, Minus, Plus, Rotate3d, RotateCw, Scan, Square, Trash
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { carpet } from '../../../shared/carpet.js';
 import { furniture, sizeText } from '../../../shared/drawing.js';
-import { DOORS, DOOR_COLORS, FIXED, FLOORS, FRAMES, HAS_SOFT, HAS_WOOD, PIECES, PLACES, RUGS, SOFTS, STYLES, WALLS, WOODS, choicesIn, isPiece, lookOf, modelOf, modelsOf, openingsLook, styleOf, type LookInput, type PieceChoice, type PieceType, type RoomChoice } from '../../../shared/house-look.js';
-import { addPiece, keyOf, movePiece, withPiece } from '../../../shared/house-edit.js';
+import { DOORS, DOOR_COLORS, FIXED, FLOORS, FRAMES, GROUPS, HAS_SOFT, HAS_WOOD, PIECES, PLACES, RUGS, SOFTS, STYLES, WALLS, WOODS, choicesIn, isPiece, lookOf, modelOf, modelsOf, openingsLook, styleOf, type GroupId, type LookInput, type PieceChoice, type PieceType, type RoomChoice } from '../../../shared/house-look.js';
+import { addPiece, dressPiece, keyOf, movePiece, withPiece } from '../../../shared/house-edit.js';
+import { readyIn, readyOf } from '../../../shared/ready-models.js';
 import type { House, HouseItem, HouseSpace } from '../../../shared/house-maker.js';
 import { Inside3D } from '../../components/House3D.js';
 import { SheetSvg } from '../../components/SheetSvg.js';
 import { Button } from '../../components/Button.js';
 import type { HouseViewer, Part, Way } from '../../lib/house-pictures.js';
+import { Models, PICTURE, READY_PICTURE, type Body } from './Models.js';
 
 type RoomTab = Exclude<keyof RoomChoice, 'pieces'> | 'add';
 type HouseTab = 'style' | 'door' | 'frame';
@@ -25,7 +27,6 @@ const TAB: Record<Tab, string> = {
   wood: 'Yog‘och',
   place: 'Joylashuv',
 };
-const PICTURE = (type: string, model?: string) => `${import.meta.env.BASE_URL}mebel/${type}${model ? `-${model}` : ''}.webp`;
 const nameOf = (type: string) => (isPiece(type) ? PIECES[type].name : 'Buyum');
 
 function Swatch({ name, on, onPick, children }: { name: string; on: boolean; onPick: () => void; children: ReactNode }) {
@@ -85,6 +86,9 @@ export function Designer({ house, make, onLook, single = false }: { house: House
   const [wanted, setWanted] = useState<Tab>('style');
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [group, setGroup] = useState<GroupId | null>(null);
+  const [kind, setKind] = useState<PieceType | null>(null);
+  const [allModels, setAllModels] = useState(false);
   const viewer = useRef<HouseViewer | null>(null);
   const rooms = house.floors[floor]?.rooms ?? [];
   const room = rooms.find((r) => r.id === roomId) ?? null;
@@ -95,7 +99,8 @@ export function Designer({ house, make, onLook, single = false }: { house: House
   const pickedRoom = picked && rooms.find((r) => picked.id.startsWith(`${r.id}-`));
   const tab = tabs.includes(wanted) ? wanted : (tabs[0] ?? 'style');
 
-  useEffect(() => setPickedId(null), [floor, roomId]);
+  useEffect(() => (setPickedId(null), setKind(null), setGroup(null)), [floor, roomId]);
+  useEffect(() => setAllModels(false), [pickedId]);
   useEffect(() => setSaid(null), [house, pickedId, tab]);
 
   const tapped = useCallback(
@@ -125,12 +130,19 @@ export function Designer({ house, make, onLook, single = false }: { house: House
     },
     [picked, pickedRoom, house],
   );
-  const add = (type: PieceType) => {
+  const add = (type: PieceType, body?: Body) => {
     if (!room) return;
-    const found = addPiece(house, room.id, type);
-    if (!found) return setSaid(`${PIECES[type].name} uchun bu xonada bo‘sh joy yo‘q.`);
+    const found = addPiece(house, room.id, type, body);
+    if (!found) return setSaid('Bu model uchun xonada bo‘sh joy yo‘q. Kichikrog‘ini tanlang.');
     onLook(found.look);
+    setKind(null);
     setPickedId(found.id);
+  };
+  const dress = (body: Body) => {
+    if (!picked || !pickedRoom) return;
+    const next = dressPiece(house, pickedRoom.id, picked, body);
+    if (next) onLook(next);
+    else setSaid('Bu model o‘rniga sig‘maydi: devor, eshik yoki boshqa mebel xalal beradi.');
   };
   /** The same shape and cloth for every sofa of the house. */
   const alike = () => {
@@ -139,7 +151,7 @@ export function Designer({ house, make, onLook, single = false }: { house: House
     const paint = { ...(picked.model && { model: picked.model }), ...(HAS_SOFT.has(type) && { soft: softOf(picked, pickedRoom) }), ...(HAS_WOOD.has(type) && { wood: woodOf(picked, pickedRoom) }) } as PieceChoice;
     let next: LookInput = look;
     for (const f of house.floors)
-      for (const t of f.items.filter((x) => x.type === type)) {
+      for (const t of f.items.filter((x) => x.type === type && !x.ready)) {
         const r = f.rooms.find((x) => t.id.startsWith(`${x.id}-`));
         if (r) next = withPiece(next, r.id, keyOf(r.id, t), paint);
       }
@@ -148,7 +160,7 @@ export function Designer({ house, make, onLook, single = false }: { house: House
   };
   const softOf = (t: HouseItem, r: HouseSpace) => t.soft ?? lookOf(house.input, r).soft;
   const woodOf = (t: HouseItem, r: HouseSpace) => t.wood ?? lookOf(house.input, r).wood;
-  const same = picked ? house.floors.flatMap((f) => f.items).filter((t) => t.type === picked.type).length : 0;
+  const same = picked ? house.floors.flatMap((f) => f.items).filter((t) => t.type === picked.type && !t.ready).length : 0;
   const choose = (part: RoomChoice) => room && onLook({ ...look, rooms: { ...look.rooms, [room.id]: { ...look.rooms?.[room.id], ...part } } });
   const own = room && lookOf(house.input, room);
   const openings = openingsLook(house.input);
@@ -213,21 +225,36 @@ export function Designer({ house, make, onLook, single = false }: { house: House
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          {modelsOf(picked.type).length > 0 && (
-            <>
-              <h2>Uslubni o‘zgartirish</h2>
-              <div className="strip in-card">
-                {modelsOf(picked.type).map((m) => (
-                  <button key={m.id} type="button" className="picture-card" aria-pressed={(picked.model ?? modelOf(house.input, picked.type)) === m.id} onClick={() => piece({ model: m.id })}>
-                    <img src={PICTURE(picked.type, m.id)} alt="" width="104" height="78" />
-                    {m.name}
-                  </button>
-                ))}
-              </div>
-            </>
+          {allModels && isPiece(picked.type) ? (
+            <Models type={picked.type} room={pickedRoom} value={picked.ready ?? picked.model ?? modelOf(house.input, picked.type)} onPick={dress} onBack={() => setAllModels(false)} />
+          ) : (
+            modelsOf(picked.type).length + readyIn(picked.type).length > 0 && (
+              <>
+                <h2>Modelni o‘zgartirish</h2>
+                <div className="strip in-card">
+                  {picked.ready && (
+                    <button type="button" className="picture-card" aria-pressed onClick={() => setAllModels(true)}>
+                      <img src={READY_PICTURE(picked.ready)} alt="" width="104" height="78" />
+                      {nameOf(picked.type)} {readyOf(picked.ready)?.n}
+                    </button>
+                  )}
+                  {modelsOf(picked.type).map((m) => (
+                    <button key={m.id} type="button" className="picture-card" aria-pressed={!picked.ready && (picked.model ?? modelOf(house.input, picked.type)) === m.id} onClick={() => dress({ model: m.id })}>
+                      <img src={PICTURE(picked.type, m.id)} alt="" width="104" height="78" />
+                      {m.name}
+                    </button>
+                  ))}
+                </div>
+                {readyIn(picked.type).length > 0 && (
+                  <Button mode="soft" onClick={() => setAllModels(true)}>
+                    Hamma modellar ({modelsOf(picked.type).length + readyIn(picked.type).length} ta)
+                  </Button>
+                )}
+              </>
+            )
           )}
-          {HAS_SOFT.has(picked.type) && <Dots name="Matolar" list={SOFTS} value={softOf(picked, pickedRoom)} onPick={(soft) => piece({ soft })} />}
-          {HAS_WOOD.has(picked.type) && <Dots name="Yog‘och" list={WOODS} value={woodOf(picked, pickedRoom)} onPick={(wood) => piece({ wood })} />}
+          {!picked.ready && HAS_SOFT.has(picked.type) && <Dots name="Matolar" list={SOFTS} value={softOf(picked, pickedRoom)} onPick={(soft) => piece({ soft })} />}
+          {!picked.ready && HAS_WOOD.has(picked.type) && <Dots name="Yog‘och" list={WOODS} value={woodOf(picked, pickedRoom)} onPick={(wood) => piece({ wood })} />}
           {said && <p className="error">{said}</p>}
           {!FIXED.has(picked.type) ? (
             <>
@@ -245,7 +272,7 @@ export function Designer({ house, make, onLook, single = false }: { house: House
             <p className="muted">Joyi suv va gaz quvuriga bog‘liq. Boshqa joylashuv “Joylashuv” bo‘limida.</p>
           )}
           <div className="two">
-            {same > 1 && (HAS_SOFT.has(picked.type) || HAS_WOOD.has(picked.type)) && (
+            {same > 1 && !picked.ready && (HAS_SOFT.has(picked.type) || HAS_WOOD.has(picked.type)) && (
               <Button mode="soft" onClick={alike}>
                 Hammasiga ({same} ta)
               </Button>
@@ -288,17 +315,34 @@ export function Designer({ house, make, onLook, single = false }: { house: House
             </button>
           ))}
         </div>
-        {tab === 'add' && (
+        {room && tab === 'add' && kind && (
           <>
-            <div className="strip in-card">
-              {offered.map((type) => (
-                <button key={type} type="button" className="picture-card" onClick={() => add(type)}>
-                  <img src={PICTURE(type, modelOf(house.input, type))} alt="" width="104" height="78" />
-                  {PIECES[type].name}
+            {said && <p className="error">{said}</p>}
+            <Models key={kind} type={kind} room={room} onPick={(body) => add(kind, body)} onBack={() => setKind(null)} />
+          </>
+        )}
+        {tab === 'add' && !kind && (
+          <>
+            <div className="chips line" role="group" aria-label="Mebel turi">
+              {GROUPS.filter((g) => offered.some((type) => PIECES[type].group === g.id)).map((g) => (
+                <button key={g.id} type="button" className="chip" aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? null : g.id)}>
+                  {g.name}
                 </button>
               ))}
             </div>
-            {said ? <p className="error">{said}</p> : <p className="muted">Bosing: bo‘sh joyga qo‘yiladi. O‘zgartirish uchun 3D dagi mebelga bosing.</p>}
+            <div className="model-grid">
+              {offered
+                .filter((type) => !group || PIECES[type].group === group)
+                .map((type) => (
+                  <button key={type} type="button" className="picture-card" onClick={() => (modelsOf(type).length + readyIn(type).length ? setKind(type) : add(type))}>
+                    <img src={PICTURE(type, modelOf(house.input, type))} alt="" width="104" height="78" loading="lazy" />
+                    {PIECES[type].name}
+                    <small className="muted">{Math.max(1, modelsOf(type).length) + readyIn(type).length} ta model</small>
+                  </button>
+                ))}
+            </div>
+            {said && <p className="error">{said}</p>}
+            <p className="muted">Mebel bo‘sh joyga qo‘yiladi. O‘zgartirish uchun 3D dagi mebelga bosing.</p>
           </>
         )}
         {tab === 'style' && (
