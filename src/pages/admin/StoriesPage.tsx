@@ -51,9 +51,11 @@ export function AdminStoriesPage() {
         onChange={setStatus}
       />
       {shown.length === 0 && <Empty icon={<Images size={28} aria-hidden="true" />} title="Bu yerda hozircha bo‘sh" />}
-      {shown.map((s) => (
-        <Item key={s.id} story={s} onChanged={reload} />
-      ))}
+      <div className="tiles even">
+        {shown.map((s) => (
+          <Item key={s.id} story={s} onChanged={reload} />
+        ))}
+      </div>
     </Page>
   );
 }

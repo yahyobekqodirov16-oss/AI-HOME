@@ -16,19 +16,21 @@ export function StalePage() {
   return (
     <Page title="Eskirgan narxlar" about="30 kundan oshgan yoki sanasi noma’lum. Bosing, do‘kon sahifasi ochiladi.">
       {shops.length === 0 && <Empty icon={<CircleCheck size={28} aria-hidden="true" />} title="Hamma narx yangi" />}
-      {shops.map(({ shop, old }) => (
-        <Group key={shop.id} title={`${shop.name}, ${old.length} ta`}>
-          {old.map((o) => (
-            <NavRow
-              key={o.materialId}
-              to={`/admin/shops/${shop.id}`}
-              title={data.materials.find((m) => m.id === o.materialId)?.name ?? ''}
-              about={o.undated ? 'Sanasi noma’lum' : formatDate(o.updatedAt)}
-              value={formatSom(o.price)}
-            />
-          ))}
-        </Group>
-      ))}
+      <div className="tiles">
+        {shops.map(({ shop, old }) => (
+          <Group key={shop.id} title={`${shop.name}, ${old.length} ta`}>
+            {old.map((o) => (
+              <NavRow
+                key={o.materialId}
+                to={`/admin/shops/${shop.id}`}
+                title={data.materials.find((m) => m.id === o.materialId)?.name ?? ''}
+                about={o.undated ? 'Sanasi noma’lum' : formatDate(o.updatedAt)}
+                value={formatSom(o.price)}
+              />
+            ))}
+          </Group>
+        ))}
+      </div>
     </Page>
   );
 }

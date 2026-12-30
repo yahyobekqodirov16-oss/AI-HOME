@@ -19,21 +19,23 @@ export function UnpricedPage() {
     <Page title="Narxi yo‘q materiallar" about={`${city}: ${list.length} ta. Narxni do‘kon sahifasida kiriting.`}>
       <CityPicker city={city} onChange={setCity} />
       {list.length === 0 && <Empty icon={<CircleCheck size={28} aria-hidden="true" />} title="Hammasining narxi bor" />}
-      {parts.map(
-        ([title, materials]) =>
-          materials.length > 0 && (
-            <Group key={title} title={title}>
-              {materials.map((m) => (
-                <div key={m.id} className="row">
-                  <span className="row-text">
-                    <span>{m.name}</span>
-                    <span className="muted">{m.packName}</span>
-                  </span>
-                </div>
-              ))}
-            </Group>
-          ),
-      )}
+      <div className="tiles">
+        {parts.map(
+          ([title, materials]) =>
+            materials.length > 0 && (
+              <Group key={title} title={title}>
+                {materials.map((m) => (
+                  <div key={m.id} className="row">
+                    <span className="row-text">
+                      <span>{m.name}</span>
+                      <span className="muted">{m.packName}</span>
+                    </span>
+                  </div>
+                ))}
+              </Group>
+            ),
+        )}
+      </div>
     </Page>
   );
 }

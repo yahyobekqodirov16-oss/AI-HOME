@@ -52,9 +52,11 @@ export function LabourPage() {
   const { data, reload } = useAdmin();
   return (
     <Page title="Ish haqi">
-      {data.labour.map((r) => (
-        <LabourCard key={r.id} rate={r} onSaved={reload} />
-      ))}
+      <div className="tiles even">
+        {data.labour.map((r) => (
+          <LabourCard key={r.id} rate={r} onSaved={reload} />
+        ))}
+      </div>
     </Page>
   );
 }

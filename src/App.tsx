@@ -7,6 +7,7 @@ import { useAsync } from './hooks/useAsync.js';
 import { parentOf } from './lib/back.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
+import { AdminFrame } from './pages/admin/Frame.js';
 import { AdminHome } from './pages/admin/AdminHome.js';
 import { AdminData } from './pages/admin/data.js';
 import { ImportPage } from './pages/admin/ImportPage.js';
@@ -141,7 +142,7 @@ function Screens() {
           <Route path="help" element={<HelpPage />} />
         </Route>
         {session.user.isAdmin && (
-          <Route path="/admin">
+          <Route path="/admin" element={<AdminFrame />}>
             <Route index element={<AdminHome />} />
             <Route path="leads" element={<LeadsPage />} />
             <Route path="stories" element={<AdminStoriesPage />} />
