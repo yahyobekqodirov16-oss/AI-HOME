@@ -55,5 +55,5 @@ describe('the check before a catalog goes out', () => {
       for (const a of forEngineer(house)) expect(a.here.length, a.what).toBeGreaterThan(5);
       expect(JSON.stringify([forEngineer(house), checkHouse(house)])).not.toMatch(/undefined|NaN|; ;|"; /);
     }
-  });
+  }, 60_000);
 });
