@@ -5,6 +5,9 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  ExtrudeGeometry,
+  Shape,
+  Vector2,
   Float32BufferAttribute,
   Group,
   HemisphereLight,
@@ -20,8 +23,10 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { FRONT_LOOK, columns, houseTop, wallTop } from '../../shared/drawing.js';
-import { PLINTH, SLAB, WALL, leavesOf, type House, type HouseGap } from '../../shared/house-maker.js';
+import { FRONT_LOOK, columns, hasCanopy, houseTop, wallTop } from '../../shared/drawing.js';
+import { bodies, faceOf, parapet, solids } from '../../shared/house-shape.js';
+import { pitchedRoof, roofFaces } from '../../shared/house-stages.js';
+import { archPoints, archRise, frontOf, PLINTH, SLAB, WALL, leavesOf, type House, type HouseGap } from '../../shared/house-maker.js';
 
 import { sized, type Building } from '../../shared/yard-things.js';
 import { buildYard } from './yard.js';
@@ -36,6 +41,8 @@ export function buildOutside(house: House): Group {
   const group = new Group();
   const look = FRONT_LOOK[house.input.front];
   const { roof } = house;
+  const front = frontOf(house);
+  const bricky = front.facade === 'gisht';
   const paints = new Map<string, MeshStandardMaterial>();
   let [brickMap, grainMap, roofMap]: (Texture | undefined)[] = [];
   const tiles = () => (roofMap ??= roofTexture());
@@ -44,10 +51,10 @@ export function buildOutside(house: House): Group {
   const paint = (color: string, shine = 0.9) => {
     const known = paints.get(color);
     if (known) return known;
-    const brick = color === look.wall && house.input.front === 'gishtli';
+    const brick = color === look.wall && bricky;
     const metal = color === look.roof && roof.kind !== 'flat';
     const plain = shine >= 0.9 && !color.startsWith('#9c');
-    const made = new MeshStandardMaterial({ color: brick ? '#ffffff' : color, roughness: shine, side: DoubleSide, ...(plain && { map: brick ? bricks() : metal ? tiles() : grain() }) });
+    const made = new MeshStandardMaterial({ color: brick ? (house.input.front === 'loft' ? '#c08a7c' : '#ffffff') : color, roughness: shine, side: DoubleSide, ...(plain && { map: brick ? bricks() : metal ? tiles() : grain() }) });
     paints.set(color, made);
     return made;
   };
@@ -56,14 +63,14 @@ export function buildOutside(house: House): Group {
     const geometry = new BoxGeometry(m(w), m(h), m(d));
     const mesh = new Mesh(geometry, paint(color, shine));
     mesh.position.set(m(x + w / 2 - house.w / 2), m(bottom + PLINTH + h / 2), m(y + d / 2 - house.d / 2));
-    if (color === look.wall && house.input.front === 'gishtli') realSize(geometry, mesh.position, 0.52, 0.3, m(PLINTH));
+    if (color === look.wall && bricky) realSize(geometry, mesh.position, 0.52, 0.3, m(PLINTH));
     else realSize(geometry, mesh.position, 1.6);
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   };
   const o = WALL.outer;
-  const { w, d, outerW, outerD, porch } = house;
-  block(-o, -PLINTH, -o, outerW, PLINTH, outerD, look.plinth);
+  const { d, outerW, outerD, porch } = house;
+  for (const q of bodies(house)) block(q.x, -PLINTH, q.y, q.w, PLINTH, q.d, look.plinth);
 
   house.floors.forEach((floor, i) => {
     const base = i * (ceiling + SLAB);
@@ -80,32 +87,19 @@ export function buildOutside(house: House): Group {
       }
       put(at, 0, to - at, high);
     };
-    for (const [id, y] of [
-      ['shimol', -o],
-      ['janub', d],
-    ] as const)
-      wall(
-        floor.gaps.filter((g) => g.wall === id),
-        -o,
-        w + o,
-        (a, b, len, h) => block(a, base + b, y, len, h, o, look.wall),
-      );
-    for (const [id, x] of [
-      ['garb', -o],
-      ['sharq', w],
-    ] as const)
-      wall(
-        floor.gaps.filter((g) => g.wall === id),
-        0,
-        d,
-        (a, b, len, h) => block(x, base + b, a, o, h, len, look.wall),
-      );
+    for (const x of solids(house)) {
+      const gaps = floor.gaps.filter((g) => g.wall === x.id);
+      if (x.vertical) wall(gaps, x.y, x.y + x.d, (a, b, len, h) => block(x.x, base + b, a, o, h, len, look.wall));
+      else wall(gaps, x.x, x.x + x.w, (a, b, len, h) => block(a, base + b, x.y, len, h, o, look.wall));
+    }
     // The storey is closed from above, so that one cannot look through.
-    block(0, base + ceiling, 0, w, SLAB, d, '#d9d6cf');
-    if (i === 0) block(0, -40, 0, w, 40, d, '#cfc8bb');
+    for (const q of bodies(house, -o)) {
+      block(q.x, base + ceiling, q.y, q.w, SLAB, q.d, '#d9d6cf');
+      if (i === 0) block(q.x, -40, q.y, q.w, 40, q.d, '#cfc8bb');
+    }
 
     for (const g of floor.gaps.filter((x) => x.kind !== 'door')) {
-      const outward = g.wall === 'janub' || g.wall === 'sharq' ? 1 : -1;
+      const { at: face, out: outward } = faceOf(house, g.wall);
       const [bottom, half] = [base + g.sill, g.width / 2];
       /** Placed by its middle along the wall, its depth from the outer face inwards. */
       const inset = (
@@ -118,27 +112,40 @@ export function buildOutside(house: House): Group {
         color: string,
         shine?: number,
       ) => {
-        const face = g.wall === 'janub' ? d + o : g.wall === 'sharq' ? w + o : -o;
         const across = outward > 0 ? face - deep - thick : face + deep;
         if (g.vertical) block(across, bottom + up, g.y + along, thick, h, len, color, shine);
         else block(g.x + along, bottom + up, across, len, h, thick, color, shine);
       };
       if (g.kind === 'window') {
         const bar = 60;
-        const frame = house.input.front === 'zamonaviy' ? look.trim : house.input.front === 'milliy' ? look.trim : '#f7f6f2';
+        const frame = front.frames === 'yoq' ? look.trim : '#f7f6f2';
         inset(-half, 0, g.width, g.height, 170, 20, GLASS, 0.12);
         inset(-half, 0, g.width, bar, 130, 80, frame);
         inset(-half, g.height - bar, g.width, bar, 130, 80, frame);
         for (const a of [-half, half - bar, ...Array.from({ length: leavesOf(g.width) - 1 }, (_, i) => -half + (g.width * (i + 1)) / leavesOf(g.width) - bar / 2)]) inset(a, 0, bar, g.height, 130, 80, frame);
+        if (g.arch) {
+          const arc = archPoints(g).map(([a, up]) => [a, g.height - archRise(g) + up] as const);
+          const mid = arc.length >> 1;
+          for (const [corner, side] of [[-half, arc.slice(0, mid + 1)], [half, arc.slice(mid)]] as const) {
+            const shape = new Shape([new Vector2(m(corner), m(g.height)), ...side.map(([a, up]) => new Vector2(m(a), m(up)))]);
+            const geometry = new ExtrudeGeometry(shape, { depth: m(o - 4), bevelEnabled: false });
+            const mesh = new Mesh(geometry, paint(look.wall));
+            const start = outward > 0 ? face - o + 2 : face + 2;
+            if (g.vertical) mesh.rotation.y = -Math.PI / 2;
+            mesh.position.set(m((g.vertical ? start + o - 4 : g.x) - house.w / 2), m(bottom + PLINTH), m((g.vertical ? g.y : start) - house.d / 2));
+            mesh.castShadow = true;
+            group.add(mesh);
+          }
+        }
       } else {
         inset(-half, 0, g.width, g.height, 150, 60, '#5b4636', 0.6);
         inset(half - 160, g.height / 2 - 60, 40, 160, 110, 40, '#d8c9b0', 0.3);
         if (!porch)
           for (let s = 0; s < 3; s++)
             block(g.x - half - 250 - s * 150, -150 * (s + 1), d + o, g.width + 500 + s * 300, 150, 700 + s * 300, '#b9bab8');
-        if (house.input.front === 'zamonaviy') inset(-half - 500, g.height + 120, g.width + 1000, 160, -1000, 1000, look.trim);
+        if (hasCanopy(house)) inset(-half - 500, g.height + 120, g.width + 1000, 160, -1000, 1000, look.trim);
       }
-      if (house.input.front === 'klassik' || house.input.front === 'gishtli') {
+      if (front.frames !== 'yoq') {
         const f = 120;
         inset(-half - f, g.height, g.width + 2 * f, f, -30, 30, look.trim);
         if (g.sill) inset(-half - f, -f, g.width + 2 * f, f, -30, 30, look.trim);
@@ -159,13 +166,7 @@ export function buildOutside(house: House): Group {
 
   const top = wallTop(house);
   if (roof.kind === 'flat') {
-    for (const [x, y, len, deep] of [
-      [-o - 60, -o - 60, outerW + 120, 250],
-      [-o - 60, d + o + 60 - 250, outerW + 120, 250],
-      [-o - 60, -o + 190, 250, outerD - 380],
-      [w + o + 60 - 250, -o + 190, 250, outerD - 380],
-    ] as const)
-      block(x, top, y, len, roof.height, deep, look.roof);
+    for (const q of parapet(house, 250, 60)) block(q.x, top, q.y, q.w, roof.height, q.d, look.roof);
   } else {
     const e = roof.eaves;
     const [x0, x1, z0, z1] = [-outerW / 2 - e, outerW / 2 + e, -outerD / 2 - e, outerD / 2 + e];
@@ -188,6 +189,20 @@ export function buildOutside(house: House): Group {
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
     };
+    const made = house.notches.length ? pitchedRoof(house) : null;
+    if (made) {
+      for (const q of roofFaces(made)) {
+        const put = (u: number, s: number) => [q.low[0] + q.along[0] * u + q.up[0] * s - house.w / 2, low + s * made.slope, q.low[1] + q.along[1] * u + q.up[1] * s - house.d / 2];
+        const cells = q.seen.slice(1).flatMap((n, i) => {
+          const p = q.seen[i]!;
+          const [k1, k2, k3, k4] = [put(p.at, p.from), put(n.at, n.from), put(n.at, n.to), put(p.at, p.to)];
+          return [[k1, k2, k3], [k1, k3, k4]];
+        });
+        faces(cells, look.roof, q.along[0] === 0);
+      }
+      for (const q of bodies(house, e - 10)) block(q.x, top - 24, q.y, q.w, 20, q.d, '#8d857a');
+      return group;
+    }
     const { a, b, c, d: f, l, r } = corner;
     faces(
       [

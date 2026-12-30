@@ -15,7 +15,7 @@ function centred(house: House, floor: HouseFloor) {
   const half = floor.walls.find((w) => w.outer)!.thickness / 2;
   const across = floor.walls.filter((w) => !w.outer && w.y1 === w.y2).map((w) => w.y1);
   const reach = (y: number) => [-half, house.d + half, ...across].reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
-  const upright = [-half, house.w + half, ...floor.walls.filter((w) => !w.outer && w.x1 === w.x2).map((w) => w.x1)];
+  const upright = [-half, house.w + half, ...floor.walls.filter((w) => w.x1 === w.x2).map((w) => w.x1)];
   const reachX = (x: number) => upright.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
   return floor.walls.map((w) =>
     w.outer ? w : w.x1 === w.x2 ? { ...w, y1: reach(w.y1), y2: reach(w.y2) } : { ...w, x1: reachX(w.x1), x2: reachX(w.x2) },

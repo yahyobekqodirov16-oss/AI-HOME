@@ -5,7 +5,7 @@
 import { box, chain, fit, levelMark, metres, opening, type Ink, type OpeningType, type Shape, type Sheet } from './drawing.js';
 import { formatNumber } from './format.js';
 import { DOOR, FRAME, RAIL_STEP, doorParts, layerText, sashes, windowParts, type Detail, type Layer, type LayerLook } from './house-details.js';
-import { ENTRY_STEPS, PLINTH, SLAB, STAIR, WALL, type House, type Tall } from './house-maker.js';
+import { ENTRY_STEPS, PLINTH, SLAB, STAIR, WALL, archPoints, archRise, type House, type Tall } from './house-maker.js';
 import { LINTEL } from './house-stages.js';
 import { BRICK, CONCRETE, SAND, SOIL, STEEL, WOOD, line, note, text } from './stage-drawings.js';
 
@@ -69,6 +69,12 @@ export function windowSheet(type: OpeningType): Sheet {
     if (tilts) shapes.push(line(gx, gy + gh, gx + gw / 2, gy, 'soft', w, true), line(gx + gw, gy + gh, gx + gw / 2, gy, 'soft', w, true));
     if (!hinge) shapes.push(line(gx + gw / 2 - s, gy + gh / 2, gx + gw / 2 + s, gy + gh / 2, 'soft', w), line(gx + gw / 2, gy + gh / 2 - s, gx + gw / 2, gy + gh / 2 + s, 'soft', w));
   });
+  if (type.arch) {
+    // The corners over the arch are laid with brick under the straight lintel.
+    const top = archPoints(type).map(([a, up]): [number, number] => [W / 2 + a, -H + archRise(type) - up]);
+    const mid = Math.floor(top.length / 2);
+    for (const [corner, side] of [[[0, -H], top.slice(0, mid + 1)], [[W, -H], top.slice(mid)]] as [[number, number], [number, number][]][]) shapes.push({ t: 'poly', points: [corner, ...side], fill: BRICK, ...ink(w * 1.2) });
+  }
   shapes.push(box(-50, 0, W + 100, 25, { fill: METAL, ...ink() }));
   shapes.push(
     ...chain([g, ...Array.from({ length: p.count }, (_, i) => g + (i + 1) * p.leaf)], -H - s * 2.2, false, s),

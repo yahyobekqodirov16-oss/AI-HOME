@@ -2,8 +2,9 @@
 import { calculateWith, CALCULATORS, type CalcLine } from './calculators.js';
 import { FLOORS, WALLS, by, lookOf } from './house-look.js';
 import { FRONT_LOOK, areaText, roomNumber, sizeText, wallTop } from './drawing.js';
-import { PLINTH, WALL, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
+import { frontOf, PLINTH, WALL, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
 import { bricks, masonry, mortar, pitchedRoof } from './house-stages.js';
+import { faces, footprint, perimeter, type FaceSide } from './house-shape.js';
 import { RAW_MATERIALS } from './raw-materials.js';
 
 export interface RoomRow {
@@ -125,11 +126,11 @@ export function houseAreas(house: House): HouseAreas {
   const outside = sum(house.floors.flatMap((f) => f.gaps.filter((g) => g.kind !== 'door').map((g) => m2(g.width * g.height))));
   return {
     living: sum(roomRows(house).map((r) => r.floor)),
-    built: m2(house.outerW * house.outerD),
+    built: m2(footprint(house)),
     outerWall: total(WALL.outer),
     middleWall: total(WALL.middle),
     partWall: total(WALL.part),
-    facade: m2(2 * (house.outerW + house.outerD) * wallTop(house)) - outside,
+    facade: m2(perimeter(house) * wallTop(house)) - outside,
   };
 }
 
@@ -162,7 +163,7 @@ export function quantities(house: House): QuantityGroup[] {
   const tile = sum(tiled.map((r) => r.floor)) + bathWall;
   const glue = run('yelim', { area: tile });
   const look = FRONT_LOOK[house.input.front];
-  const brickFront = house.input.front === 'gishtli';
+  const { facade } = frontOf(house);
   return [
     {
       name: 'Devorlar',
@@ -195,8 +196,20 @@ export function quantities(house: House): QuantityGroup[] {
     {
       name: 'Tashqi pardoz',
       about: `${look.finish}. Fasad maydoni ${areaText(areas.facade * 1e6)}, eshik va derazasiz.`,
-      lines: brickFront
+      lines:
+        facade === 'gisht'
         ? [{ name: 'Fasad maydoni, pardoz g‘isht uchun', value: areas.facade, unit: 'm²', digits: 1, packs: '' }]
+        : facade === 'yogoch'
+          ? [
+              { name: 'Fasad taxtasi (planken), 10% zaxira', value: areas.facade * 1.1, unit: 'm²', digits: 1, packs: '' },
+              { name: 'Taxta ostidagi reyka 50 × 50, har 600 mm', value: (areas.facade / 0.6) * 1.1, unit: 'm', digits: 0, packs: '' },
+              { name: 'Shamoldan himoya plyonkasi', value: areas.facade * 1.15, unit: 'm²', digits: 1, packs: '' },
+            ]
+          : facade === 'tosh'
+            ? [
+                { name: 'Travertin plita, 10% zaxira', value: areas.facade * 1.1, unit: 'm²', digits: 1, packs: '' },
+                pick(run('suvoq', { area: areas.facade, layer: 20 }), 'Sementli bo‘lsa', 'Tosh ostiga sementli suvoq, 20 mm'),
+              ]
         : [
             pick(run('suvoq', { area: areas.facade, layer: 20 }), 'Sementli bo‘lsa', 'Sementli suvoq, 20 mm'),
             { ...pick(run('boyoq', { area: areas.facade }), 'Bo‘yoq', 'Fasad bo‘yog‘i, 2 qavat'), packs: '' },
@@ -246,13 +259,15 @@ export interface FacadeRow {
 export function facadeRows(house: House): FacadeRow[] {
   return (
     [
-      ['Old', 'janub', house.outerW],
-      ['Orqa', 'shimol', house.outerW],
-      ['O‘ng yon', 'sharq', house.outerD],
-      ['Chap yon', 'garb', house.outerD],
-    ] as const
-  ).map(([name, wall, width]) => {
-    const own = house.floors.flatMap((f) => f.gaps.filter((g) => g.wall === wall));
+      ['Old', 'old'],
+      ['Orqa', 'orqa'],
+      ['O‘ng yon', 'ong'],
+      ['Chap yon', 'chap'],
+    ] as const satisfies readonly (readonly [string, FaceSide])[]
+  ).map(([name, side]) => {
+    const walls = faces(house).filter((x) => x.side === side);
+    const width = sum(walls.map((x) => x.to - x.from));
+    const own = house.floors.flatMap((f) => f.gaps.filter((g) => walls.some((x) => x.id === g.wall)));
     const whole = m2(width * wallTop(house));
     const open = sum(own.map((g) => m2(g.width * g.height)));
     return { name, width: width / 1000, whole, holes: open, net: whole - open, plinth: m2(width * PLINTH) };
@@ -273,7 +288,7 @@ export function outsideExtras(house: House): QuantityLine[] {
       digits: 1,
       packs: '',
     },
-    { name: 'Uy atrofi beton yo‘lagi, 1 m', value: m2(2 * (house.outerW + house.outerD + 2000) * 1000), unit: 'm²', digits: 1, packs: '' },
+    { name: 'Uy atrofi beton yo‘lagi, 1 m', value: m2((perimeter(house) + 4000) * 1000), unit: 'm²', digits: 1, packs: '' },
     ...(roof?.gable ? [{ name: 'Fronton pardozi', value: roof.gable, unit: 'm²', digits: 1, packs: '2 ta' }] : []),
   ];
 }

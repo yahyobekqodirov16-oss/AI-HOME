@@ -1,4 +1,5 @@
 /** Drawings of the plot with its garden, the pipes in the ground, the sun, and heating, water and electricity on every storey. */
+import { outline } from './house-shape.js';
 import { SMALL, box, chain, columns, fit, furniture, metres, opening, roomNumber, scaled, sizeText, type Ink, type Shape, type Sheet } from './drawing.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { PLACE, SIDE_NAME, electricPlan, heatPlan, northTurn, radiators, streetOf, sunDays, waterPlan, type Edge, type Line, type Socket } from './systems.js';
@@ -266,7 +267,7 @@ function base(house: House, index: number): Shape[] {
     shapes.push(box(-o, house.d + o, house.outerW, house.porch, { fill: 'paper', stroke: '#c4c4c4', width: 16 }));
     for (const x of columns(house)) shapes.push(box(x - 125, house.d + o + house.porch - 325, 250, 250, { fill: '#c9c9c9' }));
   }
-  shapes.push(box(-o, -o, house.outerW, house.outerD, { fill: '#c9c9c9' }));
+  shapes.push({ t: 'poly', points: outline(house), fill: '#c9c9c9' });
   for (const r of floor.rooms) shapes.push(box(r.x, r.y, r.w, r.d, { fill: 'paper' }));
   for (const r of floor.rooms.filter((x) => x.use === 'stairs')) shapes.push(box(r.x, r.y + r.d - 5, r.w, WALL.middle + 10, { fill: 'paper' }));
   shapes.push(...floor.items.flatMap(furniture).map(pale));

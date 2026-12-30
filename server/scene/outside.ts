@@ -1,7 +1,9 @@
 /** The house from outside for the catalog pictures: the same walls, openings, veranda and roof as on the drawings, with the small parts that make it look real. */
 import { ExtrudeGeometry, Matrix4, Shape, Vector2 } from 'three';
 import { columns, wallTop } from '../../shared/drawing.js';
-import { ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
+import { bodies, faceOf, outline, parapet, ring, solids, wings } from '../../shared/house-shape.js';
+import { pitchedRoof, roofFaces } from '../../shared/house-stages.js';
+import { archPoints, archRise, frontOf, ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
 import type { Stage } from './stage.js';
 
 const o = WALL.outer;
@@ -22,9 +24,8 @@ export function wallPieces(gaps: HouseGap[], from: number, to: number, high: num
 
 /** A window or a door seen from outside and from inside: `along` from its middle, `deep` from the outer face inwards. */
 export function openingParts(st: Stage, house: House, g: HouseGap, base: number, curtains: boolean, glass = true): void {
-  const { w, d } = house;
-  const outward = g.wall === 'janub' || g.wall === 'sharq' ? 1 : -1;
-  const face = g.wall === 'janub' ? d + o : g.wall === 'sharq' ? w + o : -o;
+  const { d } = house;
+  const { at: face, out: outward } = faceOf(house, g.wall);
   const half = g.width / 2;
   const bottom = base + g.sill;
   const put = (material: string, along: number, up: number, deep: number, len: number, h: number, thick: number, round = 0) => {
@@ -32,7 +33,8 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
     if (g.vertical) st.box(material, across, bottom + up, g.y + along, thick, h, len, round);
     else st.box(material, g.x + along, bottom + up, across, len, h, thick, round);
   };
-  const front = house.input.front;
+  const { frames, porch } = frontOf(house);
+  const rich = frames === 'boy';
   if (g.kind === 'window') {
     const [bar, thick, deep] = [62, 74, 130];
     const n = leavesOf(g.width);
@@ -49,6 +51,28 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
       put('frame', a, bar, deep + 14, s, g.height - 2 * bar, thick - 8, 5);
       put('frame', b - s, bar, deep + 14, s, g.height - 2 * bar, thick - 8, 5);
       if (glass) put('glass', a + s, bar + s, deep + 40, b - a - 2 * s, g.height - 2 * bar - 2 * s, 4);
+    }
+    if (g.arch) {
+      // The opening stays straight for the lintel: its upper corners are laid with brick and plastered.
+      const rise = archRise(g);
+      const arc = archPoints(g, 24).map(([a, up]): [number, number] => [a, g.height - rise + up]);
+      const mid = arc.length >> 1;
+      const lay = (points: [number, number][], material: string, deep: number, thick: number) => {
+        const across = outward > 0 ? face - deep : face + deep;
+        // Depth goes inwards: the drawn shape is pushed from its outer side.
+        const turn = g.vertical ? new Matrix4().makeRotationY(-Math.PI / 2) : new Matrix4();
+        st.profile(material, points, thick, new Matrix4().makeTranslation(g.vertical ? (outward > 0 ? across : across + thick) : g.x, bottom, g.vertical ? g.y : outward > 0 ? across - thick : across).multiply(turn));
+      };
+      for (const [corner, side] of [[[-half, g.height], arc.slice(0, mid + 1)], [[half, g.height], arc.slice(mid)]] as [[number, number], [number, number][]][]) {
+        lay([corner, ...side], 'wall', 0, o - 20);
+        lay([corner, ...side], 'inner', o - 20, 20);
+      }
+      // The frame follows the arch.
+      for (let i = 1; i < arc.length; i++) {
+        const [[a1, u1], [a2, u2]] = [arc[i - 1]!, arc[i]!];
+        const k = (u: number) => (u - (g.height - rise)) / rise;
+        lay([[a1, u1], [a2, u2], [a2 * 0.92, u2 - bar * (0.4 + 0.6 * k(u2))], [a1 * 0.92, u1 - bar * (0.4 + 0.6 * k(u1))]], 'frame', deep, thick);
+      }
     }
     // Sills: metal outside, a white board inside.
     put('paintedSteel', -half - 40, -26, -55, g.width + 80, 26, deep + 55, 5);
@@ -72,23 +96,23 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
         st.box('concrete', x, up, d + o, wide, 124, deep);
         st.box('marble', x - 15, up + 124, d + o, wide + 30, 26, deep + 15, 6);
       }
-    if (front !== 'milliy') {
+    if (!porch) {
       // A canopy over the door.
-      put(front === 'klassik' ? 'trim' : 'paintedSteel', -half - 500, g.height + 150, -1100, g.width + 1000, 140, 1100, 8);
+      put(rich ? 'trim' : 'paintedSteel', -half - 500, g.height + 150, -1100, g.width + 1000, 140, 1100, 8);
       put('soffit', -half - 480, g.height + 138, -1080, g.width + 960, 12, 1070);
     }
   }
-  if (front === 'klassik' || front === 'gishtli') {
+  if (frames !== 'yoq') {
     const f = 130;
     for (const a of [-half - f, half]) put('trim', a, -(g.sill ? 26 : 0), -32, f, g.height + 26, 34, 4);
     put('trim', -half - f - 30, g.height, -50, g.width + 2 * f + 60, f, 52, 8);
-    if (front === 'klassik') {
+    if (rich) {
       put('trim', -half - f - 60, g.height + f, -85, g.width + 2 * f + 120, 45, 87, 8);
       put('trim', -90, g.height + 6, -72, 180, f - 6, 40, 8);
     }
     if (g.sill) put('trim', -half - f - 30, -26 - 70, -60, g.width + 2 * f + 60, 70, 62, 8);
   }
-  if (front === 'milliy' && g.kind === 'window') {
+  if (porch && frames === 'yoq' && g.kind === 'window') {
     // A narrow carved frame around the window.
     const f = 95;
     for (const a of [-half - f, half]) put('trim', a, -20, -22, f, g.height + 20 + f, 24, 6);
@@ -100,8 +124,9 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
 /** Cloth with folds on both sides of a window and a thin one across it, on the side of the room. */
 export function curtainAt(st: Stage, house: House, g: HouseGap, base: number, cloth = 'curtain', sheer = true): void {
   if (g.height < 1000) return;
-  const inner = g.wall === 'janub' ? house.d - 110 : g.wall === 'sharq' ? house.w - 110 : 110;
-  const way = g.wall === 'janub' || g.wall === 'sharq' ? -1 : 1;
+  const face = faceOf(house, g.wall);
+  const inner = face.at - face.out * (o + 110);
+  const way = -face.out;
   const [top, wide] = [base + g.sill + g.height + 190, g.width / 2 + 260];
   const put = (along: number, up: number, out: number): Vec => (g.vertical ? [inner + way * out, up, g.y + along] : [g.x + along, up, inner + way * out]);
   st.rod('brass', put(-wide - 60, top, 0), put(wide + 60, top, 0), 13);
@@ -154,18 +179,14 @@ function roof(st: Stage, house: House): void {
   const top = wallTop(house);
   if (r.kind === 'flat') {
     // A parapet with a metal cap, the roof itself lies behind it.
-    for (const [x, y, len, deep] of [
-      [-o - 60, -o - 60, outerW + 120, 250],
-      [-o - 60, d + o + 60 - 250, outerW + 120, 250],
-      [-o - 60, -o + 190, 250, outerD - 380],
-      [w + o + 60 - 250, -o + 190, 250, outerD - 380],
-    ] as const) {
+    for (const { x, y, w: len, d: deep } of parapet(house, 250, 60)) {
       st.box('roof', x, top, y, len, r.height - 40, deep);
       st.box('paintedSteel', x - 20, top + r.height - 40, y - 20, len + 40, 40, deep + 40, 6);
     }
-    st.box('gravel', -o + 190, top, -o + 190, outerW - 380, 90, outerD - 380);
+    for (const q of bodies(house, -190)) st.box('gravel', q.x, top, q.y, q.w, 90, q.d);
     return;
   }
+  if (house.notches.length) return valleyRoof(st, house);
   const e = r.eaves;
   const [cx, cy] = [w / 2, d / 2];
   const [x0, x1, z0, z1] = [cx - outerW / 2 - e, cx + outerW / 2 + e, cy - outerD / 2 - e, cy + outerD / 2 + e];
@@ -215,6 +236,71 @@ function roof(st: Stage, house: House): void {
     const [vx, vy] = [bath.x + bath.w / 2, cy - outerD * 0.18];
     st.box('wall', vx - 260, top + r.height * 0.35, vy - 260, 520, r.height * 0.65 + 500, 520);
     st.box('paintedSteel', vx - 330, top + r.height + 500, vy - 330, 660, 50, 660, 8);
+  }
+}
+/** A roof with valleys, over a house with a notch: every slope is cut exactly where the next one comes over it. */
+function valleyRoof(st: Stage, house: House): void {
+  const made = pitchedRoof(house);
+  if (!made) return;
+  const top = wallTop(house);
+  const [low, e] = [top + 30, house.roof.eaves];
+  const k = Math.hypot(1, made.slope);
+  for (const f of roofFaces(made)) {
+    const long = f.seen.at(-1)!.at;
+    const step = 185 / 6;
+    // Places along the eave: every sixth of a wave, and where the cut turns.
+    const places = [...new Set([...Array.from({ length: Math.ceil(long / step) + 1 }, (_, i) => Math.min(long, i * step)), ...f.seen.map((q) => q.at)])].sort((a, b) => a - b);
+    let part = 0;
+    const cut = places.map((u) => {
+      while (part < f.seen.length - 2 && u > f.seen[part + 1]!.at) part++;
+      const [a, b] = [f.seen[part]!, f.seen[part + 1]!];
+      const t = (u - a.at) / (b.at - a.at || 1);
+      return [a.from + (b.from - a.from) * t, a.to + (b.to - a.to) * t] as const;
+    });
+    const deep = Math.max(...f.seen.map((q) => q.to));
+    const rows = Math.max(1, Math.round((deep * k) / 350));
+    const point = (i: number, s: number, lift: number): Vec => {
+      const own = Math.max(cut[i]![0], Math.min(cut[i]![1], s));
+      const u = places[i]!;
+      const h = 24 * Math.pow(0.5 + 0.5 * Math.cos((u / 185) * 2 * Math.PI), 1.4) + lift;
+      const back = (h * made.slope) / k;
+      return [f.low[0] + f.along[0] * u + f.up[0] * (own - back), low + own * made.slope + h / k, f.low[1] + f.along[1] * u + f.up[1] * (own - back)];
+    };
+    const n = places.length - 1;
+    for (let q = 0; q < rows; q++) {
+      const [s0, s1] = [(deep * q) / rows, (deep * (q + 1)) / rows];
+      if (cut.every(([from, to]) => to - from < 1 || s1 <= from || s0 >= to)) continue;
+      st.sheet('roof', n, 1, (u, v) => point(Math.round(u * n), v ? s1 : s0, v ? 2 : 20));
+      st.sheet('roof', n, 1, (u, v) => point(Math.round(u * n), s0, v ? 20 : 0));
+    }
+  }
+  for (const l of made.lines) {
+    const lift = l.kind === 'yondova' ? 6 : 18;
+    const wide = l.kind === 'yondova' ? 60 : 95;
+    st.rod(l.kind === 'yondova' ? 'paintedSteel' : 'roof', [l.a[0], low + l.a[2] + lift, l.a[1]], [l.b[0], low + l.b[2] + lift, l.b[1]], wide, wide, 10);
+  }
+  for (const q of bodies(house, e - 20)) st.box('soffit', q.x, top - 20, q.y, q.w, 20, q.d);
+  const g = 62;
+  const edge = outline(house, e);
+  edge.forEach(([x, y], i) => {
+    const [nx, ny] = edge[(i + 1) % edge.length]!;
+    const long = Math.hypot(nx - x, ny - y);
+    const [ox, oy] = [((ny - y) / long) * (g + 14), (-(nx - x) / long) * (g + 14)];
+    st.bar('trim', [x, top - 40, y], [nx, top - 40, ny], 30, 160);
+    st.rod('paintedSteel', [x + ox, low - 42, y + oy], [nx + ox, low - 42, ny + oy], g, g, 12);
+  });
+  const row = wings(house);
+  for (const [x, z, way] of [[-o + 120, house.d + o + 60, 1], [house.w + o - 120, house.d + o + 60, 1], [row[0]![0] + 120, -o - 60, -1], [row.at(-1)![1] - 120, -o - 60, -1]] as const) {
+    st.rod('paintedSteel', [x, low - 60, z + way * (e - 20)], [x, low - 420, z], 42);
+    st.rod('paintedSteel', [x, low - 420, z], [x, -PLINTH + 200 + (house.porch && way > 0 ? PLINTH : 0), z], 42);
+  }
+  const bath = house.floors[0]?.rooms.find((q) => q.use === 'bathroom');
+  if (bath) {
+    const [vx, vy] = [bath.x + bath.w / 2, bath.y + bath.d / 2];
+    const foot = top + made.rise(vx, vy) - 300;
+    const head = top + house.roof.height + 500;
+    st.box('wall', vx - 260, foot, vy - 260, 520, head - foot, 520);
+    st.box('paintedSteel', vx - 330, head, vy - 330, 660, 50, 660, 8);
   }
 }
 const gable = (wide: number, high: number, thick: number) => new ExtrudeGeometry(new Shape([new Vector2(0, 0), new Vector2(wide, 0), new Vector2(wide / 2, high)]), { depth: thick, bevelEnabled: false });
@@ -272,31 +358,36 @@ function veranda(st: Stage, house: House): void {
 /** Zero is the floor of the ground storey: put the stage at PLINTH before. */
 export function outside(st: Stage, house: House): void {
   const { ceiling } = house.tall;
-  const { w, d, outerW, outerD } = house;
+  const { w, d } = house;
   const front = house.input.front;
-  st.box('plinth', -o - 40, -PLINTH - 100, -o - 40, outerW + 80, PLINTH + 70, outerD + 80);
-  st.box('trim', -o - 70, -40, -o - 70, outerW + 140, 40, outerD + 140, 10);
+  const { facade, frames } = frontOf(house);
+  const rows = wings(house);
+  for (const q of bodies(house, 40)) st.box('plinth', q.x, -PLINTH - 100, q.y, q.w, PLINTH + 70, q.d);
+  for (const q of bodies(house, 70)) st.box('trim', q.x, -40, q.y, q.w, 40, q.d, 10);
   house.floors.forEach((floor: HouseFloor, i) => {
     const base = i * (ceiling + SLAB);
     const high = ceiling + SLAB;
-    for (const [id, y] of [['shimol', -o], ['janub', d]] as const)
-      wallPieces(floor.gaps.filter((g) => g.wall === id), -o, w + o, high, (a, b, len, h) => st.box('wall', a, base + b, y, len, h, o));
-    for (const [id, x] of [['garb', -o], ['sharq', w]] as const)
-      wallPieces(floor.gaps.filter((g) => g.wall === id), 0, d, high, (a, b, len, h) => st.box('wall', x, base + b, a, o, h, len));
-    st.box('ceiling', 0, base + ceiling, 0, w, SLAB, d);
-    if (i === 0) st.box('laminate', 0, -40, 0, w, 40, d);
+    for (const x of solids(house)) {
+      const gaps = floor.gaps.filter((g) => g.wall === x.id);
+      if (x.vertical) wallPieces(gaps, x.y, x.y + x.d, high, (a, b, len, h) => st.box('wall', x.x, base + b, a, o, h, len));
+      else wallPieces(gaps, x.x, x.x + x.w, high, (a, b, len, h) => st.box('wall', a, base + b, x.y, len, h, o));
+    }
+    for (const q of bodies(house, -o)) {
+      st.box('ceiling', q.x, base + ceiling, q.y, q.w, SLAB, q.d);
+      if (i === 0) st.box('laminate', q.x, -40, q.y, q.w, 40, q.d);
+    }
     // Simple inner walls, so that one does not look through the house.
     for (const x of floor.walls.filter((k) => !k.outer)) {
       const t = x.thickness / 2;
       st.box('inner', Math.min(x.x1, x.x2) - (x.x1 === x.x2 ? t : 0), base, Math.min(x.y1, x.y2) - (x.y1 === x.y2 ? t : 0), Math.abs(x.x2 - x.x1) || 2 * t, ceiling, Math.abs(x.y2 - x.y1) || 2 * t);
     }
     for (const g of floor.gaps.filter((x) => x.kind !== 'door')) openingParts(st, house, g, base, true);
-    if (i > 0 && front !== 'gishtli') {
+    if (i > 0 && (facade === 'boyoq' || facade === 'tosh')) {
       // A belt between the storeys.
-      for (const [x, y, len, deep] of [[-o - 45, -o - 45, outerW + 90, 45], [-o - 45, d + o, outerW + 90, 45], [-o - 45, -o, 45, outerD], [w + o, -o, 45, outerD]] as const) st.box('trim', x, base - 170, y, len, 130, deep, 8);
+      for (const q of ring(house, 45)) st.box('trim', q.x, base - 170, q.y, q.w, 130, q.d, 8);
     }
   });
-  if (front === 'zamonaviy') {
+  if (front === 'zamonaviy' || front === 'hitek' || front === 'skandinav') {
     // Wooden cladding between the windows of the front.
     const windows = house.floors.flatMap((f, i) => f.gaps.filter((g) => g.wall === 'janub' && g.kind === 'window' && g.height > 1000).map((g) => ({ g, i })));
     const first = windows.at(-1);
@@ -305,15 +396,16 @@ export function outside(st: Stage, house: House): void {
       for (let x = right + 60; x < Math.min(w + o - 60, right + 1500); x += 95) st.box('accent', x, first.i * (ceiling + SLAB) + first.g.sill - 20, d + o, 70, first.g.height + 40, 32, 5);
     }
   }
-  if (front === 'klassik') {
+  if (frames === 'boy') {
     const top = wallTop(house);
-    for (const x of [-o - 50, w + o - 250])
-      for (const [y, deep] of [[d + o, 50], [-o - 50, 50]] as const) {
+    for (const [k, y] of [d + o, -o - 50].entries())
+      for (const x of k ? [rows[0]![0] - 50, rows.at(-1)![1] - 250] : [-o - 50, w + o - 250]) {
+        const deep = 50;
         st.box('trim', x, 0, y, 300, top - 60, deep, 6);
         st.box('trim', x - 40, top - 260, y - 20, 380, 90, deep + 40, 10);
         st.box('trim', x - 40, 0, y - 20, 380, 220, deep + 40, 10);
       }
-    for (const [k, more] of [40, 80, 130].entries()) for (const [x, y, len, deep] of [[-o - more, -o - more, outerW + 2 * more, more], [-o - more, d + o, outerW + 2 * more, more], [-o - more, -o, more, outerD], [w + o, -o, more, outerD]] as const) st.box('trim', x, top - 200 + k * 60, y, len, 60, deep, 6);
+    for (const [k, more] of [40, 80, 130].entries()) for (const q of ring(house, more)) st.box('trim', q.x, top - 200 + k * 60, q.y, q.w, 60, q.d, 6);
   }
   veranda(st, house);
   roof(st, house);

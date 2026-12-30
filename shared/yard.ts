@@ -3,6 +3,7 @@
  * sewage. Millimetres on the plot: (0, 0) is the far left corner, y grows towards the street. The drawings, the 3D
  * pictures and the list of materials all read this one model.
  */
+import { footprint } from './house-shape.js';
 import { formatNumber } from './format.js';
 import { WALL, type House } from './house-maker.js';
 import { APRON, THINGS, isBuilding, sized, type Building, type ThingKind } from './yard-things.js';
@@ -81,6 +82,8 @@ export interface Yard {
   W: number;
   D: number;
   house: { x: number; y: number; w: number; d: number };
+  /** Ground under the house and its veranda, mm²: less than its rectangle where there is a notch. */
+  built: number;
   /** Depths of the strips outside the fence, from the fence outwards. */
   street: { garden: number; walk: number; ditch: number; road: number };
   fence: { height: number; frontHeight: number; thick: number };
@@ -219,6 +222,11 @@ export function makeYard(house: House): Yard {
     area('yo‘lak', 'Otmostka', x0, y0, Math.min(x + w, W - 200) - x0, Math.min(y + d, D) - y0);
   }
 
+  // The free place inside the outline of the house is a small paved court.
+  for (const n of house.notches) {
+    const [[ax, ay], [bx, by]] = [put(n.x1, -WALL.outer), put(n.x2, n.y2)];
+    area('maydon', 'Ichki hovlicha', Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
+  }
   const back = p.back;
   // The seat under the vine, near the kitchen side.
   const seat = { w: THINGS.ishkom.w, d: THINGS.ishkom.d };
@@ -460,6 +468,7 @@ export function makeYard(house: House): Yard {
     W,
     D,
     house: home,
+    built: footprint(house) + house.outerW * house.porch,
     street,
     fence: { height: 2000, frontHeight: 2200, thick: 250 },
     gates,
@@ -490,7 +499,7 @@ export interface YardAreas {
 }
 export function yardAreas(yard: Yard): YardAreas {
   const plot = (yard.W * yard.D) / 1e6;
-  const house = (yard.house.w * yard.house.d) / 1e6;
+  const house = yard.built / 1e6;
   const own = yard.areas.filter((a) => a.y < yard.D);
   // The path crosses the blind area, that part counts once.
   const paths = own.filter((a) => a.kind === 'maydon' || a.kind === 'yo‘lak');

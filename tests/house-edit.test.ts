@@ -83,7 +83,9 @@ describe('doors and windows', () => {
     const next = after(house, addWindow(house, 'mehmon', r.x + r.w - 600));
     expect(next.floors[0]!.gaps.filter((g) => g.id.startsWith('mehmon-deraza'))).toHaveLength(2);
     expect(mistakes(next)).toEqual([]);
-    expect(removeWindow(next, 'mehmon-deraza')).toBeNull();
+    const one = after(next, removeWindow(next, 'mehmon-deraza'));
+    expect(one.floors[0]!.gaps.filter((g) => g.id.startsWith('mehmon-deraza')).length).toBe(1);
+    expect(removeWindow(one, 'mehmon-deraza')).toBeNull();
     expect(gap(after(next, removeWindow(next, 'mehmon-deraza2')), 'mehmon-deraza2')).toBeUndefined();
   });
   it('a window gets another width', () => {
