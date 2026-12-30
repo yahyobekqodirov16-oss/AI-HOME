@@ -1922,3 +1922,18 @@ progress.wide::-moz-progress-bar {
 .front-pick {
   flex: 0 0 180px;
 }
+
+/* The cars of the yard: a round sample of the paint before its name. */
+.car-choice {
+  padding: 4px 16px 16px;
+}
+.car-choice > .chip {
+  justify-self: start;
+  align-self: flex-start;
+}
+.car-colour {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}

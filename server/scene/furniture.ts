@@ -80,8 +80,8 @@ const PAINTS: Record<Exclude<Paint, 'soft' | 'quiet' | 'wood'>, string> = {
   leaf: 'leaf', clay: 'clay', straw: 'straw', stone: 'stone', water: 'tank', red: 'book1', blue: 'book2', sand: 'book3', green: 'book4',
 };
 /** The same bodies as on the phone, in real cloth and wood. */
-function body(st: Stage, blocks: Block[], tone: Tone): void {
-  const paint: Record<Paint, string> = { ...PAINTS, soft: tone.cloth2, quiet: tone.cloth, wood: tone.wood };
+export function body(st: Stage, blocks: Block[], tone: Tone, own: Partial<Record<Paint, string>> = {}): void {
+  const paint: Record<Paint, string> = { ...PAINTS, soft: tone.cloth2, quiet: tone.cloth, wood: tone.wood, ...own };
   for (const b of blocks) {
     const material = paint[b.paint];
     const [lean, spin, roll] = [b.lean ?? 0, b.spin ?? 0, b.roll ?? 0];

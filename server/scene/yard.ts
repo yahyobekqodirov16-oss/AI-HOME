@@ -6,6 +6,7 @@ import { placeOnPlot } from '../../shared/drawing.js';
 import { blocksOfBuilding, planOf } from '../../shared/buildings.js';
 import { isBuilding, type Building } from '../../shared/yard-things.js';
 import { DRIVE, cutOut, makeYard, type Rect4, type Yard, type YardGate, type YardShed } from '../../shared/yard.js';
+import { COVERS, car, extra } from './yard-extras.js';
 import { looks } from './looks.js';
 import { outside } from './outside.js';
 import { Stage, type SceneFile } from './stage.js';
@@ -122,7 +123,6 @@ function shed(st: Stage, s: YardShed, side: 'left' | 'right'): void {
     for (let k = 0; k < 7; k++) st.box('trim', x - 100 + ((w + 120) * k) / 6, h + 180, y - 120, 80, 110, d + 240, 5);
     st.box('soffit', x - 200, h + 290, y - 220, w + 400, 26, d + 440);
     st.box('roof', x - 230, h + 316, y - 250, w + 460, 60, d + 500, 8);
-    st.model('covered_car', x + w / 2, BED, y + d / 2, 180);
   }
   if (s.kind === 'ayvoncha') {
     for (const px of [x + 60, x + w - 180]) for (const py of [y + 60, y + d / 2 - 60, y + d - 180]) st.box('trim', px, 0, py, 120, h - 150, 120, 10);
@@ -223,6 +223,7 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
   const hard: Rect4[] = [[0, 0, W, 200], [0, 0, 200, D], [W - 200, 0, 200, D], [0, D - 250, W, 250], [yard.house.x, yard.house.y, yard.house.w, yard.house.d]];
   for (const a of yard.areas) if (a.kind === 'maydon' || a.kind === 'yo‘lak' || a.kind === 'gulzor' || a.kind === 'ekin') hard.push([a.x - 60, a.y - 60, a.w + 120, a.d + 120]);
   for (const s of yard.sheds) if (s.kind === 'qozonxona' || isBuilding(s.kind)) hard.push([s.x - 60, s.y - 60, s.w + 120, s.d + 120]);
+  for (const s of yard.extras) if (COVERS.has(s.kind)) hard.push([s.x - 30, s.y - 30, s.w + 60, s.d + 60]);
   for (const r of cutOut([0, 0, W, D], hard)) st.lawn(...r);
   for (const a of yard.areas) {
     if (a.kind === 'maydon') {
@@ -243,6 +244,9 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
     }
   }
   for (const s of yard.sheds) shed(st, s, s.x > yard.house.x ? 'right' : 'left');
+  for (const s of yard.extras) extra(st, s);
+  // A car behind the doors of a garage is not seen.
+  for (const c of yard.cars) if (c.place !== 'garaj') car(st, c.x, BED, c.y, 0, c.body, c.colour);
   yard.trees.forEach((t, i) => {
     const kind = t.kind;
     // Four different trees of each kind are enough, turned they do not look the same.
