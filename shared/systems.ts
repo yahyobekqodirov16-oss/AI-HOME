@@ -115,7 +115,7 @@ const size = (floor: HouseFloor, room: HouseSpace) =>
     });
 const EDGES: Edge[] = ['chap', 'ong', 'yuqori', 'quyi'];
 /** A free piece of wall as long as `need`: no furniture before it, no door or window in it. */
-export function freeWall(floor: HouseFloor, room: HouseSpace, need: number, deep = 450, order: Edge[] = EDGES): { edge: Edge; at: number } | null {
+export function freeWall(floor: HouseFloor, room: HouseSpace, need: number, deep = 450, order: Edge[] = EDGES, taken: { edge: Edge; at: number; length: number }[] = []): { edge: Edge; at: number } | null {
   const busy = size(floor, room);
   const gaps = gapsOf(floor, room);
   for (const edge of order) {
@@ -130,6 +130,7 @@ export function freeWall(floor: HouseFloor, room: HouseSpace, need: number, deep
         const [a, b] = [at - need / 2 - 60, at + need / 2 + 60];
         const strip = { yuqori: [room.y, room.y + deep], quyi: [room.y + room.d - deep, room.y + room.d], chap: [room.x, room.x + deep], ong: [room.x + room.w - deep, room.x + room.w] }[edge] as [number, number];
         if (busy.some((t) => (lengthwise ? t.x0 < b && t.x1 > a && t.y0 < strip[1] && t.y1 > strip[0] : t.y0 < b && t.y1 > a && t.x0 < strip[1] && t.x1 > strip[0]))) return false;
+        if (taken.some((t) => t.edge === edge && Math.abs(t.at - at) < (t.length + need) / 2 + 100)) return false;
         return gaps.every((g) => edgeOf(room, g) !== edge || Math.abs((g.vertical ? g.y : g.x) - at) > (g.width + need) / 2 + 80);
       })
       .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
@@ -147,7 +148,22 @@ export function radiators(house: House): Radiator[] {
       const under = windows
         .filter((g) => !busy.some((t) => (g.vertical ? t.y0 < g.y + g.width / 2 && t.y1 > g.y - g.width / 2 && Math.min(Math.abs(t.x0 - g.x), Math.abs(t.x1 - g.x)) < 500 : t.x0 < g.x + g.width / 2 && t.x1 > g.x - g.width / 2 && Math.min(Math.abs(t.y0 - g.y), Math.abs(t.y1 - g.y)) < 500)))
         .map((g): Radiator => ({ room: room.id, floor: i, edge: edgeOf(room, g), at: g.vertical ? g.y : g.x, length: Math.min(Math.max(600, g.width - 200), 1800), kind: 'radiator' }));
-      if (under.length) return under;
+      if (under.length) {
+        // One window is not enough for a large room: the rest goes to free walls.
+        const watts = ((room.w * room.d) / 1e6) * HEAT.perM2;
+        for (let k = 0; k < 4; k++) {
+          const left = watts - under.reduce((a, r) => a + r.length, 0) * (HEAT.perMetre / 1000);
+          if (left <= watts * 0.1) break;
+          const long = Math.min(1800, Math.max(600, Math.ceil((left / HEAT.perMetre) * 10) * 100));
+          const found = [long, 1200, 800, 600].flatMap((length) => {
+            const spot = length <= long && freeWall(floor, room, length, 450, ['yuqori', 'quyi', 'ong', 'chap'], under);
+            return spot ? [{ ...spot, length }] : [];
+          })[0];
+          if (!found) break;
+          under.push({ room: room.id, floor: i, ...found, kind: 'radiator' });
+        }
+        return under;
+      }
       const wet = room.use === 'bathroom';
       const need = Math.max(600, Math.ceil(((room.w * room.d) / 1e6) * (HEAT.perM2 / HEAT.perMetre) * 10) * 100);
       const spot = freeWall(floor, room, wet ? 500 : need, 450, wet ? ['chap', 'ong', 'yuqori', 'quyi'] : ['ong', 'chap', 'yuqori', 'quyi']);
@@ -300,11 +316,14 @@ export function electricPlan(house: House, index: number): Socket[] {
     const wants: [Edge, number][] = [];
     const items = floor.items.filter((t) => t.x > room.x && t.x < room.x + room.w && t.y > room.y && t.y < room.y + room.d);
     const back = { 0: 'yuqori', 90: 'ong', 180: 'quyi', 270: 'chap' } as const;
+    const cooker = items.find((t) => t.type === 'counter');
+    // Over the worktop a socket is as high as the window.
+    const inWindow = (edge: Edge, at: number) => cooker !== undefined && back[cooker.turn] === edge && Math.abs(at - (cooker.turn % 180 ? cooker.y : cooker.x)) < cooker.w / 2 && gaps.some((g) => g.kind === 'window' && edgeOf(room, g) === edge && Math.abs((g.vertical ? g.y : g.x) - at) < g.width / 2 + 90);
     for (const t of items) {
       const [edge, at] = [back[t.turn], t.turn % 180 ? t.y : t.x];
       if (t.type === 'nightstand' || t.type === 'tvstand' || t.type === 'fridge' || t.type === 'washer' || t.type === 'vanity') wants.push([edge, at + (t.type === 'vanity' ? 550 : 0)]);
       if (t.type === 'tvstand') wants.push([edge, at + 300]);
-      if (t.type === 'counter') wants.push([edge, at - t.w / 2 + 350], [edge, at + t.w / 2 - 350]);
+      if (t.type === 'counter') wants.push([edge, at - t.w / 2 + 350], [edge, at + t.w / 2 - 350], [edge, at + t.w / 2 - 150], [edge, at - t.w / 2 + 650]);
       if (t.type === 'sofa') wants.push([edge, at + t.w / 2 + 150]);
     }
     for (const edge of room.w > room.d * 2 ? (['quyi', 'yuqori'] as const) : (['chap', 'ong', 'yuqori', 'quyi'] as const)) {
@@ -318,11 +337,10 @@ export function electricPlan(house: House, index: number): Socket[] {
     const taken: [Edge, number][] = [];
     for (const [edge, at] of wants) {
       if (taken.length >= need) break;
-      if (blocked(edge, at) || taken.some(([e, a]) => e === edge && Math.abs(a - at) < 280)) continue;
+      if (blocked(edge, at) || inWindow(edge, at) || taken.some(([e, a]) => e === edge && Math.abs(a - at) < 280)) continue;
       taken.push([edge, at]);
       put(edge, at, room.use === 'bathroom' ? 'nam' : 'rozetka');
     }
-    const cooker = items.find((t) => t.type === 'counter');
     if (cooker) {
       const n = Math.round(cooker.w / 600);
       const off = (cooker.w / 2 - cooker.w / n / 2) * (cooker.turn === 180 || cooker.turn === 270 ? -1 : 1);

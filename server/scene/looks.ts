@@ -1,5 +1,5 @@
 /** Materials of the catalog pictures. The photos are CC0 from Poly Haven, see render/get_assets.py. */
-import { DOOR_COLORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, openingsLook } from '../../shared/house-look.js';
+import { DOOR_COLORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, frameOf, openingsLook } from '../../shared/house-look.js';
 import type { House } from '../../shared/house-maker.js';
 import type { Look } from './stage.js';
 
@@ -55,7 +55,8 @@ const CHOICES: Record<string, Look> = Object.fromEntries<Look>([
 ]);
 
 export function looks(house: House): Record<string, Look> {
-  const { frame } = openingsLook(house.input);
+  // A chosen colour, or the white of a room by itself; else the facade's own.
+  const frame = house.input.room ? frameOf(house.input) : openingsLook(house.input).frame;
   return {
     ...FRONT[house.input.front],
     ...(frame && { frame: { color: frame.color, rough: 0.4 } }),

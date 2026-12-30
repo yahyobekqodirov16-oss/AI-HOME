@@ -210,7 +210,6 @@ function neighbours(st: Stage, y: Yard): void {
 
 /** The whole plot with the house on it. Zero is the ground, metres from the middle of the plot. */
 export function plotStage(house: House, more: { house?: boolean; fence?: boolean } = {}): { st: Stage; yard: Yard; at: (x: number, up: number, y: number) => [number, number, number] } {
-  const { ceiling } = house.tall;
   const yard = makeYard(house);
   const { W, D } = yard;
   const st = new Stage(looks(house));
@@ -275,12 +274,59 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
       const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
       const y = house.d + WALL.outer + (house.porch ? 330 : 420);
       if (entry) for (const s of [-1, 1]) st.model('potted_plant_02', entry.x + s * 950, house.porch ? 0 : -PLINTH + BED, y, s * 40, 1);
-      st.model('exterior_aircon_unit', house.w + WALL.outer + 200, ceiling + 500, house.d * 0.82, -90, 1, '');
+      airUnit(st, house);
     };
     if (house.sideways) st.inside(p.x + p.w - WALL.outer, PLINTH, p.y + WALL.outer, 90, place);
     else st.inside(p.x + WALL.outer, PLINTH, p.y + WALL.outer, 0, place);
   }
   return { st, yard, at: (x, up, y) => st.world(x, up, y) };
+}
+
+/** The outdoor unit hangs on its bracket on the side wall of the ground floor: under the eaves, within reach, away from windows. */
+export function airUnitAt(house: House): { y: number; up: number } {
+  const half = AIR_UNIT.w / 2 + 300;
+  const windows = house.floors[0]?.gaps.filter((g) => g.wall === 'sharq') ?? [];
+  const free = [0.8, 0.86, 0.72, 0.2, 0.14, 0.28].map((k) => house.d * k).find((y) => y > half && y < house.d - half && windows.every((g) => Math.abs(g.y - y) > g.width / 2 + half));
+  return { y: Math.round(free ?? house.d * 0.8), up: 1500 };
+}
+/** Body of a usual split unit; it stands 120 mm off the wall so that air gets behind it. Millimetres. */
+const AIR_UNIT = { w: 800, h: 550, d: 290, off: 120 } as const;
+/** Drawn from plain blocks: the ready model of Poly Haven is a pair with a rusted one. */
+function airUnit(st: Stage, house: House): void {
+  const { y, up } = airUnitAt(house);
+  const { w, h, d, off } = AIR_UNIT;
+  // Seen from its front: x along the wall, z out of the wall.
+  st.inside(house.w + WALL.outer, 0, y, 270, () => {
+    for (const x of [-w / 2 + 130, w / 2 - 170]) {
+      st.box('white', x, up - 420, 0, 40, 420, 6);
+      st.box('white', x, up - 40, 0, 40, 40, off + d + 30, 2);
+      st.bar('white', [x + 20, up - 390, 6], [x + 20, up - 40, off + d - 60], 30, 8);
+      st.box('dark', x - 15, up, off + 40, 70, 18, 60, 4);
+      st.box('dark', x - 15, up, off + d - 100, 70, 18, 60, 4);
+    }
+    st.box('white', -w / 2, up + 18, off, w, h, d, 16);
+    st.box('white', -w / 2 - 8, up + h + 8, off - 8, w + 16, 22, d + 16, 8);
+    // The fan behind its round guard, louvres and the cover of the taps beside it.
+    const [cx, cy, face] = [-110, up + 18 + h / 2, off + d];
+    st.inside(cx, 0, face, 0, () => {
+      const at = st.at;
+      st.at = at.clone().multiply(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, cy, 0));
+      st.lathe('dark', 0, 1, 0, [[225, 0], [225, 2], [0, 2]], 48);
+      for (const r of [225, 190, 155, 120, 85, 50]) st.lathe('white', 0, 6, 0, [[r + 6, 0], [r + 6, 9], [r - 3, 9], [r - 3, 0]], 48);
+      st.lathe('white', 0, 6, 0, [[40, 0], [40, 14], [0, 16]], 30);
+      st.at = at;
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        st.rod('white', [36 * Math.cos(a), cy + 36 * Math.sin(a), 12], [226 * Math.cos(a), cy + 226 * Math.sin(a), 12], 4);
+      }
+    });
+    for (let k = 0; k < 9; k++) st.box('dark', w / 2 - 210, up + 130 + k * 42, face, 150, 12, 3);
+    st.box('white', w / 2, up + 90, off + 60, 40, 190, 170, 10);
+    // The pipes go in a white cover up the wall and into the room; the water runs down in a thin pipe.
+    st.box('white', w / 2 + 40, up + 150, 0, 80, h + 190, 60, 10);
+    st.box('white', w / 2, up + 150, 0, 120, 80, off + 90, 10);
+    st.rod('white', [w / 2 + 145, 100 - PLINTH, 25], [w / 2 + 145, up + 200, 25], 11);
+  });
 }
 
 /** One building by itself on grass, as it is ordered alone. */

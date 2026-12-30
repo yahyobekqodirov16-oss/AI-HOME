@@ -8,6 +8,7 @@ import { formatNumber } from './format.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { homeRules, roomChecks } from './house-norms.js';
 import { COUNTED, lintels, rules, stages, type Amount, type Stage } from './house-stages.js';
+import { checkRoom } from './room-project.js';
 import { makeYard, yardAreas, yardRules } from './yard.js';
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
@@ -91,6 +92,7 @@ function facadeWrong(house: House, side: Side): string[] {
 }
 
 export function checkHouse(house: House): Check[] {
+  if (house.input.room) return checkRoom(house);
   const { ceiling } = house.tall;
   const all = stages(house);
   const amounts = all.flatMap((s) => s.amounts);

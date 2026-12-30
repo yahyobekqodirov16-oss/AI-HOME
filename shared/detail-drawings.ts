@@ -4,7 +4,7 @@
  */
 import { box, chain, fit, levelMark, metres, opening, type Ink, type OpeningType, type Shape, type Sheet } from './drawing.js';
 import { formatNumber } from './format.js';
-import { DOOR, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type Layer, type LayerLook } from './house-details.js';
+import { DOOR, FRAME, RAIL_STEP, doorParts, layerText, sashes, windowParts, type Detail, type Layer, type LayerLook } from './house-details.js';
 import { ENTRY_STEPS, PLINTH, SLAB, STAIR, WALL, type House, type Tall } from './house-maker.js';
 import { LINTEL } from './house-stages.js';
 import { BRICK, CONCRETE, SAND, SOIL, STEEL, WOOD, line, note, text } from './stage-drawings.js';
@@ -408,7 +408,7 @@ export function floorSheet(d: Detail): Sheet {
     const ty = (i + 0.5) * step;
     shapes.push(line(w - 24, y + h / 2, W + 60, ty, 'ink', 1.6), { t: 'circle', x: w - 24, y: y + h / 2, r: 5, fill: 'ink' });
     shapes.push({ t: 'circle', x: W + 84, y: ty, r: 22, fill: 'paper', stroke: 'ink', width: 2 }, text(W + 84, ty + 9, String(i + 1), s, 'ink', { bold: true }));
-    shapes.push(text(W + 124, ty + 9, `${x.name}, ${x.thick} mm`, s, 'ink', { anchor: 'start' }));
+    shapes.push(text(W + 124, ty + 9, layerText(x), s, 'ink', { anchor: 'start' }));
     y += h;
   });
   // The whole finish on the left.

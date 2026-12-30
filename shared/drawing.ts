@@ -173,12 +173,15 @@ export function furniture(item: HouseItem): Shape[] {
       return [whole, round(w / 2, d / 2, 150)];
     case 'washer':
       return [whole, round(w / 2, d / 2, 200)];
-    case 'counter':
+    case 'counter': {
+      // As in the pictures: the sink in the second cupboard, the hob over the last one.
+      const one = w / Math.round(w / 600);
       return [
         whole,
-        part(w * 0.12, 110, 500, 380),
-        ...[0, 1].flatMap((i) => [round(w * 0.6 + i * 260, 190, 80), round(w * 0.6 + i * 260, 420, 80)]),
+        part(one * 1.5 - 250, 110, 500, 380),
+        ...[-130, 130].flatMap((x) => [round(w - one / 2 + x, 190, 80), round(w - one / 2 + x, 420, 80)]),
       ];
+    }
     case 'stair-u': {
       // Two flights with a landing by the outer wall.
       const [landing, steps] = [STAIR.landing, Math.round((d - STAIR.landing) / STAIR.going)];
