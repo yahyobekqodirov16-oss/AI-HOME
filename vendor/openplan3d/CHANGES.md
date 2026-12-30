@@ -12,5 +12,6 @@ Changed for AI HOME:
 - `textureFiles.ts`: only our own photos. `i18n/index.ts`: no language packs, no text of OpenPlan3D is shown.
 - `src/paths.ts` (new) stands in for SvelteKit's `$app/paths`. Built with Vite alone under `/uy-3d/` into the Mini App's `dist`.
 - `tooling/pictures.mjs` (new) makes the small pictures of the furniture in `public/mebel` from these models.
+- Finished furniture models are loaded one by one from the app's `mebel3d/` folder (`readyBase` in `src/pieces.ts`), packed with meshopt; `tooling/ready.mjs` makes their pictures. The furniture drawn in `shared/piece-*.ts` took the place of four Kenney models, which were removed.
 
 To update: copy `src/lib` and `static/models` from a newer version and repeat these changes.

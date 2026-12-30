@@ -1457,7 +1457,7 @@ function catalogPages(house: House, pictures: HousePictures, scope: CatalogPart)
 const TITLES: Record<CatalogPart, string> = { uy: 'Uyingiz loyihasi, 0 dan tomgacha', interyer: 'Interyer loyihasi', eksteryer: 'Eksteryer loyihasi', hovli: 'Hovli loyihasi', garaj: 'Garaj loyihasi', oshxona: 'Yozgi oshxona loyihasi', molxona: 'Molxona loyihasi', tovuqxona: 'Tovuqxona loyihasi', tandir: 'Tandir joyi loyihasi', hovuz: 'Hovuz loyihasi', xona: 'Xona loyihasi' };
 const titleOf = (house: House, scope: CatalogPart) => (scope === 'xona' ? `${roomOf(house).room.name} loyihasi` : TITLES[scope]);
 
-function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }) {
+function Contents({ pages, scope, ready }: { pages: CatalogPage[]; scope: CatalogPart; ready: boolean }) {
   const names = [...new Set(pages.map((p) => p.part))];
   const entries = names.flatMap((name, i): { text: string; page?: number }[] => [
     { text: `${i + 1}-qism. ${name}` },
@@ -1499,6 +1499,7 @@ function Contents({ pages, scope }: { pages: CatalogPage[]; scope: CatalogPart }
           (['aniq', 'meyor', 'odatiy'] as const).map((b) => `${BASIS[b]}: ${BASIS_NAMES[b]}`).join('.  '),
         ),
       ),
+    ready && h(Text, { style: { fontSize: 6.8, marginTop: 6, color: muted } }, 'Tayyor mebel modellari: Amazon Berkeley Objects (Amazon.com), CC BY 4.0, creativecommons.org/licenses/by/4.0. Rasm uchun moslashtirilgan.'),
   );
 }
 
@@ -1557,7 +1558,7 @@ function Album({ house, pictures, scope }: { house: House; pictures: HousePictur
     Document,
     { title: 'Uy loyihasi katalogi', author: 'AI HOME', language: 'uz' },
     h(Cover, { house, pictures, scope }),
-    h(Sheets, { title: 'Mundarija', note: `${pages.length + 2} bet. Nomini bossangiz, o‘sha bet ochiladi` }, h(Contents, { pages, scope })),
+    h(Sheets, { title: 'Mundarija', note: `${pages.length + 2} bet. Nomini bossangiz, o‘sha bet ochiladi` }, h(Contents, { pages, scope, ready: house.floors.some((f) => f.items.some((t) => t.ready)) })),
     pages.map((p, i) => h(Sheets, { key: i, id: `bet${i + 3}`, title: p.title, ...(p.note && { note: p.note }) }, p.body)),
   );
 }

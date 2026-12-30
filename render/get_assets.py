@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-HERE = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent / "assets")
+HERE = Path(__file__).parent / "assets"
 API = "https://api.polyhaven.com/files/"
 TEXTURES = """laminate_floor_02 wood_floor marble_01 grey_tiles granite_tile long_white_tiles plastered_wall beige_wall_001 clean_asphalt
 concrete_pavers_02 hexagonal_concrete_paving red_brick brown_mud gravel_floor coast_sand_01 concrete_wall_008 concrete_floor_02
@@ -23,6 +23,8 @@ potted_plant_01 potted_plant_02 potted_plant_04 pachira_aquatica_01 ceramic_vase
 fancy_picture_frame_01 tea_set_01 wall_clock standing_picture_frame_01 mid_century_lounge_chair wooden_bowl_01
 food_apple_01 exterior_aircon_unit street_lamp_01 outdoor_table_chair_set_01 covered_car shrub_03 shrub_04 periwinkle_plant
 flower_gazania Ottoman_01 planter_box_01""".split()
+# Finished furniture: Amazon Berkeley Objects, Amazon.com, CC BY 4.0. Loaded one by one, when an order has it.
+READY = "https://amazon-berkeley-objects.s3.amazonaws.com/3dmodels/original/"
 SKY = "kloofendal_48d_partly_cloudy_puresky"
 
 
@@ -75,7 +77,34 @@ def model(name: str) -> None:
     pack = json.loads(get(API + name))["gltf"]["1k"]["gltf"]
     g = json.loads(get(pack["url"]))
     parts = {k: get(v["url"]) for k, v in pack["include"].items()}
-    data = [parts[b["uri"]] for b in g["buffers"]]
+    keep(folder, g, [parts[b["uri"]] for b in g["buffers"]], lambda im: (Path(im["uri"]).stem, parts[im["uri"]]))
+
+
+def ready(name: str, base: Path | None = None) -> None:
+    """abo-<id>: one .glb file, its pictures lie inside it."""
+    folder = (base or HERE) / "models" / name
+    if (folder / "look.json").exists():
+        return
+    key = name.removeprefix("abo-")
+    if not (key.isascii() and key.isalnum()):
+        raise ValueError(name)
+    raw = get(f"{READY}{key[-1]}/{key}.glb")
+    if raw[:4] != b"glTF":
+        raise ValueError(f"{name} is not a model")
+    long = int.from_bytes(raw[12:16], "little")
+    g, body = json.loads(raw[20 : 20 + long]), raw[28 + long :]
+
+    def inside(im: dict) -> tuple:
+        v = g["bufferViews"][im["bufferView"]]
+        start = v.get("byteOffset", 0)
+        return f"pic{g['images'].index(im)}", body[start : start + v["byteLength"]]
+
+    folder.mkdir(parents=True, exist_ok=True)
+    keep(folder, g, [body], inside)
+
+
+def keep(folder: Path, g: dict, data: list, image) -> None:
+    """The model as plain arrays and small pictures."""
 
     def read(i: int) -> np.ndarray:
         a = g["accessors"][i]
@@ -116,9 +145,11 @@ def model(name: str) -> None:
     def pic(ref, tag):
         if not ref:
             return None
-        uri = g["images"][g["textures"][ref["index"]]["source"]]["uri"]
-        path = folder / f"{Path(uri).stem}.jpg"
-        small(parts[uri], path, 512 if tag != "col" else 1024)
+        t = g["textures"][ref["index"]]
+        own = t.get("source", t.get("extensions", {}).get("EXT_texture_webp", {}).get("source"))
+        stem, content = image(g["images"][own])
+        path = folder / f"{stem}.jpg"
+        small(content, path, 512 if tag != "col" else 1024)
         return path.with_suffix(".png").name if path.with_suffix(".png").exists() else path.name
 
     materials = []
@@ -131,6 +162,8 @@ def model(name: str) -> None:
 
 
 def main() -> None:
+    global HERE
+    HERE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE
     (HERE / "tex").mkdir(parents=True, exist_ok=True)
     if not (HERE / "sky.hdr").exists():
         (HERE / "sky.hdr").write_bytes(get(json.loads(get(API + SKY))["hdri"]["2k"]["hdr"]["url"]))

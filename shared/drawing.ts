@@ -156,6 +156,24 @@ export function furniture(item: HouseItem): Shape[] {
   switch (type) {
     case 'bed':
       return [whole, part(90, 90, w / 2 - 130, 380), part(w / 2 + 40, 90, w / 2 - 130, 380), stroke(0, 640, w, 640)];
+    case 'cornersofa': {
+      if (item.ready) return [whole];
+      const [deep, couch] = [Math.min(920, d), Math.min(960, w / 2)];
+      const left = item.model === 'chap';
+      return [part(0, 0, w, deep), part(left ? 0 : w - couch, 0, couch, d), stroke(0, 220, w, 220)];
+    }
+    case 'bunkbed':
+    case 'kidbed':
+    case 'cot':
+      return [whole, part(80, 60, w - 160, Math.min(300, d * 0.3)), ...(type === 'bunkbed' ? [stroke(0, 0, w, d)] : [])];
+    case 'plant':
+    case 'lamp':
+    case 'pouf':
+    case 'yonstol':
+    case 'barstool':
+      return [round(w / 2, d / 2, Math.min(w, d) / 2)];
+    case 'pianino':
+      return [whole, stroke(0, d * 0.55, w, d * 0.55)];
     case 'korpacha':
       return [whole, stroke(0, 160, w, 160)];
     case 'bathtub':
@@ -164,6 +182,8 @@ export function furniture(item: HouseItem): Shape[] {
       return [whole, stroke(0, 220, w, 220), stroke(w / 2, 220, w / 2, d)];
     case 'wardrobe':
     case 'bookshelf':
+    case 'vitrina':
+    case 'filecab':
       return [whole, stroke(0, 0, w, d), stroke(0, d, w, 0)];
     case 'shower':
       return [whole, stroke(0, 0, w, d), stroke(0, d, w, 0), round(w / 2, d / 2, 60)];

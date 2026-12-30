@@ -7,6 +7,7 @@
 import { THING_KINDS } from './yard-things.js';
 import { z } from 'zod';
 import { FIXED, PIECES, lookInput, lookOf, modelOf, type ModelId } from './house-look.js';
+import { readyOf } from './ready-models.js';
 
 export const WALL = { outer: 380, middle: 250, part: 120 } as const;
 /** Clear height of a room where nothing else was chosen: the least that the norm for homes allows (SHNQ 2.08.01-24, clause 38). */
@@ -167,6 +168,8 @@ export interface HouseItem {
   turn: 0 | 90 | 180 | 270;
   /** Its shape, and its own cloth or wood when it differs from the room's. */
   model?: ModelId;
+  /** A finished model with its own size and colours, see ready-models.ts. */
+  ready?: string;
   soft?: string;
   wood?: string;
 }
@@ -579,6 +582,7 @@ function arranged(room: HouseSpace, upper: boolean, gaps: HouseGap[], input: Hou
   const own = (key: string) => items.findIndex((t) => t.id === `${room.id}-${key}`);
   for (const [key, choice] of Object.entries(pieces)) {
     const { type, x, y, turn, off, soft, wood, model } = choice;
+    const ready = readyOf(choice.ready);
     const paint = { ...(soft && { soft }), ...(wood && { wood }), ...(model && { model }) };
     const at = own(key);
     const was = items[at];
@@ -592,7 +596,8 @@ function arranged(room: HouseSpace, upper: boolean, gaps: HouseGap[], input: Hou
       }
       let next: HouseItem = { ...was, ...paint };
       if (!FIXED.has(was.type) && (x !== undefined || y !== undefined || turn !== undefined)) {
-        const moved = { ...next, x: x === undefined ? was.x : room.x + x, y: y === undefined ? was.y : room.y + y, turn: turn ?? was.turn };
+        const size = ready?.type === was.type ? { ready: ready.id, w: ready.w, d: ready.d } : {};
+        const moved: HouseItem = { ...next, ...size, x: x === undefined ? was.x : room.x + x, y: y === undefined ? was.y : room.y + y, turn: turn ?? was.turn };
         if (mayStand(room, gaps, moved)) {
           next = moved;
           const round = ((moved.turn - was.turn) * Math.PI) / 180;
@@ -611,9 +616,9 @@ function arranged(room: HouseSpace, upper: boolean, gaps: HouseGap[], input: Hou
       }
       items[at] = next;
     } else if (type && !off && !FIXED.has(type) && x !== undefined && y !== undefined && key.startsWith('y')) {
-      const { w, d } = PIECES[type];
+      const { w, d } = ready?.type === type ? ready : PIECES[type];
       const shape = model ?? modelOf(input, type);
-      const added: HouseItem = { id: `${room.id}-${key}`, type, x: room.x + x, y: room.y + y, w, d, turn: turn ?? 0, ...paint, ...(shape && { model: shape }) };
+      const added: HouseItem = { id: `${room.id}-${key}`, type, x: room.x + x, y: room.y + y, w, d, turn: turn ?? 0, ...paint, ...(shape && { model: shape }), ...(ready?.type === type && { ready: ready.id }) };
       if (mayStand(room, gaps, added)) items.push(added);
     }
   }

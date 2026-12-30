@@ -19,7 +19,7 @@ Videokarta drayveri yangi bo'lsin. Videokarta ishlamasa, dastur protsessorda chi
 - `worker.py`: navbat bilan gaplashadi. `python worker.py bir` navbat bo'shashi bilan to'xtaydi.
 - `blender.py`: sahnani Blender bilan chizadi.
 - `draw.py`: xuddi shu sahnani Mitsuba 3 bilan chizadi. Videokartasiz server uchun zaxira: `pip install mitsuba pyoidn`.
-- `get_assets.py`: material va modellarni Poly Haven'dan (CC0) yuklaydi.
+- `get_assets.py`: material va modellarni Poly Haven'dan (CC0) yuklaydi. Tayyor mebel modellari (nomi `abo-` bilan boshlanadi, CC BY 4.0) buyurtmada uchraganda bittalab yuklanadi.
 - `plants.py`: daraxt va gullar.
 
 Sahna fayli bitta joyda, serverda tayyorlanadi. Shuning uchun keyin boshqa kompyuter yoki pullik serverga ko'chirish uchun faqat shu papka va `sozlama.txt` kerak.

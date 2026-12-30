@@ -9,7 +9,8 @@ import { roomFinish, roomRows, type QuantityLine, type RoomRow } from './house-l
 import { DOORS, FLOORS, PIECES, RUGS, SOFTS, WALLS, WOODS, HAS_SOFT, HAS_WOOD, by, frameOf, isPiece, lookOf, modelsOf, openingsLook, styleOf } from './house-look.js';
 import type { House, HouseFloor, HouseItem, HouseSpace } from './house-maker.js';
 import { HOME_NORM, homeRules, roomChecks, type HomeRule } from './house-norms.js';
-import { blocksOf } from './piece-shapes.js';
+import { blocksOf, boundsOf } from './piece-shapes.js';
+import { TINTS, readyOf } from './ready-models.js';
 import { roomWalls, wallSheet, type RoomWall } from './stage-drawings.js';
 import { electricPlan, heatRows, radiators, socketsNeeded, waterPlan, type Edge } from './systems.js';
 
@@ -29,6 +30,8 @@ const BACK = { 0: 'yuqori', 90: 'ong', 180: 'quyi', 270: 'chap' } as const;
 // ---- Furniture
 
 const colours = (house: House, room: HouseSpace, t: HouseItem): string => {
+  const ready = readyOf(t.ready);
+  if (ready) return `${ready.n}-tayyor model, ${by(TINTS, ready.tint).name.toLowerCase()}`;
   const look = lookOf(house.input, room);
   const model = modelsOf(t.type).find((m) => m.id === t.model)?.name;
   return [
@@ -63,8 +66,10 @@ type Front = [x: number, up: number, w: number, h: number, dark?: boolean];
 function frontOf(t: HouseItem, free: [number, number][]): Front[] {
   const { w } = t;
   const left = -w / 2;
+  const ready = readyOf(t.ready);
+  if (ready) return [[left, 0, w, ready.h]];
   const blocks = blocksOf(t);
-  if (blocks) return [...blocks].sort((a, b) => a.z - b.z).map((b): Front => [b.x - b.w / 2, b.up, b.w, b.h]);
+  if (blocks) return [...blocks].sort((a, b) => a.z - b.z).map(boundsOf).map(({ x, up }): Front => [x[0], up[0], x[1] - x[0], up[1] - up[0]]);
   const split = (count: number, up: number, h: number, from = left, wide = w): Front[] => Array.from({ length: count }, (_, i): Front => [from + (wide * i) / count, up, wide / count, h]);
   switch (t.type) {
     case 'bed':

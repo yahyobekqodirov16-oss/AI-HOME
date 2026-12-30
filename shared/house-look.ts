@@ -91,66 +91,128 @@ type Id<T extends readonly { id: string }[]> = T[number]['id'];
 const ids = <T extends string>(list: readonly { readonly id: T }[]) => z.enum(list.map((x) => x.id) as [T, ...T[]]);
 /** Ways to stand the furniture in a room, see `furnish` in house-maker.ts. */
 export const PLACES = 3;
+/** Kinds of things as the phone sorts them. */
+export const GROUPS = [
+  { id: 'dam', name: 'O‘tirish' },
+  { id: 'uyqu', name: 'Uyqu' },
+  { id: 'stol', name: 'Stol' },
+  { id: 'saqlash', name: 'Saqlash' },
+  { id: 'bezak', name: 'Bezak' },
+] as const;
+export type GroupId = (typeof GROUPS)[number]['id'];
 /** Things that can stand in a room: name, usual size in millimetres, rooms where the phone offers it. */
 export const PIECES = {
-  sofa: { name: 'Divan', w: 2200, d: 880, uses: ['living', 'office'] },
-  armchair: { name: 'Kreslo', w: 850, d: 850, uses: ['living', 'bedroom', 'office'] },
-  coffeetable: { name: 'Jurnal stoli', w: 1100, d: 600, uses: ['living'] },
-  table: { name: 'Stol', w: 1200, d: 800, uses: ['kitchen', 'living'] },
-  chair: { name: 'Stul', w: 450, d: 450, uses: ['kitchen', 'living'] },
-  wardrobe: { name: 'Shkaf', w: 1800, d: 600, uses: ['bedroom', 'living', 'hallway', 'storage'] },
-  dresser: { name: 'Komod', w: 1000, d: 450, uses: ['bedroom', 'living', 'hallway'] },
-  bookshelf: { name: 'Javon', w: 1200, d: 300, uses: ['living', 'office', 'bedroom', 'storage'] },
-  nightstand: { name: 'Tumba', w: 450, d: 450, uses: ['bedroom'] },
-  desk: { name: 'Ish stoli', w: 1200, d: 600, uses: ['bedroom', 'office'] },
-  officechair: { name: 'Ish kreslosi', w: 650, d: 650, uses: ['bedroom', 'office'] },
-  tvstand: { name: 'TV tumbasi', w: 1600, d: 400, uses: [] },
-  tv: { name: 'Televizor', w: 1230, d: 80, uses: [] },
-  bed: { name: 'Karavot', w: 1600, d: 2000, uses: [] },
-  lamp: { name: 'Chiroq', w: 400, d: 400, uses: ['living', 'bedroom', 'office'] },
-  plant: { name: 'Gul', w: 500, d: 500, uses: ['living', 'bedroom', 'kitchen', 'office', 'hallway'] },
-  korpacha: { name: 'Ko‘rpacha', w: 2000, d: 700, uses: ['living'] },
-  xontaxta: { name: 'Xontaxta', w: 1400, d: 900, uses: ['living'] },
-  shoecab: { name: 'Poyabzal javoni', w: 1000, d: 350, uses: ['hallway'] },
-  counter: { name: 'Oshxona mebeli', w: 2400, d: 600, uses: [] },
-  fridge: { name: 'Muzlatkich', w: 700, d: 700, uses: [] },
-  washer: { name: 'Kir mashinasi', w: 600, d: 600, uses: [] },
-  toilet: { name: 'Unitaz', w: 400, d: 700, uses: [] },
-  vanity: { name: 'Rakovina', w: 600, d: 450, uses: [] },
-  shower: { name: 'Dush', w: 900, d: 900, uses: [] },
-  bathtub: { name: 'Vanna', w: 1700, d: 750, uses: [] },
-  rug: { name: 'Gilam', w: 2400, d: 1700, uses: [] },
-} as const satisfies Record<string, { name: string; w: number; d: number; uses: readonly RoomUse[] }>;
+  sofa: { name: 'Divan', w: 2200, d: 880, group: 'dam', uses: ['living', 'office'] },
+  cornersofa: { name: 'Burchak divan', w: 2700, d: 1650, group: 'dam', uses: ['living'] },
+  armchair: { name: 'Kreslo', w: 850, d: 850, group: 'dam', uses: ['living', 'bedroom', 'office'] },
+  rocker: { name: 'Tebranma kreslo', w: 700, d: 950, group: 'dam', uses: ['living', 'bedroom'] },
+  daybed: { name: 'Kushetka', w: 1700, d: 750, group: 'dam', uses: ['living', 'bedroom'] },
+  chair: { name: 'Stul', w: 450, d: 450, group: 'dam', uses: ['kitchen', 'living'] },
+  barstool: { name: 'Baland stul', w: 400, d: 400, group: 'dam', uses: ['kitchen'] },
+  pouf: { name: 'Puf', w: 500, d: 500, group: 'dam', uses: ['living', 'bedroom', 'hallway'] },
+  bench: { name: 'Banketka', w: 1200, d: 400, group: 'dam', uses: ['bedroom', 'hallway', 'living'] },
+  korpacha: { name: 'Ko‘rpacha', w: 2000, d: 700, group: 'dam', uses: ['living'] },
+  officechair: { name: 'Ish kreslosi', w: 650, d: 650, group: 'dam', uses: ['bedroom', 'office'] },
+  table: { name: 'Stol', w: 1200, d: 800, group: 'stol', uses: ['kitchen', 'living'] },
+  coffeetable: { name: 'Jurnal stoli', w: 1100, d: 600, group: 'stol', uses: ['living'] },
+  yonstol: { name: 'Yon stol', w: 450, d: 450, group: 'stol', uses: ['living', 'bedroom', 'office'] },
+  xontaxta: { name: 'Xontaxta', w: 1400, d: 900, group: 'stol', uses: ['living'] },
+  desk: { name: 'Ish stoli', w: 1200, d: 600, group: 'stol', uses: ['bedroom', 'office'] },
+  pardoz: { name: 'Pardoz stoli', w: 1000, d: 450, group: 'stol', uses: ['bedroom'] },
+  konsol: { name: 'Konsol stol', w: 1000, d: 350, group: 'stol', uses: ['hallway', 'living'] },
+  orol: { name: 'Oshxona oroli', w: 1500, d: 800, group: 'stol', uses: ['kitchen'] },
+  bed: { name: 'Karavot', w: 1600, d: 2000, group: 'uyqu', uses: ['bedroom'] },
+  kidbed: { name: 'Bolalar karavoti', w: 950, d: 1750, group: 'uyqu', uses: ['bedroom'] },
+  bunkbed: { name: 'Ikki qavatli karavot', w: 1000, d: 2050, group: 'uyqu', uses: ['bedroom'] },
+  cot: { name: 'Beshik', w: 1050, d: 560, group: 'uyqu', uses: ['bedroom'] },
+  nightstand: { name: 'Tumba', w: 450, d: 450, group: 'uyqu', uses: ['bedroom'] },
+  wardrobe: { name: 'Shkaf', w: 1800, d: 600, group: 'saqlash', uses: ['bedroom', 'living', 'hallway', 'storage'] },
+  dresser: { name: 'Komod', w: 1000, d: 450, group: 'saqlash', uses: ['bedroom', 'living', 'hallway'] },
+  bookshelf: { name: 'Javon', w: 1200, d: 300, group: 'saqlash', uses: ['living', 'office', 'bedroom', 'storage'] },
+  sideboard: { name: 'Bufet', w: 1500, d: 450, group: 'saqlash', uses: ['kitchen', 'living'] },
+  vitrina: { name: 'Vitrina', w: 900, d: 420, group: 'saqlash', uses: ['living'] },
+  sandiq: { name: 'Sandiq', w: 1100, d: 520, group: 'saqlash', uses: ['living', 'bedroom'] },
+  toybox: { name: 'O‘yinchoq javoni', w: 1000, d: 380, group: 'saqlash', uses: ['bedroom'] },
+  filecab: { name: 'Hujjat javoni', w: 800, d: 450, group: 'saqlash', uses: ['office'] },
+  tvstand: { name: 'TV tumbasi', w: 1600, d: 400, group: 'saqlash', uses: ['living'] },
+  shoecab: { name: 'Poyabzal javoni', w: 1000, d: 350, group: 'saqlash', uses: ['hallway'] },
+  ilgich: { name: 'Kiyim ilgich', w: 900, d: 450, group: 'saqlash', uses: ['hallway', 'bedroom'] },
+  lamp: { name: 'Chiroq', w: 400, d: 400, group: 'bezak', uses: ['living', 'bedroom', 'office'] },
+  plant: { name: 'Gul', w: 500, d: 500, group: 'bezak', uses: ['living', 'bedroom', 'kitchen', 'office', 'hallway'] },
+  oyna: { name: 'Oyna', w: 600, d: 450, group: 'bezak', uses: ['bedroom', 'hallway'] },
+  soat: { name: 'Tik soat', w: 450, d: 300, group: 'bezak', uses: ['living', 'hallway'] },
+  pianino: { name: 'Pianino', w: 1500, d: 650, group: 'bezak', uses: ['living'] },
+  akvarium: { name: 'Akvarium', w: 1000, d: 400, group: 'bezak', uses: ['living', 'office'] },
+  kamin: { name: 'Kamin', w: 1300, d: 380, group: 'bezak', uses: ['living'] },
+  tv: { name: 'Televizor', w: 1230, d: 80, group: 'bezak', uses: [] },
+  counter: { name: 'Oshxona mebeli', w: 2400, d: 600, group: 'saqlash', uses: [] },
+  fridge: { name: 'Muzlatkich', w: 700, d: 700, group: 'saqlash', uses: [] },
+  washer: { name: 'Kir mashinasi', w: 600, d: 600, group: 'saqlash', uses: [] },
+  toilet: { name: 'Unitaz', w: 400, d: 700, group: 'bezak', uses: [] },
+  vanity: { name: 'Rakovina', w: 600, d: 450, group: 'bezak', uses: [] },
+  shower: { name: 'Dush', w: 900, d: 900, group: 'bezak', uses: [] },
+  bathtub: { name: 'Vanna', w: 1700, d: 750, group: 'bezak', uses: [] },
+  rug: { name: 'Gilam', w: 2400, d: 1700, group: 'bezak', uses: [] },
+} as const satisfies Record<string, { name: string; w: number; d: number; group: GroupId; uses: readonly RoomUse[] }>;
 export type PieceType = keyof typeof PIECES;
 export const isPiece = (type: string): type is PieceType => type in PIECES;
 /** Water and gas come to these: they stand where the pipes of the plan end. */
 export const FIXED: ReadonlySet<string> = new Set(['counter', 'fridge', 'washer', 'toilet', 'vanity', 'shower', 'bathtub', 'rug', 'stair-u']);
-const SEATS = [
-  { id: 'zamonaviy', name: 'Zamonaviy' },
-  { id: 'klassik', name: 'Klassik' },
-  { id: 'loft', name: 'Loft' },
-  { id: 'skandinav', name: 'Skandinav' },
-] as const;
-/** Shapes of one kind of furniture; the bodies are in shared/piece-shapes.ts. */
+/** Shapes of one kind of furniture; the bodies are in shared/piece-shapes.ts. Four of them follow the style of the house. */
 export const MODELS = {
-  sofa: SEATS,
-  armchair: SEATS,
-  coffeetable: [
-    { id: 'zamonaviy', name: 'Tokchali' },
-    { id: 'klassik', name: 'Dumaloq' },
-    { id: 'loft', name: 'Metall oyoq' },
-  ],
-  chair: [
-    { id: 'zamonaviy', name: 'Yumshoq' },
-    { id: 'klassik', name: 'Yog‘och' },
-    { id: 'loft', name: 'Metall oyoq' },
-  ],
+  sofa: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }, { id: 'chester', name: 'Chester' }, { id: 'modul', name: 'Modulli' }],
+  armchair: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }, { id: 'quloqli', name: 'Quloqli' }, { id: 'bochka', name: 'Dumaloq' }],
+  cornersofa: [{ id: 'zamonaviy', name: 'O‘ngga' }, { id: 'chap', name: 'Chapga' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }],
+  rocker: [{ id: 'zamonaviy', name: 'Yumshoq' }, { id: 'klassik', name: 'Yog‘och' }],
+  daybed: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }],
+  chair: [{ id: 'zamonaviy', name: 'Yumshoq' }, { id: 'klassik', name: 'Yog‘och' }, { id: 'loft', name: 'Metall oyoq' }, { id: 'skandinav', name: 'Skandinav' }, { id: 'toqima', name: 'To‘qima' }],
+  barstool: [{ id: 'zamonaviy', name: 'Yumshoq' }, { id: 'klassik', name: 'Suyanchiqli' }, { id: 'loft', name: 'Loft' }],
+  pouf: [{ id: 'zamonaviy', name: 'Dumaloq' }, { id: 'loft', name: 'Kubik' }, { id: 'milliy', name: 'Milliy' }],
+  bench: [{ id: 'zamonaviy', name: 'Yumshoq' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }],
+  officechair: [{ id: 'zamonaviy', name: 'Oddiy' }, { id: 'klassik', name: 'Rahbar' }, { id: 'loft', name: 'Ixcham' }],
+  table: [{ id: 'zamonaviy', name: 'Oddiy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }, { id: 'dumaloq', name: 'Oval' }],
+  coffeetable: [{ id: 'zamonaviy', name: 'Tokchali' }, { id: 'klassik', name: 'Dumaloq' }, { id: 'loft', name: 'Metall oyoq' }, { id: 'juft', name: 'Juft' }, { id: 'blok', name: 'Yaxlit' }],
+  xontaxta: [{ id: 'zamonaviy', name: 'Oddiy' }, { id: 'klassik', name: 'O‘ymakor' }, { id: 'dumaloq', name: 'Oval' }],
+  yonstol: [{ id: 'zamonaviy', name: 'Dumaloq' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }],
+  desk: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }],
+  pardoz: [{ id: 'zamonaviy', name: 'Dumaloq oyna' }, { id: 'klassik', name: 'Uch oyna' }, { id: 'loft', name: 'Chiroqli' }],
+  konsol: [{ id: 'zamonaviy', name: 'Oynali' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Savatli' }],
+  orol: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Ochiq' }],
+  bed: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }, { id: 'baxmal', name: 'Baland' }],
+  kidbed: [{ id: 'zamonaviy', name: 'Oddiy' }, { id: 'uycha', name: 'Uycha' }, { id: 'mashina', name: 'Mashina' }],
+  bunkbed: [{ id: 'zamonaviy', name: 'Yog‘och' }, { id: 'loft', name: 'Metall' }],
+  cot: [{ id: 'zamonaviy', name: 'Panjarali' }, { id: 'milliy', name: 'Milliy beshik' }],
+  nightstand: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }],
+  wardrobe: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Kupe' }, { id: 'oynali', name: 'Oynali kupe' }, { id: 'ochiq', name: 'Ochiq' }],
+  dresser: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }],
+  bookshelf: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Narvon' }, { id: 'pogona', name: 'Pog‘onali' }],
+  sideboard: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Oynali' }, { id: 'loft', name: 'Loft' }],
+  vitrina: [{ id: 'zamonaviy', name: 'Metall' }, { id: 'klassik', name: 'Yog‘och' }],
+  sandiq: [{ id: 'milliy', name: 'Milliy' }, { id: 'klassik', name: 'Oddiy' }],
+  toybox: [{ id: 'zamonaviy', name: 'Baland' }, { id: 'past', name: 'Past' }],
+  filecab: [{ id: 'zamonaviy', name: 'Papkali' }, { id: 'loft', name: 'Metall' }],
+  tvstand: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }, { id: 'skandinav', name: 'Skandinav' }],
+  shoecab: [{ id: 'zamonaviy', name: 'Oynali' }, { id: 'klassik', name: 'Baland' }, { id: 'loft', name: 'Ochiq' }],
+  ilgich: [{ id: 'zamonaviy', name: 'Tik' }, { id: 'loft', name: 'Keng' }],
+  lamp: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Uch oyoq' }, { id: 'skandinav', name: 'Egma' }, { id: 'shar', name: 'Sharli' }],
+  plant: [{ id: 'zamonaviy', name: 'Bargli' }, { id: 'klassik', name: 'Baland' }, { id: 'skandinav', name: 'Limon' }, { id: 'loft', name: 'Kaktus' }],
+  oyna: [{ id: 'zamonaviy', name: 'Arka' }, { id: 'klassik', name: 'Yog‘och' }, { id: 'loft', name: 'Deraza' }],
+  soat: [{ id: 'klassik', name: 'Yog‘och' }, { id: 'loft', name: 'Qora' }],
+  pianino: [{ id: 'zamonaviy', name: 'Qora' }, { id: 'klassik', name: 'Yog‘och' }],
+  kamin: [{ id: 'zamonaviy', name: 'Tosh' }, { id: 'klassik', name: 'Klassik' }],
+  fridge: [{ id: 'zamonaviy', name: 'Po‘lat' }, { id: 'oynali', name: 'Qora, ikki eshik' }, { id: 'klassik', name: 'Retro' }],
+  washer: [{ id: 'zamonaviy', name: 'Oq' }, { id: 'loft', name: 'Qora' }],
+  toilet: [{ id: 'zamonaviy', name: 'Osma' }, { id: 'klassik', name: 'Bakli' }],
+  vanity: [{ id: 'zamonaviy', name: 'Zamonaviy' }, { id: 'klassik', name: 'Klassik' }, { id: 'loft', name: 'Loft' }],
+  shower: [{ id: 'zamonaviy', name: 'Shisha' }, { id: 'loft', name: 'Qora ramka' }],
+  bathtub: [{ id: 'zamonaviy', name: 'Devorli' }, { id: 'klassik', name: 'Oyoqli' }, { id: 'skandinav', name: 'Oval' }],
 } as const;
-export type ModelId = Id<typeof SEATS>;
+const SHAPES = ['zamonaviy', 'klassik', 'loft', 'skandinav', 'chester', 'modul', 'quloqli', 'bochka', 'chap', 'toqima', 'milliy', 'dumaloq', 'juft', 'blok', 'baxmal', 'uycha', 'mashina', 'oynali', 'ochiq', 'pogona', 'past', 'shar'] as const;
+export type ModelId = (typeof SHAPES)[number];
 export const modelsOf = (type: string): readonly { readonly id: ModelId; readonly name: string }[] => MODELS[type as keyof typeof MODELS] ?? [];
 /** Which of its parts take the colours of the room. */
-export const HAS_SOFT: ReadonlySet<string> = new Set(['sofa', 'armchair', 'chair', 'bed', 'korpacha', 'officechair']);
-export const HAS_WOOD: ReadonlySet<string> = new Set(['coffeetable', 'table', 'chair', 'wardrobe', 'dresser', 'bookshelf', 'nightstand', 'desk', 'tvstand', 'bed', 'xontaxta', 'shoecab', 'counter', 'vanity']);
+export const HAS_SOFT: ReadonlySet<string> = new Set(['sofa', 'cornersofa', 'armchair', 'rocker', 'daybed', 'chair', 'barstool', 'pouf', 'bench', 'bed', 'kidbed', 'bunkbed', 'cot', 'korpacha', 'officechair']);
+export const HAS_WOOD: ReadonlySet<string> = new Set(['coffeetable', 'yonstol', 'table', 'chair', 'rocker', 'bench', 'barstool', 'wardrobe', 'dresser', 'bookshelf', 'sideboard', 'vitrina', 'sandiq', 'filecab', 'nightstand', 'desk', 'pardoz', 'konsol', 'orol', 'tvstand', 'bed', 'kidbed', 'bunkbed', 'cot', 'xontaxta', 'shoecab', 'ilgich', 'oyna', 'counter', 'vanity']);
 const pieceChoice = z
   .object({
     /** Only for a thing the customer has added; the others are known by their key. */
@@ -161,7 +223,9 @@ const pieceChoice = z
     turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
     soft: ids(SOFTS),
     wood: ids(WOODS),
-    model: ids(SEATS),
+    model: z.enum(SHAPES),
+    /** A finished model of shared/ready-models.ts instead of our own body; empty: ours again. */
+    ready: z.string().regex(/^[A-Z0-9]{0,10}$/),
     off: z.boolean(),
   })
   .partial();

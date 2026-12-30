@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import get_assets  # noqa: E402
 import plants  # noqa: E402
 
 ASSETS = Path(os.environ.get("RENDER_ASSETS", Path(__file__).parent / "assets"))
@@ -126,6 +127,8 @@ def numbers(text: str, step: float) -> np.ndarray:
 
 @lru_cache(maxsize=64)
 def model(name: str, node: str) -> list:
+    if name.startswith("abo-"):
+        get_assets.ready(name, ASSETS)
     folder = ASSETS / "models" / name
     z, info = np.load(folder / "mesh.npz"), json.loads((folder / "look.json").read_text())
     out = []

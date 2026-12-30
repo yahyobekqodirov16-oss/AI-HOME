@@ -2,7 +2,8 @@
  * What a customer changes on the plan: walls, doors, windows, furniture. Every change is an answer added to the input, the
  * house is made again from it, and null says that it cannot be so. The phone and the server get the same house.
  */
-import { MODELS, PIECES, type LookInput, type PieceChoice, type PieceType } from './house-look.js';
+import { PIECES, isPiece, type LookInput, type ModelId, type PieceChoice, type PieceType } from './house-look.js';
+import { readyOf } from './ready-models.js';
 import { WALL, leastWidth, makeHouse, mayStand, overlap, partOf, widthRange, type House, type HouseGap, type HouseInput, type HouseItem, type HouseSpace } from './house-maker.js';
 
 export type HouseEdit = Pick<HouseInput, 'wide' | 'gaps' | 'split' | 'look'>;
@@ -176,6 +177,9 @@ export function fits(house: House, roomId: string, item: HouseItem, without: str
   if (!mayStand(room, floor.gaps.filter((g) => g.id.startsWith(`${roomId}-`)), item)) return false;
   return !thingsOf(house, roomId).some((t) => t.id !== item.id && t.type !== 'rug' && !without.includes(t.id) && overlap(t, item, (t.type === 'chair') !== (item.type === 'chair') || t.type === 'tv' ? 160 : 40));
 }
+/** What goes along with it: chairs of a table, night tables of a bed. */
+const partnersOf = (house: House, roomId: string, item: HouseItem) =>
+  thingsOf(house, roomId).filter((t) => Math.hypot(t.x - item.x, t.y - item.y) < 1500 && ((item.type === 'table' && t.type === 'chair') || (item.type === 'bed' && t.type === 'nightstand') || (item.type === 'desk' && t.type === 'officechair') || (item.type === 'tvstand' && t.type === 'tv')));
 /** Moved or turned: the look, or null when it does not go there. */
 export function movePiece(house: House, roomId: string, item: HouseItem, to: { x?: number; y?: number; turn?: HouseItem['turn'] }): LookInput | null {
   const room = roomIn(house, roomId);
@@ -184,15 +188,18 @@ export function movePiece(house: House, roomId: string, item: HouseItem, to: { x
   const x = Math.round(Math.max(room.x + w / 2, Math.min(room.x + room.w - w / 2, to.x ?? item.x)));
   const y = Math.round(Math.max(room.y + d / 2, Math.min(room.y + room.d - d / 2, to.y ?? item.y)));
   const next: HouseItem = { ...item, x, y, turn: to.turn ?? item.turn };
-  const partners = thingsOf(house, roomId).filter((t) => Math.hypot(t.x - item.x, t.y - item.y) < 1500 && ((item.type === 'table' && t.type === 'chair') || (item.type === 'bed' && t.type === 'nightstand') || (item.type === 'desk' && t.type === 'officechair') || (item.type === 'tvstand' && t.type === 'tv')));
+  const partners = partnersOf(house, roomId, item);
   if (!fits(house, roomId, next, partners.map((t) => t.id))) return null;
   return withPiece(house.input.look, roomId, keyOf(roomId, item), { x: x - room.x, y: y - room.y, turn: next.turn });
 }
+const TALL: ReadonlySet<string> = new Set(['wardrobe', 'bookshelf', 'vitrina', 'filecab', 'bunkbed', 'soat', 'ilgich', 'oyna']);
+const MIDDLE: ReadonlySet<string> = new Set(['coffeetable', 'table', 'xontaxta', 'orol']);
 /** A new thing on the first free place: along the walls first, tables and seats in the middle too. */
-export function addPiece(house: House, roomId: string, type: PieceType): { look: LookInput; id: string } | null {
+export function addPiece(house: House, roomId: string, type: PieceType, body: { model?: ModelId; ready?: string } = {}): { look: LookInput; id: string } | null {
   const room = roomIn(house, roomId);
   if (!room || room.id.startsWith('yolak')) return null;
-  const { w, d } = PIECES[type];
+  const ready = readyOf(body.ready);
+  const { w, d } = ready?.type === type ? ready : PIECES[type];
   const used = Object.keys(house.input.look?.rooms?.[roomId]?.pieces ?? {});
   let n = 1;
   while (used.includes(`y${n}-${type}`)) n++;
@@ -208,17 +215,43 @@ export function addPiece(house: House, roomId: string, type: PieceType): { look:
   const corner = (s: { x: number; y: number }) => Math.min(...[room.x, room.x + room.w].flatMap((x) => [room.y, room.y + room.d].map((y) => Math.hypot(s.x - x, s.y - y))));
   spots.sort((a, b) => corner(a) - corner(b));
   for (const y of along(room.y + 300 + d / 2, room.y + room.d - d / 2)) for (const x of along(room.x + 300 + w / 2, room.x + room.w - w / 2)) spots.push({ x, y, turn: 0 });
-  const middle = type === 'coffeetable' || type === 'table' || type === 'xontaxta';
+  const middle = MIDDLE.has(type);
   if (middle) spots.sort((a, b) => corner(b) - corner(a));
   const windows = floorOf(house, roomId)?.gaps.filter((g) => g.kind === 'window' && g.id.startsWith(`${roomId}-`)) ?? [];
-  const tall = type === 'wardrobe' || type === 'bookshelf';
+  const tall = ready ? ready.h > 1200 : TALL.has(type);
   for (const spot of spots) {
     const item: HouseItem = { id: `${roomId}-${key}`, type, w, d, ...spot, x: Math.round(spot.x), y: Math.round(spot.y) };
     const [sw] = spot.turn % 180 ? [d] : [w];
     if (tall && windows.some((g) => Math.abs(g.y - item.y) < 1200 && Math.abs(g.x - item.x) < (g.width + sw) / 2)) continue;
     if (!fits(house, roomId, item)) continue;
-    return { look: withPiece(house.input.look, roomId, key, { type, x: item.x - room.x, y: item.y - room.y, turn: item.turn }), id: item.id };
+    return { look: withPiece(house.input.look, roomId, key, { type, ...body, x: item.x - room.x, y: item.y - room.y, turn: item.turn }), id: item.id };
   }
   return null;
 }
-export const hasModels = (type: string): type is keyof typeof MODELS => type in MODELS;
+/** The thing with another body. A finished one has a size of its own: its back stays where it was, or it moves a little until it fits. */
+export function dressPiece(house: House, roomId: string, item: HouseItem, to: { model: ModelId } | { ready: string }): LookInput | null {
+  const room = roomIn(house, roomId);
+  const look = house.input.look;
+  const key = keyOf(roomId, item);
+  const ready = 'ready' in to ? readyOf(to.ready) : undefined;
+  if (!room || !isPiece(item.type) || ('ready' in to && ready?.type !== item.type)) return null;
+  if (!ready && !item.ready) return withPiece(look, roomId, key, to);
+  const { w, d } = ready ?? usualSize(house, roomId, key, item.type);
+  const back = (item.d - d) / 2;
+  const [bx, by] = ({ 0: [0, -1], 90: [1, 0], 180: [0, 1], 270: [-1, 0] } as const)[item.turn];
+  const without = partnersOf(house, roomId, item).map((t) => t.id);
+  const [sw, sd] = item.turn % 180 ? [d, w] : [w, d];
+  for (const far of [0, 100, 200, 300, 450, 600])
+    for (const [ax, ay] of far ? ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const) : ([[0, 0]] as const)) {
+      const x = Math.round(Math.max(room.x + sw / 2, Math.min(room.x + room.w - sw / 2, item.x + bx * back + ax * far)));
+      const y = Math.round(Math.max(room.y + sd / 2, Math.min(room.y + room.d - sd / 2, item.y + by * back + ay * far)));
+      if (sw > room.w || sd > room.d || !fits(house, roomId, { ...item, w, d, x, y }, item.type === 'bed' ? [] : without)) continue;
+      return withPiece(look, roomId, key, { x: x - room.x, y: y - room.y, turn: item.turn, ready: ready?.id ?? '', ...('model' in to && { model: to.model }) });
+    }
+  return null;
+}
+/** The size of a thing without its finished model: the plan may have given it another one than usual. */
+function usualSize(house: House, roomId: string, key: string, type: PieceType): { w: number; d: number } {
+  const bare = makeHouse({ ...house.input, look: withPiece(house.input.look, roomId, key, { ready: '' }) });
+  return (bare && thingsOf(bare, roomId).find((t) => t.id === `${roomId}-${key}`)) ?? PIECES[type];
+}
