@@ -5,7 +5,7 @@
  */
 import { FRONT_LOOK, metres, openingTypes, type OpeningType } from './drawing.js';
 import { formatNumber } from './format.js';
-import { ENTRY_STEPS, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type HouseSpace } from './house-maker.js';
+import { archRise, frontOf, ENTRY_STEPS, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type HouseSpace } from './house-maker.js';
 import { FLOORS, by as chosen, lookOf } from './house-look.js';
 import { HOME_NORM, gapsOf } from './house-norms.js';
 import { BASE, PLATE, lintels, type Basis } from './house-stages.js';
@@ -79,7 +79,7 @@ export function doorParts(type: Pick<OpeningType, 'width' | 'height' | 'kind'>) 
   return { entry, wall, w, h, box: DOOR.box, boxDepth: DOOR.boxDepth, leaf, leafHeight: DOOR.leafHeight, thick: DOOR.leafThick, under: DOOR.under, side: (type.width - w) / 2, top: type.height - h, handle: DOOR.handle };
 }
 
-const same = (t: OpeningType, g: HouseGap) => t.kind === g.kind && t.width === g.width && t.height === g.height && t.sill === g.sill;
+const same = (t: OpeningType, g: HouseGap) => t.kind === g.kind && t.width === g.width && t.height === g.height && t.sill === g.sill && !t.arch === !g.arch;
 /** "Yotoqxona 1, Mehmonxona (1-qavat)": where the openings of this kind are. */
 function places(house: House, type: OpeningType): string {
   const many = house.floors.length > 1;
@@ -110,6 +110,7 @@ function windowDetail(house: House, type: OpeningType): Detail {
       row('Tavaqa', `${p.count} ta × ${Math.round(p.leaf)} mm`, open, 'odatiy'),
       row('Bitta oyna', by(...p.glass), 'Yorug‘lik o‘tadigan qismi', 'odatiy'),
       row('Poldan balandligi', `${type.sill} mm`, 'Tayyor poldan teshik ostigacha'),
+      ...(type.arch ? [row('Arka', `balandligi ${archRise(type)} mm`, 'Teshik to‘g‘ri burchakli qoladi, arka burchaklari g‘isht bilan to‘ldiriladi')] : []),
       row('Ichki tokcha', by(type.width + 100, p.board), 'Uzunligi va eni, gul qo‘yiladigan joy', 'odatiy'),
       row('Tashqi otliv', by(type.width + 100, FRAME.inset + FRAME.drip), 'Yomg‘ir suvini devordan uzoqqa tushiradi', 'odatiy'),
       ...(lintel ? [row('Ustidagi peremichka', `${lintel.mark}, ${lintel.length} mm`, 'Tepadagi g‘isht yukini ko‘taradigan beton', 'odatiy')] : []),
@@ -301,11 +302,17 @@ function floorDetails(house: House): Detail[] {
   );
 }
 function wallDetail(house: House): Detail {
-  const brick = house.input.front === 'gishtli';
+  const { facade } = frontOf(house);
+  const brick = facade === 'gisht';
+  const { finish } = FRONT_LOOK[house.input.front];
   const layers: Layer[] = [
     ...(brick
       ? []
-      : [L('Fasad bo‘yog‘i, 2 qavat', 1, FRONT_LOOK[house.input.front].finish, 'paint'), L('Sementli suvoq', 20, 'G‘ishtni yomg‘ir va sovuqdan yopadi', 'plaster')]),
+      : facade === 'yogoch'
+        ? [L('Fasad taxtasi (planken)', 20, finish, 'laminate'), L('Reyka 50 × 50, orasida havo yuradi', 50, 'Taxta orqasi quruq turadi', 'fill')]
+        : facade === 'tosh'
+          ? [L('Travertin plita', 20, finish, 'tile'), L('Sementli suvoq va tosh yelimi', 30, 'Tosh ostini tekislaydi', 'plaster')]
+          : [L('Fasad bo‘yog‘i, 2 qavat', 1, finish, 'paint'), L('Sementli suvoq', 20, 'G‘ishtni yomg‘ir va sovuqdan yopadi', 'plaster')]),
     L(brick ? 'G‘isht devor, tashqi qatori pardoz g‘isht' : 'G‘isht devor', WALL.outer, 'Uyni ko‘taradi: bir yarim g‘isht', 'brick'),
     L('Gipsli suvoq', 15, 'Tekis yuza, hammomda sementli', 'plaster'),
     L('Bo‘yoq yoki oboy', 1, 'Xona rangi', 'paint'),

@@ -1,4 +1,5 @@
 /** Drawings of the plot with its garden, the pipes in the ground, the sun, and heating, water and electricity on every storey. */
+import { outline } from './house-shape.js';
 import { SMALL, box, chain, columns, fit, furniture, metres, opening, roomNumber, scaled, sizeText, type Ink, type Shape, type Sheet } from './drawing.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { PLACE, SIDE_NAME, electricPlan, heatPlan, northTurn, radiators, streetOf, sunDays, waterPlan, type Edge, type Line, type Socket } from './systems.js';
@@ -46,7 +47,7 @@ const CROWN: Record<string, Ink> = { chinor: '#9fc08a', atirgul: '#d56a83' };
 const total = (yard: Yard) => yard.D + yard.street.garden + yard.street.walk + yard.street.ditch + yard.street.road;
 /** Everything that stands on the plot, pale when pipes are drawn over it. */
 function ground(yard: Yard, pale: boolean): Shape[] {
-  const { W, D, house: h } = yard;
+  const { W, D } = yard;
   const line = 40;
   const light = (ink: Ink): Ink => (pale ? 'paper' : ink);
   const shapes: Shape[] = [box(0, 0, W, D, { fill: light('#eef3e4') })];
@@ -63,7 +64,7 @@ function ground(yard: Yard, pale: boolean): Shape[] {
     shapes.push({ t: 'line', x1: g.x - g.w / 2, y1: D - t / 2, x2: from, y2: D - t / 2, ink: 'soft', width: line, dash: true });
   }
   shapes.push(box(from, D - t, W - from, t, { fill: 'wall' }));
-  shapes.push(box(h.x, h.y, h.w, h.d, { fill: 'paper', stroke: 'ink', width: line * 2.4 }));
+  shapes.push({ t: 'poly', points: yard.outline, fill: 'paper', stroke: 'ink', width: line * 2.4 });
   for (const s of yard.sheds) {
     const closed = s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'tandir');
     shapes.push(box(s.x, s.y, s.w, s.d, { fill: s.kind === 'hovuz' ? light('#a9d3e6') : closed ? 'paper' : 'none' as Ink, stroke: closed ? 'ink' : 'soft', width: closed ? line * 2 : line }));
@@ -266,7 +267,7 @@ function base(house: House, index: number): Shape[] {
     shapes.push(box(-o, house.d + o, house.outerW, house.porch, { fill: 'paper', stroke: '#c4c4c4', width: 16 }));
     for (const x of columns(house)) shapes.push(box(x - 125, house.d + o + house.porch - 325, 250, 250, { fill: '#c9c9c9' }));
   }
-  shapes.push(box(-o, -o, house.outerW, house.outerD, { fill: '#c9c9c9' }));
+  shapes.push({ t: 'poly', points: outline(house), fill: '#c9c9c9' });
   for (const r of floor.rooms) shapes.push(box(r.x, r.y, r.w, r.d, { fill: 'paper' }));
   for (const r of floor.rooms.filter((x) => x.use === 'stairs')) shapes.push(box(r.x, r.y + r.d - 5, r.w, WALL.middle + 10, { fill: 'paper' }));
   shapes.push(...floor.items.flatMap(furniture).map(pale));

@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { columns, metres, placeOnPlot } from '../../shared/drawing.js';
 import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
+import { bodies, outerWalls, parapet, wings } from '../../shared/house-shape.js';
 import {
   BASE,
   FLAT,
@@ -27,7 +28,6 @@ import {
   masonry,
   padWidth,
   pitchedRoof,
-  roofRise,
   trenchWidth,
 } from '../../shared/house-stages.js';
 import { formatNumber } from '../../shared/format.js';
@@ -132,15 +132,26 @@ const range = (from: number, to: number, step: number) => {
 };
 /** Strips along the walls that carry, as boxes: [x, y, w, d]. */
 function strips(house: House, outer: number, middle: number): [number, number, number, number][] {
-  const [x0, x1, y0, y1] = [-o / 2, house.w + o / 2, -o / 2, house.d + o / 2];
   const h = outer / 2;
+  const all = outerWalls(house);
+  const street = all.filter((x) => x.id === 'janub');
+  const flat = all.filter((x) => x.y1 === x.y2 && x.id !== 'janub');
+  const upright = all.filter((x) => x.x1 === x.x2);
   return [
-    [x0 - h, y0 - h, x1 - x0 + outer, outer],
-    [x0 - h, y1 - h, x1 - x0 + outer, outer],
-    [x0 - h, y0 + h, outer, y1 - y0 - outer],
-    [x1 - h, y0 + h, outer, y1 - y0 - outer],
-    ...carriers(house).lines.map((y): [number, number, number, number] => [x0 + h, y - middle / 2, x1 - x0 - outer, middle]),
+    // The strip along the street is always the second one: a part of it is shown open.
+    ...[...flat.slice(0, 1), ...street, ...flat.slice(1)].map((x): [number, number, number, number] => [x.x1 - h, x.y1 - h, x.x2 - x.x1 + outer, outer]),
+    ...upright.map((x): [number, number, number, number] => [x.x1 - h, x.y1 + h, outer, x.y2 - x.y1 - outer]),
+    ...carriers(house).spans.map((x): [number, number, number, number] => [x.x1 + h, x.y - middle / 2, x.x2 - x.x1 - outer, middle]),
   ];
+}
+/** The ground between strips of this width: [x, y, w, d]. */
+function between(house: House, outer: number, middle: number): [number, number, number, number][] {
+  const h = outer / 2;
+  const { lines } = carriers(house);
+  const edges = [-o / 2 + h, ...lines.flatMap((y) => [y - middle / 2, y + middle / 2]), house.d + o / 2 - h];
+  return Array.from({ length: edges.length / 2 }, (_, i) => [edges[2 * i]!, edges[2 * i + 1]!] as const).flatMap(([a, z], i) =>
+    (i === 0 ? wings(house) : [[-o, house.w + o] as const]).map(([x1, x2]): [number, number, number, number] => [x1 + o / 2 + h, a, x2 - x1 - o - outer, z - a]),
+  );
 }
 /** The earth around a pit and between trenches. */
 function earth(b: Builder, house: House, edge: number, level: number, around = 2500): void {
@@ -154,6 +165,12 @@ function earth(b: Builder, house: House, edge: number, level: number, around = 2
     [x1, y0, around, y1 - y0],
   ] as const)
     b.box(x, -deep - 300, y, w, deep + 300 + level, d, 'soil');
+  // The free place of the notch was not dug either.
+  const g = (edge - o) / 2;
+  for (const n of house.notches) {
+    const [a, z] = [n.x1 > -o ? n.x1 + g : x0, n.x2 < house.w + o ? n.x2 - g : x1];
+    b.box(a, -deep - 300, y0, z - a, deep + 300 + level, n.y2 - g - y0, 'soil');
+  }
 }
 
 function walls(b: Builder, house: House, index: number): void {
@@ -185,8 +202,8 @@ function walls(b: Builder, house: House, index: number): void {
   for (const c of cores(house)) b.box(c.x - c.w / 2 - 8, base, c.y - c.d / 2 - 8, c.w + 16, ceiling, c.d + 16, 'concrete');
 }
 function base(b: Builder, house: House): void {
-  b.box(-o, 0, -o, house.outerW, PLINTH, house.outerD, 'concrete');
-  b.box(0, PLINTH, 0, house.w, 4, house.d, 'floor');
+  for (const q of bodies(house)) b.box(q.x, 0, q.y, q.w, PLINTH, q.d, 'concrete');
+  for (const q of bodies(house, -o)) b.box(q.x, PLINTH, q.y, q.w, 4, q.d, 'floor');
   if (house.porch) b.box(-o, 0, house.d + o, house.outerW, PLINTH, house.porch, 'concrete');
 }
 /** Belt and slab over a storey. `open`: the front part still shows its steel. */
@@ -203,10 +220,11 @@ function plate(b: Builder, house: House, index: number, open = false): void {
       b.bars([...range(60, house.w - 60, 200).map((x): [Point, Point] => [[x, up + 30, a], [x, up + 30, z]]), ...range(a + 60, z - 60, 200).map((y): [Point, Point] => [[0, up + 40, y], [house.w, up + 40, y]])], 22, 22, 'steel');
       continue;
     }
-    if (stairs && stairs.y >= a && stairs.y < z) {
-      b.box(0, up, a, stairs.x, PLATE.thickness, z - a, 'concrete');
-      b.box(stairs.x + stairs.w, up, a, house.w - stairs.x - stairs.w, PLATE.thickness, z - a, 'concrete');
-    } else b.box(0, up, a, house.w, PLATE.thickness, z - a, 'concrete');
+    for (const [from, to] of i === 0 ? wings(house).map(([p, q]) => [p + o, q - o] as const) : [[0, house.w] as const])
+      if (stairs && stairs.y >= a && stairs.y < z && stairs.x >= from && stairs.x < to) {
+        b.box(from, up, a, stairs.x - from, PLATE.thickness, z - a, 'concrete');
+        b.box(stairs.x + stairs.w, up, a, to - stairs.x - stairs.w, PLATE.thickness, z - a, 'concrete');
+      } else b.box(from, up, a, to - from, PLATE.thickness, z - a, 'concrete');
   }
 }
 
@@ -243,6 +261,7 @@ function make(b: Builder, house: House, id: StagePicture): Site {
     const ends: [Point, Point][] = [
       ...[y0, y1, ...lines].map((yy): [Point, Point] => [[x0 - 700, rope, yy], [x1 + 700, rope, yy]]),
       ...[x0, x1].map((xx): [Point, Point] => [[xx, rope, y0 - 700], [xx, rope, y1 + 700]]),
+      ...outerWalls(house).filter((l) => /-(chap|ong)$/.test(l.id)).map((l): [Point, Point] => [[l.x1, rope, y0 - 700], [l.x1, rope, l.y2 + 700]]),
     ];
     b.bars(ends, 40, 40, 'steel');
     b.bars([[[x0, rope, y0], [x1, rope, y1]], [[x1, rope, y0], [x0, rope, y1]]], 24, 24, 'dark');
@@ -267,9 +286,7 @@ function make(b: Builder, house: House, id: StagePicture): Site {
     const holes = columns(house).map((x) => [x, house.d + o + house.porch - 200] as const);
     for (const [x, y] of holes) b.box(x - 450, -BASE.topsoil, y - 450, 900, 6, 900, 'dug');
     if (id === 'qazish') {
-      const edges = [y0 + tw / 2, ...lines.flatMap((y) => [y - tw / 2, y + tw / 2]), y1 - tw / 2];
-      for (let i = 0; i < edges.length; i += 2)
-        b.box(x0 + tw / 2, -BASE.depth, edges[i] as number, Lx - tw, BASE.depth - BASE.topsoil, (edges[i + 1] as number) - (edges[i] as number), 'soil');
+      for (const [x, y, w, d] of between(house, tw, tw)) b.box(x, -BASE.depth, y, w, BASE.depth - BASE.topsoil, d, 'soil');
       for (const [x, y, w, d] of strips(house, tw, tw)) b.box(x, -BASE.depth, y, w, BASE.bedding, d, 'sand');
       const mid = house.w * 0.5;
       return site(
@@ -372,17 +389,12 @@ function make(b: Builder, house: House, id: StagePicture): Site {
     const r = flatRoof(house);
     const p = FLAT.parapetWidth;
     const high = house.roof.height - 60;
-    for (const [x, y, w, d] of [
-      [-o, -o, house.outerW, p],
-      [-o, house.d + o - p, house.outerW, p],
-      [-o, -o + p, p, house.outerD - 2 * p],
-      [house.w + o - p, -o + p, p, house.outerD - 2 * p],
-    ] as const) {
+    for (const { x, y, w, d } of parapet(house, p, 0)) {
       b.box(x, top, y, w, high, d, 'brick');
       b.box(x - 30, top + high, y - 30, w + 60, 60, d + 60, 'dark');
     }
     // Layers end one after another, so that each is seen.
-    const [ix, iy, iw, id_] = [-o + p, -o + p, r.inner[0], r.inner[1]];
+    const [ix, iw] = [-o + p, r.inner[0]];
     const layers: [Paint, number, number, string][] = [
       ['wool', FLAT.insulation, 0.78, `Issiqlik qatlami ${FLAT.insulation} mm`],
       ['floor', FLAT.screed + r.fall / 2, 0.55, `Nishab styajkasi ${FLAT.screed}–${FLAT.screed + r.fall} mm`],
@@ -391,7 +403,7 @@ function make(b: Builder, house: House, id: StagePicture): Site {
     let up = top - SLAB + PLATE.thickness;
     const marks: Mark[] = [{ text: `Plita ${PLATE.thickness} mm`, from: [ix + iw * 0.9, up, house.d * 0.6] }];
     for (const [paint, h, part, words] of layers) {
-      b.box(ix, up, iy, iw * part, h, id_, paint);
+      for (const q of bodies(house, -p)) b.box(q.x, up, q.y, Math.min(q.w, ix + iw * part - q.x), h, q.d, paint);
       up += h;
       marks.push({ text: words, from: [ix + iw * (part - 0.12), up, house.d * (0.25 + part * 0.6)] });
     }
@@ -403,50 +415,47 @@ function make(b: Builder, house: House, id: StagePicture): Site {
   }
   // The timber: plates on the walls, posts and purlins, rafters, hips and the ridge, battens on a part of it.
   const half = TIMBER.rafter[1] / 2;
-  const lift = (y: number) => top + roofRise(roof, y);
-  b.bars([[[x0, top + 60, y0], [x1, top + 60, y0]], [[x0, top + 60, y1], [x1, top + 60, y1]], [[x0, top + 60, y0], [x0, top + 60, y1]], [[x1, top + 60, y0], [x1, top + 60, y1]]], 150, 150, 'wood');
-  b.bars(roof.posts.map((p): [Point, Point] => [[p.x, top, p.y], [p.x, lift(p.y) - 250, p.y]]), 150, 150, 'wood');
-  for (const y of lines) {
-    const own = roof.posts.filter((p) => p.y === y).map((p) => p.x);
-    if (own.length) b.bars([[[Math.min(...own) - 300, lift(y) - 180, y], [Math.max(...own) + 300, lift(y) - 180, y]]], 150, 150, 'wood');
-  }
-  const ridge = top + roof.height;
-  b.bars(
-    roof.rafters.map((r): [Point, Point] => {
-      const high = top + (r.run / (r.way === 'y' ? roof.run : roof.lean)) * roof.height;
-      return r.way === 'y' ? [[r.x, top + half, r.y], [r.x, high + half, r.y === roof.y0 ? r.y + r.run : r.y - r.run]] : [[r.x, top + half, r.y], [r.x === roof.x0 ? r.x + r.run : r.x - r.run, high + half, r.y]];
-    }),
-    50,
-    200,
-    'wood',
-  );
-  if (roof.ridge > 1) b.bars([[[roof.left, ridge + half, roof.middle], [roof.right, ridge + half, roof.middle]]], 60, 220, 'wood');
-  if (roof.hips)
+  b.bars(outerWalls(house).map((l): [Point, Point] => [[l.x1, top + 60, l.y1], [l.x2, top + 60, l.y2]]), 150, 150, 'wood');
+  b.bars(roof.posts.map((p): [Point, Point] => [[p.x, top, p.y], [p.x, top + p.high - 250, p.y]]), 150, 150, 'wood');
+  for (const span of carriers(house).spans) {
+    const own = roof.posts.filter((p) => p.y === span.y && p.x > span.x1 && p.x < span.x2).sort((p, q) => p.x - q.x);
     b.bars(
-      ([[roof.x0, roof.left], [roof.x1, roof.right]] as const).flatMap(([x, end]) => [roof.y0, roof.y1].map((y): [Point, Point] => [[x, top + half, y], [end, ridge + half, roof.middle]])),
-      100,
-      220,
+      own.map((p, i): [Point, Point] => {
+        const next = own[i + 1] ?? p;
+        return [[p.x - (i ? 0 : 300), top + p.high - 180, p.y], [next.x + (i >= own.length - 2 ? 300 : 0), top + next.high - 180, p.y]];
+      }),
+      150,
+      150,
       'wood',
     );
+  }
+  const main = roof.parts[0]!;
+  const middle = (main.y0 + main.y1) / 2;
+  const [left, right] = [main.x0 + main.lean, main.x1 - main.lean];
+  const ridge = top + main.height;
+  const raised = ([x, y, up]: [number, number, number]): Point => [x, top + half + up, y];
+  b.bars(roof.rafters.map((r): [Point, Point] => [raised(r.a), raised(r.b)]), 50, 200, 'wood');
+  for (const kind of ['tizma', 'qirra', 'yondova'] as const)
+    b.bars(roof.lines.filter((l) => l.kind === kind).map((l): [Point, Point] => [raised(l.a), raised(l.b)]), kind === 'tizma' ? 60 : 100, 220, 'wood');
   // Battens on the left part of the front slope.
   const until = house.w * 0.42;
   const slopeStep = TIMBER.battenStep / Math.hypot(1, roof.slope);
   const battens: [Point, Point][] = [];
-  for (let s = 60; s < roof.run - 60; s += slopeStep) {
-    const from = roof.x0 + (roof.lean ? (s / roof.run) * roof.lean : 0);
+  for (let s = 60; s < main.run - 60; s += slopeStep) {
+    const from = roof.x0 + (main.lean ? (s / main.run) * main.lean : 0);
     if (from < until) battens.push([[from, top + s * roof.slope + 240, roof.y1 - s], [until, top + s * roof.slope + 240, roof.y1 - s]]);
   }
   b.bars(battens, 100, 32, 'wool');
-  const probe = roof.rafters.find((r) => r.full && r.y === roof.y1 && r.x > house.w * 0.5) ?? roof.rafters.find((r) => r.full);
+  const probe = roof.rafters.find((r) => r.way === 'y' && r.run >= main.run - 25 && r.a[1] === roof.y1 && r.a[0] > house.w * 0.5);
   return site(
     [
       ...sizes(house, 0),
-      { text: `Stropil 50 × 200, qadami ${TIMBER.step} mm gacha`, from: [house.w * 0.68, top + roof.slope * roof.run * 0.25 + 200, roof.y1 - roof.run * 0.25] },
-      { text: `Obreshetka har ${TIMBER.battenStep} mm`, from: [house.w * 0.22, top + roof.slope * roof.run * 0.3 + 250, roof.y1 - roof.run * 0.3] },
-      ...(probe ? [{ text: `${metres(probe.length)} m`, from: [probe.x, top + 260, roof.y1] as Point, to: [probe.x, ridge + 260, roof.middle] as Point }] : []),
-      { text: `Tizma +${metres(ridge - PLINTH, 3)}`, from: [roof.right, ridge + 200, roof.middle] },
+      { text: `Stropil 50 × 200, qadami ${TIMBER.step} mm gacha`, from: [house.w * 0.68, top + roof.slope * main.run * 0.25 + 200, roof.y1 - main.run * 0.25] },
+      { text: `Obreshetka har ${TIMBER.battenStep} mm`, from: [house.w * 0.22, top + roof.slope * main.run * 0.3 + 250, roof.y1 - main.run * 0.3] },
+      ...(probe ? [{ text: `${metres(probe.length)} m`, from: [probe.a[0], top + 260, roof.y1] as Point, to: [probe.a[0], ridge + 260, middle] as Point }] : []),
+      { text: `Tizma +${metres(top + roof.height - PLINTH, 3)}`, from: [roof.ridgeAt[0], top + roof.height + 200, roof.ridgeAt[1]] },
     ],
-    [...around(house, 0, top, 900), [roof.left, ridge + 300, roof.middle], [roof.right, ridge + 300, roof.middle]],
+    [...around(house, 0, top, 900), [left, ridge + 300, middle], [right, ridge + 300, middle], [roof.ridgeAt[0], top + roof.height + 300, roof.ridgeAt[1]]],
     [0.5, 0.62, 1],
   );
 }

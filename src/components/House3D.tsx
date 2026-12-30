@@ -16,8 +16,7 @@ export function Outside3D({ house, yard }: { house: House; yard?: 'hovli' | Buil
     import('../three/house-outside.js')
       .then(({ showOutside }) => {
         if (gone || !host.current) return;
-        const dark = document.documentElement.dataset.theme === 'dark';
-        ({ close } = showOutside(host.current, house, dark ? '#39424a' : '#dfe9ee', yard));
+        ({ close } = showOutside(host.current, house, yard));
         setState('ready');
       })
       .catch((error: unknown) => {

@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { frontSheet, planSheet, sectionSheet, sizeText, type Sheet } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
 import { FOR_ENGINEER, houseAreas, quantities, roomRows } from '../../../shared/house-lists.js';
-import { FRONTS, PLANS, makeHouse, plotSotix, type House, type HouseSpace } from '../../../shared/house-maker.js';
+import { outline } from '../../../shared/house-shape.js';
+import { FRONTS, PLANS, WALL, bedroomCount, makeHouse, plotSotix, type House, type HouseSpace } from '../../../shared/house-maker.js';
+import { AdviceList } from '../../components/Advice.js';
 import { Button } from '../../components/Button.js';
 import { Outside3D } from '../../components/House3D.js';
 import { OtherProjects } from '../../components/OtherProjects.js';
@@ -80,7 +82,7 @@ export function HousePage() {
         <div>
           <dt>Qavat va yotoqxona</dt>
           <dd>
-            {input.storeys} qavat, {input.bedrooms} ta
+            {input.storeys} qavat, {bedroomCount(input)} ta
           </dd>
         </div>
         <div>
@@ -162,17 +164,18 @@ export function HouseSchemePage() {
       <PlanOrModel now="plan" />
       <Floors house={house} value={floor} onChange={setFloor} />
       <PlanEditor house={house} floor={floor} change={change} />
+      <AdviceList house={house} change={change} />
       <section className="group">
-        <h2>Tayyor joylashuvlar</h2>
-        <div className="strip">
+        <h2>Tayyor shablonlar</h2>
+        <div className="picks">
           {plans.map((own) => (
-            <button key={own.input.plan} type="button" className="style-pick plan-pick" aria-pressed={(house.input.plan ?? 'kocha') === own.input.plan} onClick={() => change({ plan: own.input.plan, ...BY_HAND })}>
-              <SheetSvg sheet={miniPlan(own)} />
+            <button key={own.input.plan} type="button" className="style-pick plan-pick" aria-pressed={!house.input.rooms && (house.input.plan ?? 'kocha') === own.input.plan} onClick={() => change({ plan: own.input.plan, ...BY_HAND })}>
+              <MiniPlan house={own} />
               {PLANS.find((p) => p.id === own.input.plan)?.short}
             </button>
           ))}
         </div>
-        <p className="muted">Ko‘cha pastda, hovli tepada. Boshqasini tanlasangiz, qo‘lda qilingan devor va eshiklar asliga qaytadi.</p>
+        <p className="muted">Ko‘cha pastda, hovli tepada. Shablon tanlansa, qo‘lda qo‘shilgan xona, devor va derazalar o‘rniga shablonniki keladi.</p>
       </section>
       <details className="card rows">
         <summary className="row">
@@ -191,20 +194,23 @@ export function HouseSchemePage() {
   );
 }
 /** The ground floor with names only: what is where. */
-function miniPlan(house: House): Sheet {
-  const rooms = house.floors[0]?.rooms ?? [];
-  const pad = 300;
-  return {
-    name: 'Joylashuv',
-    x: -pad,
-    y: -pad,
-    w: house.w + 2 * pad,
-    h: house.d + 2 * pad,
-    shapes: rooms.flatMap((r): Sheet['shapes'] => [
-      { t: 'poly', points: [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.d], [r.x, r.y + r.d]], fill: r.use === 'living' ? 'floor' : 'paper', stroke: 'ink', width: 90 },
-      ...(r.d > 2000 && r.w > 1500 && r.use !== 'storage' ? [{ t: 'text' as const, x: r.x + r.w / 2, y: r.y + r.d / 2 + 260, text: r.name.slice(0, 1), size: 1100, ink: 'ink' as const, bold: true }] : []),
-    ]),
-  };
+function MiniPlan({ house }: { house: House }) {
+  const o = WALL.outer;
+  return (
+    <svg className="mini-plan" viewBox={`${-o} ${-o} ${house.outerW} ${house.outerD}`} role="img" aria-label="Joylashuv">
+      <polygon points={outline(house).map((p) => p.join()).join(' ')} fill="var(--wall)" />
+      {house.floors[0]?.rooms.map((r) => (
+        <g key={r.id}>
+          <rect className={`floor ${r.use}`} x={r.x} y={r.y} width={r.w} height={r.d} />
+          {!r.id.startsWith('yolak') && r.w > 1500 && r.use !== 'storage' && (
+            <text x={r.x + r.w / 2} y={r.y + r.d / 2 + 260} fontSize={Math.min(780, (r.w - 200) / (r.name.length * 0.6))}>
+              {r.name}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 const VIEWS = [
@@ -222,6 +228,8 @@ export function HouseFrontPage() {
   return (
     <Page title="Tashqi ko‘rinish" action={<Next now="front" />}>
       <Steps now="front" />
+      <div className="side-by-side">
+      <div className="side-part">
       <Segments label="Ko‘rinish" options={VIEWS} value={view} onChange={setView} />
       {sheet ? (
         <SheetCard key={view} sheet={sheet} note={`${IN_MM}, balandlik metrda`} />
@@ -231,9 +239,10 @@ export function HouseFrontPage() {
           <p className="muted inset">Yonga surib aylantiring.</p>
         </>
       )}
+      </div>
       <section className="group">
-        <h2>Uslubni almashtirish</h2>
-        <div className="strip">
+        <h2>Uslub, {FRONTS.length} xil</h2>
+        <div className="picks">
           {FRONTS.map(({ id, name }) => {
             const own = makeHouse({ ...house.input, front: id });
             return (
@@ -246,6 +255,7 @@ export function HouseFrontPage() {
           })}
         </div>
       </section>
+      </div>
     </Page>
   );
 }

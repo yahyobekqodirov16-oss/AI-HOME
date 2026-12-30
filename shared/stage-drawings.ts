@@ -18,6 +18,7 @@ import {
   type Sheet,
 } from './drawing.js';
 import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from './house-maker.js';
+import { outerWalls, outline, wings } from './house-shape.js';
 import { APRON } from './yard-things.js';
 import {
   BASE,
@@ -80,8 +81,10 @@ function axes(house: House, below = 0): Shape[] {
   const xs = [-o / 2, house.w + o / 2];
   const ys = [-o / 2, ...lines, house.d + o / 2];
   const [down, left] = [house.d + o + below + 900, -o - 1000];
+  const sides = outerWalls(house).filter((l) => /-(chap|ong)$/.test(l.id)).map((l) => l.x1);
   return [
     ...chain(xs, down),
+    ...(sides.length ? chain([xs[0] as number, ...sides, xs[1] as number], -o - 1350) : []),
     ...chain(ys, left, true),
     ...axis(xs[0] as number, down + 640, '1'),
     ...axis(xs[1] as number, down + 640, '2'),
@@ -102,6 +105,24 @@ function strips(house: House, outer: number, middle: number, fill: Ink, inner: I
   const [x0, y0] = [-o / 2 - outer / 2, -o / 2 - outer / 2];
   const [w, d] = [house.w + o + outer, house.d + o + outer];
   const edges = [y0 + outer, ...lines.flatMap((y) => [y - middle / 2, y + middle / 2]), y0 + d - outer];
+  if (house.notches.length) {
+    const grow = (outer - o) / 2;
+    const row = wings(house).map(([a, b]) => [a - grow + outer, b + grow - outer] as const);
+    const first = edges[2] ?? 0;
+    // The corridor follows the notch: its outer wall may be thicker than the inner one beside it.
+    const top = [
+      ...row.map(([a, b]) => ({ a, b, y: first })),
+      ...house.notches.map((n) => ({ a: n.x1 > -o ? n.x1 + grow - outer : x0 + outer, b: n.x2 < house.w + o ? n.x2 - grow + outer : x0 + w - outer, y: n.y2 - grow + outer })),
+    ].sort((p, q) => p.a - q.a);
+    const bend = (i: number) => (i === 0 ? x0 + outer : i === top.length ? x0 + w - outer : (top[i]!.a + top[i - 1]!.b) / 2);
+    const look = { fill: inner, stroke, width: 14 } as const;
+    return [
+      { t: 'poly', points: outline(house, grow), fill, stroke, width: 20 },
+      ...row.map(([a, b]) => box(a, edges[0]!, b - a, edges[1]! - edges[0]!, look)),
+      { t: 'poly', points: [[x0 + outer, edges[3]!], ...top.flatMap((p, i): [number, number][] => [[bend(i), p.y], [bend(i + 1), p.y]]), [x0 + w - outer, edges[3]!]], ...look },
+      box(x0 + outer, edges[4]!, w - 2 * outer, edges[5]! - edges[4]!, look),
+    ];
+  }
   const rooms: Shape[] = [];
   for (let i = 0; i < edges.length; i += 2) {
     const [a, b] = [edges[i] as number, edges[i + 1] as number];
@@ -109,6 +130,11 @@ function strips(house: House, outer: number, middle: number, fill: Ink, inner: I
   }
   return [box(x0, y0, w, d, { fill, stroke, width: 20 }), ...rooms];
 }
+
+/** The widest part of the row towards the yard: words about it stand there. */
+const widest = (house: House) => wings(house).reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+const midTop = (house: House) => (house.notches.length ? (widest(house)[0] + widest(house)[1]) / 2 : house.w / 2);
+const topFit = (house: House, words: string) => (house.notches.length ? fit(words, 300, widest(house)[1] - widest(house)[0] - 1800) : 300);
 
 /** 1. Marking the house on the ground: axes, pegs and the diagonal that proves the corners. */
 export function pegSheet(house: House): Sheet {
@@ -120,13 +146,16 @@ export function pegSheet(house: House): Sheet {
     'Belgilash chizmasi',
     [
       box(-o - 1000, -o - 1000, house.outerW + 2000, house.outerD + house.porch + 2000, { fill: SOIL }),
-      box(-o, -o, house.outerW, house.outerD, { fill: 'paper', stroke: 'soft', width: 14 }),
+      { t: 'poly', points: outline(house), fill: 'paper', stroke: 'soft', width: 14 },
       ...(house.porch ? [box(-o, house.d + o, house.outerW, house.porch, { fill: 'floor', stroke: 'soft', width: 14 })] : []),
       line(x0, y0, x1, y1, STEEL, 18, true),
       line(x1, y0, x0, y1, STEEL, 18, true),
       ...[y0, y1, ...carriers(house).lines].map((y) => line(x0 - out, y, x1 + out, y)),
       ...[x0, x1].map((x) => line(x, y0 - out, x, y1 + out)),
-      ...[x0, x1].flatMap((x) => [y0, y1].map((y): Shape => ({ t: 'circle', x, y, r: 130, fill: 'ink' }))),
+      ...outerWalls(house).filter((l) => /-(chap|ong)$/.test(l.id)).map((l) => line(l.x1, y0 - out, l.x1, l.y2 + out)),
+      ...carriers(house).corners.map(([x, y]): Shape => ({ t: 'circle', x, y, r: 130, fill: 'ink' })),
+      // The outer corners outside a notch are pegs too: the diagonals are measured from them.
+      ...(house.notches.length ? [x0, x1].flatMap((x) => [y0, y1].map((y): Shape => ({ t: 'circle', x, y, r: 130, stroke: 'ink', width: 30 }))) : []),
       box((x0 + x1) / 2 - 2100, (y0 + y1) / 2 - 330, 4200, 660, { fill: 'paper', stroke: STEEL, width: 14 }),
       text((x0 + x1) / 2, (y0 + y1) / 2 + 110, `Ikkala diagonal ${diagonal} mm`, 310, 'ink', { bold: true }),
       ...axes(house, house.porch),
@@ -146,7 +175,7 @@ export function trenchSheet(house: House): Sheet {
   shapes.push(
     ...[y0, y1, ...lines].map((y) => line(x0, y, x1, y, 'soft', 10, true)),
     ...[x0, x1].map((x) => line(x, y0, x, y1, 'soft', 10, true)),
-    text(house.w / 2, y0 + tw / 2 + 700, `Xandaq ${tw} mm, chuqurligi ${BASE.depth} mm`, 300, 'ink', { bold: true }),
+    text(midTop(house), y0 + tw / 2 + 700, `Xandaq ${tw} mm, chuqurligi ${BASE.depth} mm`, topFit(house, `Xandaq ${tw} mm, chuqurligi ${BASE.depth} mm`), 'ink', { bold: true }),
     ...chain([x0 - tw / 2, x0 + tw / 2, x1 - tw / 2, x1 + tw / 2], -o - 750),
     ...chain([y0 - tw / 2, y0 + tw / 2, ...lines.flatMap((y) => [y - tw / 2, y + tw / 2]), y1 - tw / 2, y1 + tw / 2], house.w + o + 750, true),
     ...axes(house, house.porch),
@@ -160,6 +189,7 @@ export function foundationSheet(house: House): Sheet {
   const { lines } = carriers(house);
   const [x0, x1, y0, y1] = [-o / 2, house.w + o / 2, -o / 2, house.d + o / 2];
   const shapes = strips(house, pw, pw, CONCRETE);
+  const cut = house.notches[0]?.x1 === -o ? y1 - 1500 : y0 + 1500;
   // The strip lies over the pad, then the rooms are cut out of the pad again.
   shapes.push(...strips(house, BASE.stemOuter, BASE.stemMiddle, '#7c7a75', CONCRETE), ...shapes.slice(1));
   for (const x of columns(house)) {
@@ -171,11 +201,11 @@ export function foundationSheet(house: House): Sheet {
     ...chain([x0 - pw / 2, x0 - BASE.stemOuter / 2, x0 + BASE.stemOuter / 2, x0 + pw / 2], -o - 750),
     ...chain([x1 - pw / 2, x1 - BASE.stemOuter / 2, x1 + BASE.stemOuter / 2, x1 + pw / 2], -o - 750),
     ...chain([y0 - pw / 2, y0 + pw / 2, ...lines.flatMap((y) => [y - pw / 2, y + pw / 2]), y1 - pw / 2, y1 + pw / 2], house.w + o + 750, true),
-    text(house.w / 2, (lines[0] ?? 0) / 2, `Tovon ${pw} × ${BASE.padHeight} mm`, 300, 'ink', { bold: true }),
-    text(house.w / 2, (lines[0] ?? 0) / 2 + 420, `Tasma ${BASE.stemOuter} va ${BASE.stemMiddle} mm`, 300),
+    text(midTop(house), (lines[0] ?? 0) / 2, `Tovon ${pw} × ${BASE.padHeight} mm`, 300, 'ink', { bold: true }),
+    text(midTop(house), (lines[0] ?? 0) / 2 + 420, `Tasma ${BASE.stemOuter} va ${BASE.stemMiddle} mm`, 300),
     // Where the section on the next drawing is cut.
-    line(x0 - pw, y0 + 1500, x0 + pw, y0 + 1500, STEEL, 40),
-    text(x0 + pw + 200, y0 + 1590, 'K-1', 280, STEEL, { bold: true, anchor: 'start' }),
+    line(x0 - pw, cut, x0 + pw, cut, STEEL, 40),
+    text(x0 + pw + 200, cut + 90, 'K-1', 280, STEEL, { bold: true, anchor: 'start' }),
     ...axes(house, house.porch),
   );
   return plan(house, 'Poydevor rejasi', shapes, house.porch);
@@ -250,10 +280,11 @@ export function foundationDetail(house: House): Sheet {
 /** Joints of walls where steel mesh lies between the bricks. */
 export function wallJoints(house: House, index: number): [number, number][] {
   const floor = house.floors[index] as HouseFloor;
-  const { lines } = carriers(house);
-  const [x0, x1, y0, y1] = [-o / 2, house.w + o / 2, -o / 2, house.d + o / 2];
+  const { lines, corners, spans } = carriers(house);
+  const [y0, y1] = [-o / 2, house.d + o / 2];
   return [
-    ...[x0, x1].flatMap((x) => [y0, ...lines, y1].map((y): [number, number] => [x, y])),
+    ...corners,
+    ...spans.flatMap((s): [number, number][] => [[s.x1, s.y], [s.x2, s.y]]),
     ...floor.walls
       .filter((w) => w.thickness === WALL.part)
       .flatMap((w): [number, number][] => [
@@ -268,7 +299,7 @@ export function masonrySheet(house: House, index: number): Sheet {
   const floor = house.floors[index] as HouseFloor;
   const { w, d } = house;
   const types = lintels(house);
-  const shapes: Shape[] = [box(-o, -o, house.outerW, house.outerD, { fill: BRICK, stroke: 'ink', width: 18 })];
+  const shapes: Shape[] = [{ t: 'poly', points: outline(house), fill: BRICK, stroke: 'ink', width: 18 }];
   for (const r of floor.rooms) shapes.push(box(r.x, r.y, r.w, r.d, { fill: 'paper', stroke: 'ink', width: 10 }));
   for (const r of floor.rooms.filter((x) => x.use === 'stairs'))
     shapes.push(box(r.x, r.y + r.d - 5, r.w, WALL.middle + 10, { fill: 'paper' }));
@@ -304,7 +335,8 @@ export function masonrySheet(house: House, index: number): Sheet {
   const holes = (wall: string) =>
     floor.gaps.filter((g) => g.wall === wall).flatMap((g) => (g.vertical ? [g.y - g.width / 2, g.y + g.width / 2] : [g.x - g.width / 2, g.x + g.width / 2]));
   shapes.push(
-    ...chain([-o, ...holes('shimol'), w + o], -o - 750),
+    ...chain([-o, ...wings(house).flat(), ...holes('shimol'), ...holes('shimol2'), w + o], -o - 750),
+    ...house.notches.flatMap((n, i) => chain([n.x1, ...holes(i ? `kertik${i + 1}` : 'kertik'), n.x2], n.y2 - 420)),
     ...chain([-o, ...holes('janub'), w + o], d + o + 480),
     ...chain([-o, ...holes('sharq'), d + o], w + o + 750, true),
     ...axes(house, 420),
@@ -372,11 +404,13 @@ export function plateSheet(house: House, index: number): Sheet {
   for (let i = 0; i < edges.length; i += 2) {
     const [a, b] = [edges[i] as number, edges[i + 1] as number];
     const y = (a + b) / 2;
-    const x = house.w * (i === 0 ? 0.3 : 0.5);
+    // Over the wings the words stand in the widest one.
+    const [wa, wb] = house.notches.length && i === 0 ? wings(house).reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p)) : [0, house.w];
+    const x = wa + (wb - wa) * (i === 0 ? 0.3 : 0.5);
     const words = `Plita ${PLATE.thickness} mm, oraliq ${metres(b - a)} m`;
-    const size = Math.min(290, (b - a) * 0.22);
+    const size = Math.min(290, (b - a) * 0.22, fit(words, 290, (wb - wa) * 0.58));
     if (b - a > 2000) {
-      const [px, py] = [house.w * 0.8, y];
+      const [px, py] = [wa + (wb - wa) * 0.8, y];
       for (const [dx, dy] of [[900, 0], [0, 900]] as const) shapes.push(line(px - dx, py - dy, px + dx, py + dy, 'ink', 24));
       shapes.push(text(px + 130, py - 420, `Ø${PLATE.bar} har ${PLATE.step}`, 220, 'ink', { anchor: 'start' }));
     }
@@ -405,12 +439,13 @@ const roofFrame = (r: { x0: number; x1: number; y0: number; y1: number }) => ({ 
 export function roofSheet(house: House): Sheet {
   const roof = pitchedRoof(house);
   if (!roof) return flatRoofSheet(house);
-  const { x0, x1, y0, y1, left, right, middle } = roof;
+  const { x0, x1, y0, y1 } = roof;
+  const main = roof.parts[0]!;
+  const middle = (main.y0 + main.y1) / 2;
   const shapes: Shape[] = [
-    box(x0, y0, x1 - x0, y1 - y0, { fill: 'floor', stroke: 'ink', width: 34 }),
-    box(-o, -o, house.outerW, house.outerD, { stroke: 'soft', width: 14 }),
-    line(left, middle, right, middle, 'ink', 44),
-    ...(roof.hips ? [[x0, y0, left], [x0, y1, left], [x1, y0, right], [x1, y1, right]].map(([x, y, end]) => line(x as number, y as number, end as number, middle, 'ink', 30)) : []),
+    { t: 'poly', points: roof.outline, fill: 'floor', stroke: 'ink', width: 34 },
+    { t: 'poly', points: outline(house), stroke: 'soft', width: 14 },
+    ...roof.lines.map((l) => line(l.a[0], l.a[1], l.b[0], l.b[1], 'ink', l.kind === 'tizma' ? 44 : 30, l.kind === 'yondova')),
   ];
   const arrow = (x: number, y: number, dx: number, dy: number): Shape[] => {
     const [ex, ey] = [x + dx * 1100, y + dy * 1100];
@@ -420,16 +455,39 @@ export function roofSheet(house: House): Sheet {
     ];
   };
   const slope = `${Math.round(roof.percent)}%`;
+  const words = { tizma: 'Tizma', qirra: 'Qirra', yondova: 'Yondova' };
+  if (house.notches.length) {
+    shapes.push(...arrow(house.w / 2, middle + 1200, 0, 1), text(house.w / 2 + 250, middle + 1900, slope, 330, 'ink', { anchor: 'start' }));
+    for (const p of roof.parts.slice(1)) {
+      const [mx, free] = [(p.x0 + p.x1) / 2, main.y0 - p.y0];
+      if (p.upright) for (const s of [-1, 1]) shapes.push(...arrow(mx + s * 350, p.y0 + Math.max(p.lean, free * 0.75), s, 0));
+      shapes.push(text(mx, p.y0 + Math.min(p.lean * 0.35, 700) + 100, slope, 280));
+    }
+    // One of every kind has its length written beside it.
+    for (const l of roof.lines) {
+      const [mx, my] = [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2];
+      const label = `${words[l.kind]} ${l.length}`;
+      if (l.kind === 'tizma' && l.a[1] === l.b[1]) shapes.push(text(mx, my - 130, label, fit(label, 260, l.length), 'ink', { bold: true }));
+      else if (l.length > 1500) shapes.push(text(mx + 130, my, String(l.length), 230, 'ink', { anchor: 'start', turned: l.kind === 'tizma' }));
+    }
+    const ends = roof.outline.map(([x]) => x);
+    shapes.push(...chain(ends, y1 + 600), ...chain([x0, x1], y1 + 1150));
+    shapes.push(...chain(roof.outline.map(([, y]) => y), x0 - 600, true), ...chain([y0, y1], x0 - 1150, true));
+    return { name: 'Tom rejasi', ...roofFrame(roof), shapes };
+  }
   shapes.push(...arrow(house.w / 2, middle - 1500, 0, -1), text(house.w / 2 + 250, middle - 2000, slope, 330, 'ink', { anchor: 'start' }));
   shapes.push(...arrow(house.w / 2, middle + 1500, 0, 1), text(house.w / 2 + 250, middle + 2150, slope, 330, 'ink', { anchor: 'start' }));
-  if (roof.hips) {
-    const far = Math.min(1900, roof.lean * 0.35);
-    shapes.push(...arrow(x0 + roof.lean - far, middle, -1, 0), ...arrow(x1 - roof.lean + far, middle, 1, 0));
-    shapes.push(text(x0 + roof.lean * 0.45, middle - 200, slope, 300), text(x1 - roof.lean * 0.45, middle - 200, slope, 300));
+  const { lean } = main;
+  if (lean) {
+    const far = Math.min(1900, lean * 0.35);
+    shapes.push(...arrow(x0 + lean - far, middle, -1, 0), ...arrow(x1 - lean + far, middle, 1, 0));
+    shapes.push(text(x0 + lean * 0.45, middle - 200, slope, 300), text(x1 - lean * 0.45, middle - 200, slope, 300));
   }
+  const [left, right] = [x0 + lean, x1 - lean];
+  const hip = roof.lines.find((l) => l.kind === 'qirra')?.length;
   if (roof.ridge > 1800) shapes.push(text((left + right) / 2, middle - 130, `Tizma ${roof.ridge}`, fit(`Tizma ${roof.ridge}`, 280, roof.ridge), 'ink', { bold: true }));
-  if (roof.hips) shapes.push(text((x0 + left) / 2 + 200, (y0 + middle) / 2 - 300, `Qirra ${roof.hip}`, 260, 'ink', { anchor: 'start' }));
-  shapes.push(...chain([x0, x0 + house.roof.eaves, x1 - house.roof.eaves, x1], y1 + 600), ...chain(roof.hips && roof.ridge > 1 ? [x0, left, right, x1] : [x0, x1], y1 + 1150));
+  if (hip) shapes.push(text((x0 + left) / 2 + 200, (y0 + middle) / 2 - 300, `Qirra ${hip}`, 260, 'ink', { anchor: 'start' }));
+  shapes.push(...chain([x0, x0 + house.roof.eaves, x1 - house.roof.eaves, x1], y1 + 600), ...chain(lean && roof.ridge > 1 ? [x0, left, right, x1] : [x0, x1], y1 + 1150));
   shapes.push(...chain([y0, y0 + house.roof.eaves, y1 - house.roof.eaves, y1], x0 - 600, true), ...chain([y0, middle, y1], x0 - 1150, true));
   return { name: 'Tom rejasi', ...roofFrame(roof), shapes };
 }
@@ -438,20 +496,18 @@ export function roofSheet(house: House): Sheet {
 export function rafterSheet(house: House): Sheet | null {
   const roof = pitchedRoof(house);
   if (!roof) return null;
-  const { x0, x1, y0, y1, left, right, middle } = roof;
+  const { x0, x1, y0, y1 } = roof;
   const shapes: Shape[] = [
-    box(x0, y0, x1 - x0, y1 - y0, { stroke: 'soft', width: 12 }),
-    box(-o / 2 - 75, -o / 2 - 75, house.w + o + 150, house.d + o + 150, { stroke: WOOD, width: 150 }),
-    ...carriers(house).lines.map((y) => line(-o / 2, y, house.w + o / 2, y, WOOD, 150)),
+    { t: 'poly', points: roof.outline, stroke: 'soft', width: 12 },
+    { t: 'poly', points: outline(house, 75 - o / 2), stroke: WOOD, width: 150 },
+    ...carriers(house).spans.map((s) => line(s.x1, s.y, s.x2, s.y, WOOD, 150)),
   ];
   for (const r of roof.rafters) {
-    const [ex, ey] = r.way === 'y' ? [r.x, r.y + (r.y === y0 ? r.run : -r.run)] : [r.x + (r.x === x0 ? r.run : -r.run), r.y];
-    shapes.push(line(r.x, r.y, ex, ey, 'ink', 50));
+    shapes.push(line(r.a[0], r.a[1], r.b[0], r.b[1], 'ink', 50));
   }
-  shapes.push(line(left, middle, right, middle, STEEL, 70));
-  if (roof.hips) for (const [x, y, end] of [[x0, y0, left], [x0, y1, left], [x1, y0, right], [x1, y1, right]] as const) shapes.push(line(x, y, end, middle, STEEL, 90));
+  for (const l of roof.lines) shapes.push(line(l.a[0], l.a[1], l.b[0], l.b[1], STEEL, l.kind === 'tizma' ? 70 : 90));
   for (const p of roof.posts) shapes.push(box(p.x - 130, p.y - 130, 260, 260, { fill: 'ink' }));
-  const xs = roof.rafters.filter((r) => r.way === 'y' && r.y === y1).map((r) => r.x);
+  const xs = roof.rafters.filter((r) => r.way === 'y' && r.a[1] === y1).map((r) => r.a[0]).sort((a, b) => a - b);
   const from = xs.findIndex((x) => x > house.w * 0.35);
   shapes.push(...chain(xs.slice(from, from + 5), y1 + 550, false, 210), ...chain([x0, x1], y1 + 1150));
   shapes.push(...chain([y0, -o / 2, ...carriers(house).lines, house.d + o / 2, y1], x0 - 600, true), ...chain([y0, y1], x0 - 1150, true));
@@ -462,20 +518,24 @@ export function rafterSheet(house: House): Sheet | null {
 export function roofSection(house: House): Sheet {
   const roof = pitchedRoof(house);
   if (!roof) return flatRoofDetail(house);
-  const { lines } = carriers(house);
-  const { y0, y1, middle, height } = roof;
-  const up = (y: number) => -roofRise(roof, y);
+  // With a notch the cut goes through it: there the roof over the street part is seen alone.
+  const main = roof.parts[0]!;
+  const { y0, y1, height } = main;
+  const middle = (y0 + y1) / 2;
+  const north = house.notches.length ? house.notches[0]!.y2 + o : 0;
+  const lines = carriers(house).lines.filter((y) => y > north);
+  const up = (y: number) => -roofRise(main, roof.slope, y);
   const k = Math.hypot(1, roof.slope);
   const thick = 200 * k;
   const shapes: Shape[] = [
-    box(-o, 0, house.outerD, SLAB, { fill: CONCRETE, stroke: 'ink', width: 14 }),
-    box(-o, SLAB, o, 500, { fill: BRICK, stroke: 'ink', width: 14 }),
+    box(north - o, 0, house.d + 2 * o - north, SLAB, { fill: CONCRETE, stroke: 'ink', width: 14 }),
+    box(north - o, SLAB, o, 500, { fill: BRICK, stroke: 'ink', width: 14 }),
     box(house.d, SLAB, o, 500, { fill: BRICK, stroke: 'ink', width: 14 }),
     ...lines.map((y) => box(y - WALL.middle / 2, SLAB, WALL.middle, 500, { fill: BRICK, stroke: 'ink', width: 14 })),
-    box(0, -200, house.d, 200, { fill: '#f4e9a8', stroke: 'soft', width: 8 }),
+    box(north, -200, house.d - north, 200, { fill: '#f4e9a8', stroke: 'soft', width: 8 }),
     ...lines.map((y) => box(y - 75, up(y) + thick, 150, -up(y) - thick, { fill: WOOD, stroke: 'ink', width: 10 })),
     ...lines.map((y) => box(y - 75, up(y) + thick, 150, 150, { fill: WOOD, stroke: 'ink', width: 14 })),
-    ...[-o / 2, house.d + o / 2].map((y) => box(y - 75, Math.min(-10, up(y) + thick), 150, 150, { fill: WOOD, stroke: 'ink', width: 14 })),
+    ...[north - o / 2, house.d + o / 2].map((y) => box(y - 75, Math.min(-10, up(y) + thick), 150, 150, { fill: WOOD, stroke: 'ink', width: 14 })),
   ];
   for (const [a, b] of [[y0, middle], [y1, middle]] as const) {
     shapes.push({ t: 'poly', points: [[a, 0], [b, -height], [b, -height + thick], [a, thick]], fill: WOOD, stroke: 'ink', width: 14 });
@@ -485,11 +545,11 @@ export function roofSection(house: House): Sheet {
     // Braces from the posts.
     ...lines.map((y) => line(y, -300, y + Math.sign(y - middle) * 1300, up(y + Math.sign(y - middle) * 1300) + thick, WOOD, 90)),
     ...chain([0, -height], y0 - 700, true),
-    ...chain([y0, -o / 2, ...lines, house.d + o / 2, y1], SLAB + 1050),
+    ...chain([y0, north - o / 2, ...lines, house.d + o / 2, y1], SLAB + 1050),
     ...chain([y0, middle, y1], SLAB + 1650),
-    text((y0 + middle) / 2 - 500, -height * 0.5 - 520, `Stropil ${TIMBER.rafter.join(' × ')}, ${roof.fullLength} mm`, 230, 'ink', { bold: true }),
+    text((y0 + middle) / 2 - 500, -height * 0.5 - 520, `Stropil ${TIMBER.rafter.join(' × ')}, ${Math.round(main.run * k)} mm`, 230, 'ink', { bold: true }),
     text((y1 + middle) / 2 + 700, -height * 0.5 - 520, `Nishab ${Math.round(roof.degrees)}°`, 230, 'ink', { bold: true }),
-    text((lines[0] ?? 0) / 2, -55, 'Issiqlik qatlami 200 mm', 170),
+    text((north + (lines[0] ?? 0)) / 2, -55, 'Issiqlik qatlami 200 mm', 170),
     ...levelMark(y1 + 700, -height, wallTop(house) + height),
     ...levelMark(y1 + 700, 0, wallTop(house)),
   );
@@ -500,21 +560,22 @@ function flatRoofSheet(house: House): Sheet {
   const r = flatRoof(house);
   const p = FLAT.parapetWidth;
   const [x0, x1, y0, y1] = [-o, house.w + o, -o, house.d + o];
-  const middle = house.d / 2;
+  // The watershed runs through the whole house, also beside a notch.
+  const middle = house.notches.length ? Math.max(house.d / 2, house.notches[0]!.y2 + 700) : house.d / 2;
   const shapes: Shape[] = [
-    box(x0, y0, house.outerW, house.outerD, { fill: '#7c7a75', stroke: 'ink', width: 24 }),
-    box(x0 + p, y0 + p, r.inner[0], r.inner[1], { fill: 'floor', stroke: 'ink', width: 14 }),
+    { t: 'poly', points: outline(house), fill: '#7c7a75', stroke: 'ink', width: 24 },
+    { t: 'poly', points: outline(house, -p), fill: 'floor', stroke: 'ink', width: 14 },
     line(x0 + p, middle, x1 - p, middle, 'ink', 20, true),
     text(house.w / 2, middle - 130, `Suv ayirg‘ich, eng baland joyi +${r.fall} mm`, 280),
   ];
   for (const s of [-1, 1])
-    for (const x of [house.w * 0.25, house.w * 0.75]) {
+    for (const x of s < 0 && house.notches.length ? wings(house).map(([a, b]) => (a + b) / 2) : [house.w * 0.25, house.w * 0.75]) {
       const [a, b] = [middle + s * 1100, middle + s * 2600];
       shapes.push(line(x, a, x, b, 'ink', 22), { t: 'poly', points: [[x, b + s * 200], [x - 100, b], [x + 100, b]], fill: 'ink' });
       shapes.push(text(x + 200, (a + b) / 2, `${FLAT.slope * 100}%`, 300, 'ink', { anchor: 'start' }));
     }
   for (let i = 0; i < r.drains; i++) {
-    const [x, y] = [house.w * (i < 2 ? 0.5 : 0.1), i % 2 ? y1 - p - 300 : y0 + p + 300];
+    const [x, y] = [i % 2 || !house.notches.length ? house.w * (i < 2 ? 0.5 : 0.1) : midTop(house) - 600, i % 2 ? y1 - p - 300 : y0 + p + 300];
     shapes.push({ t: 'circle', x, y, r: 160, fill: 'paper', stroke: 'ink', width: 30 }, text(x + 280, y + 90, 'Suv tushirgich Ø110', 250, 'ink', { anchor: 'start' }));
   }
   shapes.push(...chain([x0, x0 + p, x1 - p, x1], y1 + 700), ...chain([y0, y0 + p, y1 - p, y1], x0 - 700, true));

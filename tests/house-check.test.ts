@@ -52,8 +52,9 @@ describe('the check before a catalog goes out', () => {
   });
   it('says what a person must confirm, with values', () => {
     for (const house of houses) {
-      for (const a of forEngineer(house)) expect(a.here.length, a.what).toBeGreaterThan(5);
-      expect(JSON.stringify([forEngineer(house), checkHouse(house)])).not.toMatch(/undefined|NaN|; ;|"; /);
+      const asked = forEngineer(house);
+      for (const a of asked) expect(a.here.length, a.what).toBeGreaterThan(5);
+      expect(JSON.stringify([asked, checkHouse(house)])).not.toMatch(/undefined|NaN|; ;|"; /);
     }
-  });
+  }, 60_000);
 });

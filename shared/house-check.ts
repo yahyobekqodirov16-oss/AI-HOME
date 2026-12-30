@@ -3,6 +3,7 @@
  * plans are laid beside facades, parts beside the whole. A mistake here is ours, so such a catalog must not be sent.
  * Norms are only compared: what does not fit is said openly. Strength is never checked, `forEngineer` lists what a person must do.
  */
+import { footprint, isOuter, sideOf, wingsWidth } from './house-shape.js';
 import { SIDE_NAMES, frontSheet, metres, openingTypes, type Side } from './drawing.js';
 import { formatNumber } from './format.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
@@ -66,14 +67,15 @@ export function floorParts(house: House, floor: HouseFloor) {
   const walls = sum(floor.walls.map((w) => length(w) * w.thickness)) / 1e6;
   const inner = (y: number) => sum(floor.walls.filter((w) => w.thickness === WALL.middle && w.y1 === y).map(length));
   const lines = [...new Set(floor.walls.filter((w) => w.thickness === WALL.middle).map((w) => w.y1))];
-  const open = (sum(lines.map((y) => house.w - inner(y))) * WALL.middle) / 1e6;
-  return { rooms, walls, open, whole: (house.outerW * house.outerD) / 1e6 };
+  // Beside a notch the first of these walls is shorter: there the corridor has an outer wall.
+  const whole = (y: number) => (y === Math.min(...lines) ? wingsWidth(house) : house.w);
+  const open = (sum(lines.map((y) => whole(y) - inner(y))) * WALL.middle) / 1e6;
+  return { rooms, walls, open, whole: footprint(house) / 1e6 };
 }
 
 /** Sizes of the windows and doors on a facade as they are drawn there, beside the same wall of the plans. */
 function facadeWrong(house: House, side: Side): string[] {
   const { ceiling } = house.tall;
-  const wall = side === 'old' ? 'janub' : side === 'orqa' ? 'shimol' : 'sharq';
   const drawn = frontSheet(house, side, true).shapes.flatMap((s) => {
     if (s.t !== 'poly' || (s.fill !== 'glass' && s.fill !== '#5b4636')) return [];
     const [xs, ys] = [s.points.map((p) => p[0]), s.points.map((p) => p[1])];
@@ -81,7 +83,7 @@ function facadeWrong(house: House, side: Side): string[] {
   });
   const planned = house.floors.flatMap((f, i) =>
     f.gaps
-      .filter((g) => g.wall === wall)
+      .filter((g) => isOuter(f, g) && sideOf(g.wall) === side)
       .map((g) => {
         const middle = side === 'ong' ? house.d + WALL.outer - g.y : side === 'orqa' ? house.w + WALL.outer - g.x : g.x + WALL.outer;
         return [middle - g.width / 2, i * (ceiling + 300) + g.sill, g.width, g.height];
@@ -104,7 +106,7 @@ export function checkHouse(house: House): Check[] {
 
   const crossing = house.floors.flatMap((f) =>
     f.rooms.flatMap((a, i) => [
-      ...(Math.abs(common(a, outline) - a.w * a.d) > 1 ? [`${a.name} uydan chiqib ketgan`] : []),
+      ...(Math.abs(common(a, outline) - a.w * a.d) > 1 || house.notches.some((n) => common(a, { x: n.x1, y: -WALL.outer, w: n.x2 - n.x1, d: n.y2 + WALL.outer }) > 1) ? [`${a.name} uydan chiqib ketgan`] : []),
       ...f.rooms.slice(i + 1).flatMap((b) => (common(a, b) > 1 ? [`${a.name} va ${b.name} ustma-ust`] : [])),
     ]),
   );
@@ -133,7 +135,7 @@ export function checkHouse(house: House): Check[] {
     ...floors.map((f, i) =>
       own(
         `${i + 1}-qavat maydoni`,
-        `xonalar ${n(f.rooms)} + devorlar ${n(f.walls)}${f.open ? ` + zina og‘zi ${n(f.open)}` : ''} = ${n(f.whole)} m² (${metres(house.outerW)} × ${metres(house.outerD)} m)`,
+        `xonalar ${n(f.rooms)} + devorlar ${n(f.walls)}${f.open ? ` + zina og‘zi ${n(f.open)}` : ''} = ${n(f.whole)} m² (${metres(house.outerW)} × ${metres(house.outerD)} m${house.notches.length ? ', ochiq burchaksiz' : ''})`,
         Math.abs(f.rooms + f.walls + f.open - f.whole) > f.whole * 0.01 ? [`Farq ${n(f.whole - f.rooms - f.walls - f.open, 2)} m²`] : [],
       ),
     ),

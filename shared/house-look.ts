@@ -368,9 +368,10 @@ export function openingsLook(input: Chosen) {
   return { door: door ?? style.door, doorColor: by(DOOR_COLORS, doorColor ?? style.doorColor), frame: frame ? by(FRAMES, frame) : null };
 }
 
+const FRONT_FRAMES: Record<string, string> = { milliy: 'jigar', sharqona: 'jigar', ortayer: 'jigar', zamonaviy: 'qora', minimal: 'qora', hitek: 'qora', loft: 'qora', skandinav: 'qora', barn: 'qora' };
 /** Window frames that nobody has chosen go with the facade; a room by itself has none, so they are white. */
 export const frameOf = (input: Chosen & { front?: string; room?: unknown }) =>
-  openingsLook(input).frame ?? by(FRAMES, input.room ? 'oq' : input.front === 'milliy' ? 'jigar' : input.front === 'zamonaviy' ? 'qora' : 'oq');
+  openingsLook(input).frame ?? by(FRAMES, input.room ? 'oq' : FRONT_FRAMES[input.front ?? ''] ?? 'oq');
 
 /** What can be chosen in a room: a bathroom has no carpet, a corridor no sofa. */
 export function choicesIn(use: RoomUse): Exclude<keyof RoomChoice, 'pieces'>[] {

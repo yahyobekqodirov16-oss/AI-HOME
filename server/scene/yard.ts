@@ -1,6 +1,7 @@
 /** The plot in 3D: street, fence, gate, paths, garden, sheds. The same model as the drawing of the yard. */
 import { Matrix4 } from 'three';
 import { PLINTH, WALL, type House } from '../../shared/house-maker.js';
+import { faceOf } from '../../shared/house-shape.js';
 import { placeOnPlot } from '../../shared/drawing.js';
 import { blocksOfBuilding, planOf } from '../../shared/buildings.js';
 import { isBuilding, type Building } from '../../shared/yard-things.js';
@@ -286,7 +287,9 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
 export function airUnitAt(house: House): { y: number; up: number } {
   const half = AIR_UNIT.w / 2 + 300;
   const windows = house.floors[0]?.gaps.filter((g) => g.wall === 'sharq') ?? [];
-  const free = [0.8, 0.86, 0.72, 0.2, 0.14, 0.28].map((k) => house.d * k).find((y) => y > half && y < house.d - half && windows.every((g) => Math.abs(g.y - y) > g.width / 2 + half));
+  // Beside a notch the side wall is shorter.
+  const least = Math.max(0, faceOf(house, 'sharq').from + WALL.outer);
+  const free = [0.8, 0.86, 0.72, 0.2, 0.14, 0.28].map((k) => house.d * k).find((y) => y > least + half && y < house.d - half && windows.every((g) => Math.abs(g.y - y) > g.width / 2 + half));
   return { y: Math.round(free ?? house.d * 0.8), up: 1500 };
 }
 /** Body of a usual split unit; it stands 120 mm off the wall so that air gets behind it. Millimetres. */
