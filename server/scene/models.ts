@@ -1,5 +1,5 @@
 /** Takes the 3D models of the app (building stages, windows, doors, stairs) as they are and gives them the materials of the catalog. */
-import { InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Vector3, type Color, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Vector3, type Color, type MeshStandardMaterial, type Object3D } from 'three';
 import { Stage, type Camera, type Look } from './stage.js';
 
 const PHOTOS: Record<string, Partial<Look>> = {
@@ -22,16 +22,20 @@ function lookOf(m: MeshStandardMaterial): Look {
 export function stageOf(model: Object3D, more: Record<string, Look> = {}): Stage {
   const st = new Stage({ ...more });
   st.at = new Matrix4();
-  const names = new Map<unknown, string>();
+  const names = new Map<string, string>();
   model.updateMatrixWorld(true);
   model.traverse((x) => {
     if (!(x instanceof Mesh)) return;
     const material = x.material as MeshStandardMaterial;
-    let name = names.get(material);
+    // The grain of a board runs along it: up in a door, along in a rail.
+    const own = new Box3().setFromObject(x).getSize(new Vector3());
+    const upright = material.map?.name === 'wood' && own.y > own.x && own.y > own.z;
+    const key = `${material.uuid}${upright}`;
+    let name = names.get(key);
     if (!name) {
       name = `m${names.size}`;
-      names.set(material, name);
-      st.looks[name] = lookOf(material);
+      names.set(key, name);
+      st.looks[name] = { ...lookOf(material), ...(upright && { turn: false }) };
     }
     // Rounded shapes keep their soft light, boxes their edges: normals are kept only where the shape has them.
     const smooth = x.geometry.type === 'RoundedBoxGeometry';

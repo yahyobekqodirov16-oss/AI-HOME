@@ -321,5 +321,5 @@ export function roomShot(house: House, index: number, room: HouseSpace, size: { 
   };
   const shift = Math.min(0.24, 0.1 + span / 30_000);
   const camera: Camera = { from: place(span * (0.5 + side * shift), upstairs ? 1650 : 1480, back), to: place(span * (0.5 - side * shift * 0.55), upstairs ? 1500 : 1080, -deep * 0.62), fov };
-  return st.shot({ ...size, camera, sun, light: 1.6, depth: 10, least: 0.05, most: 60, contrast: 1.28, key: 0.36 });
+  return st.shot({ ...size, camera, sun, light: 1.6, depth: 10, least: 0.05, most: 60, contrast: 1.28, key: ['bedroom', 'living', 'kitchen', 'office'].includes(room.use) ? 0.36 : 0.5 });
 }

@@ -172,7 +172,7 @@ function flight(count: number): [number, number][] {
   return points;
 }
 const tilePaint = (b: Part): Paint => ({ material: new MeshStandardMaterial({ color: '#d5d3cd', roughness: 0.38, map: b.maps.fine }), size: 0.9 });
-const concretePaint = (b: Part): Paint => ({ material: matte('#cbc7bd', b.maps.fine), size: 1.2 });
+const concretePaint = (b: Part): Paint => ({ material: matte('#a9a59c', b.maps.fine), size: 1.2 });
 
 function stairsPart(b: Part): Shot['way'] {
   const n = FLIGHT - 1;

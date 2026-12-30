@@ -157,6 +157,9 @@ export class Stage {
   /** A box by its corner on the plan and its size. */
   box(material: string, x: number, up: number, y: number, w: number, h: number, d: number, round = 0): void {
     if (w <= 0 || h <= 0 || d <= 0) return;
+    // The grain of a standing board runs up.
+    const look = this.looks[material];
+    if (look?.turn && look.map?.startsWith('oak') && h > w && h > d) this.looks[(material = `${material}Up`)] = { ...look, turn: false };
     const r = Math.min(round, Math.min(w, h, d) * 0.49);
     const own = new Matrix4().makeTranslation(x + w / 2, up + h / 2, y + d / 2);
     if (r > 0.5) this.add(new RoundedBoxGeometry(w, h, d, 3, r), material, own, true);
