@@ -1,0 +1,5 @@
+mitsuba==3.10.0
+drjit==1.6.0
+nanobind-backend==1.0.0
+numpy==2.6.0
+pyoidn==2.5.1.0

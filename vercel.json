@@ -4,7 +4,19 @@
   "buildCommand": "npm run vercel:build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.ts": { "maxDuration": 60, "includeFiles": "server/pdf/fonts/*.ttf" }
+    "api/index.ts": {
+      "maxDuration": 60,
+      "includeFiles": "server/pdf/fonts/*.ttf"
+    },
+    "api/render.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{node_modules,vendor,dist,data,src,tests,.git}/**"
+    }
   },
-  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    }
+  ]
 }
