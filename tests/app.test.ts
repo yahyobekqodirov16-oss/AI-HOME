@@ -185,6 +185,47 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect((await telegram({}, 'wrong')).status).toBe(401);
   });
 
+  it('lets a browser in only after the right number was chosen in the bot, and only once', async () => {
+    type Asked = { id: string; secret: string; code: string; number: number };
+    const begin = async () => (await (await call('POST', '/auth/web')).json()) as Asked;
+    const check = (x: Asked, secret = x.secret) => call('POST', '/auth/web/check', undefined, { id: x.id, secret });
+    const offered = () =>
+      (calls.at(-1)?.payload.reply_markup as { inline_keyboard: { callback_data: string }[][] }).inline_keyboard[0]!.map((b) => b.callback_data);
+
+    const login = await begin();
+    expect(await (await check(login)).json()).toEqual({ waiting: true });
+    await command(5, `/start kirish_${login.code}`);
+    const right = `kirish:${login.id}:${login.number}`;
+    expect(offered()).toHaveLength(3);
+    expect(offered()).toContain(right);
+    // Opening the link alone lets nobody in.
+    expect(await (await check(login)).json()).toEqual({ waiting: true });
+    await press(5, right);
+    expect((await check(login, 'x')).status).toBe(410);
+    const { token, user } = (await (await check(login)).json()) as { token: string; user: { telegramId: number } };
+    expect(user.telegramId).toBe(5);
+    expect((await call('GET', '/me', token)).status).toBe(200);
+    expect((await call('GET', '/projects', token)).status).toBe(200);
+    expect((await check(login)).status).toBe(410);
+
+    // The code can also be typed in; a wrong number ends the attempt.
+    const second = await begin();
+    await message(5, { text: second.code });
+    await press(5, offered().find((x) => x !== `kirish:${second.id}:${second.number}`)!);
+    await press(5, `kirish:${second.id}:${second.number}`);
+    expect((await check(second)).status).toBe(410);
+
+    const old = await begin();
+    await pool.query("update web_logins set created_at = now() - interval '11 minutes' where id = $1", [old.id]);
+    await command(5, `/start kirish_${old.code}`);
+    expect(texts().at(-1)).toContain('eskirgan');
+    expect((await check(old)).status).toBe(410);
+  });
+  it('shows prices and customers’ homes before anybody signs in, and nothing personal', async () => {
+    for (const path of ['/config', '/home', '/materials']) expect((await call('GET', path)).status, path).toBe(200);
+    for (const path of ['/me', '/projects', '/stories/mine', '/houses/orders/last', '/admin/stats']) expect((await call('GET', path)).status, path).toBe(401);
+  });
+
   it('creates, reads, recalculates and deletes a catalog', async () => {
     const token = await signIn(5);
     const project = await create(token);

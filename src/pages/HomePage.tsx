@@ -7,6 +7,7 @@ import { api } from '../api/client.js';
 import { Button } from '../components/Button.js';
 import { OtherProjects } from '../components/OtherProjects.js';
 import { SheetSvg } from '../components/SheetSvg.js';
+import { FullscreenButton } from '../components/FullscreenButton.js';
 import { Logo } from '../components/Logo.js';
 import { StoryCard } from '../components/StoryCard.js';
 import { Failed, Loading, NavRow, Page } from '../components/ui.js';
@@ -29,13 +30,11 @@ export function HomePage() {
   const shown = own ?? EXAMPLE;
   return (
     <Page tabs>
-      <Logo />
-      {catalogs > 0 && (
-        <div className="card between">
-          <b>Tuzilgan kataloglar</b>
-          <span className="count">{formatNumber(catalogs)} ta</span>
-        </div>
-      )}
+      <div className="between page-logo">
+        <Logo />
+        <FullscreenButton />
+      </div>
+      <div className="side-by-side">
       <button type="button" className="home-card" onClick={() => navigate(own ? '/house' : '/start')}>
         <span className="tagged">
           <span className="sheet-paper cover">
@@ -53,15 +52,28 @@ export function HomePage() {
           </span>
         </span>
       </button>
-      <Button onClick={() => navigate('/start')}>
-        <Plus size={20} aria-hidden="true" /> Yangi loyiha
-      </Button>
-      <OtherProjects title="Davom ettirish" />
+        <div className="side-part">
+          <Button onClick={() => navigate('/start')}>
+            <Plus size={20} aria-hidden="true" /> Yangi loyiha
+          </Button>
+          <OtherProjects title="Davom ettirish" />
+          {catalogs > 0 && (
+            <div className="card between">
+              <b>Tuzilgan kataloglar</b>
+              <span className="count">{formatNumber(catalogs)} ta</span>
+            </div>
+          )}
+        </div>
+      </div>
       <section className="group">
         <h2>Mijozlar uylari</h2>
-        {stories.slice(0, SHOWN).map((s) => (
-          <StoryCard key={s.id} story={s} />
-        ))}
+        {stories.length > 0 && (
+          <div className="cards">
+            {stories.slice(0, SHOWN).map((s) => (
+              <StoryCard key={s.id} story={s} />
+            ))}
+          </div>
+        )}
         <div className="card rows">
           {stories.length > 0 ? (
             <NavRow to="/stories" icon={<Images size={22} aria-hidden="true" />} title="Hamma uylar va fikrlar" about={people > 0 ? `${formatNumber(people)} odam foydalandi` : 'Rasm, video va mijozlar so‘zi'} />

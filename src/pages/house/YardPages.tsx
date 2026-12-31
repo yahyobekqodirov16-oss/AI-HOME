@@ -404,24 +404,28 @@ function Alone({ kind }: { kind: Building }) {
           </Group>
         </>
       }>
-      <Outside3D house={house} yard={kind} />
-      {THINGS[kind].range.w[0] !== THINGS[kind].range.w[1] && (
-        <div className="card stack">
-          <Sizes kind={kind} w={w} d={d} onChange={change} />
+      <div className="side-by-side">
+        <Outside3D house={house} yard={kind} />
+        <div className="side-part">
+          {THINGS[kind].range.w[0] !== THINGS[kind].range.w[1] && (
+            <div className="card stack">
+              <Sizes kind={kind} w={w} d={d} onChange={change} />
+            </div>
+          )}
+          {kind !== 'hovuz' && (
+            <section className="group">
+              <h2>Ko‘rinishi</h2>
+              <div className="chips">
+                {FRONTS.map((f) => (
+                  <button key={f.id} type="button" className="chip" aria-pressed={front === f.id} onClick={() => change({ front: f.id })}>
+                    {f.name}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
-      )}
-      {kind !== 'hovuz' && (
-        <section className="group">
-          <h2>Ko‘rinishi</h2>
-          <div className="chips">
-            {FRONTS.map((f) => (
-              <button key={f.id} type="button" className="chip" aria-pressed={front === f.id} onClick={() => change({ front: f.id })}>
-                {f.name}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      </div>
       <SheetCard sheet={buildingSheet(plan)} note="O‘lchamlar millimetrda" />
       <Group title="Material va ish" note="Miqdor chizmadan hisoblangan, qalinliklar odatiy.">
         {buildingAmounts(plan).map((l) => (

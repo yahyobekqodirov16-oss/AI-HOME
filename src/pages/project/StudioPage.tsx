@@ -120,176 +120,180 @@ export function StudioPage() {
         </>
       }
     >
-      <div className="studio-top stack">
-        <div className="between">
-          <div>
-            <p className="muted">{live ? totalName(live) : prices.error ? 'Narx yuklanmadi' : 'Narx hisoblanmoqda…'}</p>
-            <b className="number">{live ? formatShort(live.total) : '—'}</b>
-          </div>
-          <Segments
-            label="Ko‘rinish"
-            options={[
-              ['3d', '3D'],
-              ['plan', 'Chizma'],
-            ]}
-            value={view}
-            onChange={setView}
-          />
-        </div>
-        {view === '3d' ? (
-          <Lazy3D input={input} level={input.level} lines={lines} onMove={drag} />
-        ) : (
-          <RoomDrawing input={input} onMove={drag} />
-        )}
-      </div>
-      <Segments
-        label="Nimani o‘zgartirasiz"
-        options={[
-          ['joy', 'Joylash'],
-          ['rang', 'Rang'],
-          ['jihoz', 'Jihoz'],
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-      {tab === 'joy' && (
-        <>
-          {!plan.fits && (
-            <Notice title="Jihozlar bir-biriga yoki eshikka tegib turibdi">Suring yoki “O‘zi joylasin” tugmasini bosing.</Notice>
-          )}
-          <Group note="Jihozni rasmda ushlab ham surish mumkin. Quvur joyini usta tekshirsin.">
-            {layout.map((p) => (
-              <div key={p.kind} className="row nudge">
-                <span className="row-text">
-                  <span className={plan.clashes.includes(p.kind) ? 'bad' : ''}>{NAMES[p.kind]}</span>
-                  <span className="muted">{WALL_NAMES[p.wall]}</span>
-                </span>
-                <button
-                  type="button"
-                  aria-label={`${NAMES[p.kind]}: orqaga surish`}
-                  onClick={() => place({ ...p, at: Math.max(0, p.at - STEP) })}
-                >
-                  <ArrowLeft size={20} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`${NAMES[p.kind]}: oldinga surish`}
-                  onClick={() => place({ ...p, at: p.at + STEP })}
-                >
-                  <ArrowRight size={20} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={`${NAMES[p.kind]}: keyingi devorga`}
-                  onClick={() => place(onNextWall(p, input))}
-                >
-                  <RotateCw size={20} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-            <div className="row nudge">
-              <span className="row-text">Eshik</span>
-              <button
-                type="button"
-                aria-label="Eshik: orqaga surish"
-                onClick={() => change({ doorAt: Math.max(0, plan.door.x - STEP) })}
-              >
-                <ArrowLeft size={20} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                aria-label="Eshik: oldinga surish"
-                onClick={() => change({ doorAt: Math.min(plan.width - plan.door.width, plan.door.x + STEP) })}
-              >
-                <ArrowRight size={20} aria-hidden="true" />
-              </button>
+      <div className="side-by-side">
+        <div className="studio-top stack">
+          <div className="between">
+            <div>
+              <p className="muted">{live ? totalName(live) : prices.error ? 'Narx yuklanmadi' : 'Narx hisoblanmoqda…'}</p>
+              <b className="number">{live ? formatShort(live.total) : '—'}</b>
             </div>
-          </Group>
-          <Button mode="soft" onClick={() => without('layout')}>
-            <WandSparkles size={20} aria-hidden="true" />
-            O‘zi joylasin
-          </Button>
-        </>
-      )}
-      {tab === 'rang' && (
-        <>
-          <div className="strip">
-            {STYLES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="style-pick"
-                aria-pressed={input.style === s.id}
-                onClick={() => setInput(({ colors: _colors, ...rest }) => ({ ...rest, style: s.id }))}
-              >
-                <StylePhoto style={s.id} />
-                {s.name}
-              </button>
-            ))}
-          </div>
-          <div className="card stack">
-            {SURFACES.map(([id, name, colors]) => (
-              <div key={id} role="group" aria-label={name}>
-                <p className="muted">{name}</p>
-                <div className="swatches">
-                  {[...new Set([lookOf({ style: input.style })[id], ...colors])].map((color, i) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className="swatch"
-                      aria-label={`${name}, ${i + 1}-rang`}
-                      aria-pressed={look[id] === color}
-                      onClick={() => change({ colors: { ...input.colors, [id]: color } })}
-                    >
-                      <i style={{ background: color }} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="muted inset">Rang narxga ta’sir qilmaydi. Do‘konda aynan shu rang bo‘lmasligi mumkin.</p>
-        </>
-      )}
-      {tab === 'jihoz' && (
-        <>
-          <section className="group">
-            <h2>Umumiy daraja</h2>
             <Segments
-              label="Umumiy daraja"
-              options={LEVELS.map((l) => [l, LEVEL_NAMES[l]] as const)}
-              value={input.level}
-              onChange={(l) => change({ level: l })}
+              label="Ko‘rinish"
+              options={[
+                ['3d', '3D'],
+                ['plan', 'Chizma'],
+              ]}
+              value={view}
+              onChange={setView}
             />
-          </section>
-          <h2 className="inset">Alohida tanlash</h2>
-          {PICKS.map(([role, name]) => {
-            const line = lines.find((l) => l.role === role);
-            if (!line) return null;
-            return (
-              <div key={role} className="card stack">
-                <div>
-                  <b>{name}</b>
-                  <p className="muted">
-                    {line.name}. {line.cost ? formatRange(line.cost) : 'Narxi topilmadi'}
-                  </p>
+          </div>
+          {view === '3d' ? (
+            <Lazy3D input={input} level={input.level} lines={lines} onMove={drag} />
+          ) : (
+            <RoomDrawing input={input} onMove={drag} />
+          )}
+        </div>
+        <div className="side-part">
+          <Segments
+            label="Nimani o‘zgartirasiz"
+            options={[
+              ['joy', 'Joylash'],
+              ['rang', 'Rang'],
+              ['jihoz', 'Jihoz'],
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab === 'joy' && (
+            <>
+              {!plan.fits && (
+                <Notice title="Jihozlar bir-biriga yoki eshikka tegib turibdi">Suring yoki “O‘zi joylasin” tugmasini bosing.</Notice>
+              )}
+              <Group note="Jihozni rasmda ushlab ham surish mumkin. Quvur joyini usta tekshirsin.">
+                {layout.map((p) => (
+                  <div key={p.kind} className="row nudge">
+                    <span className="row-text">
+                      <span className={plan.clashes.includes(p.kind) ? 'bad' : ''}>{NAMES[p.kind]}</span>
+                      <span className="muted">{WALL_NAMES[p.wall]}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`${NAMES[p.kind]}: orqaga surish`}
+                      onClick={() => place({ ...p, at: Math.max(0, p.at - STEP) })}
+                    >
+                      <ArrowLeft size={20} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${NAMES[p.kind]}: oldinga surish`}
+                      onClick={() => place({ ...p, at: p.at + STEP })}
+                    >
+                      <ArrowRight size={20} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${NAMES[p.kind]}: keyingi devorga`}
+                      onClick={() => place(onNextWall(p, input))}
+                    >
+                      <RotateCw size={20} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <div className="row nudge">
+                  <span className="row-text">Eshik</span>
+                  <button
+                    type="button"
+                    aria-label="Eshik: orqaga surish"
+                    onClick={() => change({ doorAt: Math.max(0, plan.door.x - STEP) })}
+                  >
+                    <ArrowLeft size={20} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Eshik: oldinga surish"
+                    onClick={() => change({ doorAt: Math.min(plan.width - plan.door.width, plan.door.x + STEP) })}
+                  >
+                    <ArrowRight size={20} aria-hidden="true" />
+                  </button>
                 </div>
-                <Segments
-                  label={name}
-                  options={LEVELS.map((l) => [l, LEVEL_NAMES[l]] as const)}
-                  value={input.picks?.[role] ?? input.level}
-                  onChange={(l) => change({ picks: { ...input.picks, [role]: l } })}
-                />
+              </Group>
+              <Button mode="soft" onClick={() => without('layout')}>
+                <WandSparkles size={20} aria-hidden="true" />
+                O‘zi joylasin
+              </Button>
+            </>
+          )}
+          {tab === 'rang' && (
+            <>
+              <div className="strip">
+                {STYLES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="style-pick"
+                    aria-pressed={input.style === s.id}
+                    onClick={() => setInput(({ colors: _colors, ...rest }) => ({ ...rest, style: s.id }))}
+                  >
+                    <StylePhoto style={s.id} />
+                    {s.name}
+                  </button>
+                ))}
               </div>
-            );
-          })}
-        </>
-      )}
-      {changed && (
-        <Button mode="text" onClick={() => setInput(saved)}>
-          O‘zgarishlarni bekor qilish
-        </Button>
-      )}
+              <div className="card stack">
+                {SURFACES.map(([id, name, colors]) => (
+                  <div key={id} role="group" aria-label={name}>
+                    <p className="muted">{name}</p>
+                    <div className="swatches">
+                      {[...new Set([lookOf({ style: input.style })[id], ...colors])].map((color, i) => (
+                        <button
+                          key={color}
+                          type="button"
+                          className="swatch"
+                          aria-label={`${name}, ${i + 1}-rang`}
+                          aria-pressed={look[id] === color}
+                          onClick={() => change({ colors: { ...input.colors, [id]: color } })}
+                        >
+                          <i style={{ background: color }} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="muted inset">Rang narxga ta’sir qilmaydi. Do‘konda aynan shu rang bo‘lmasligi mumkin.</p>
+            </>
+          )}
+          {tab === 'jihoz' && (
+            <>
+              <section className="group">
+                <h2>Umumiy daraja</h2>
+                <Segments
+                  label="Umumiy daraja"
+                  options={LEVELS.map((l) => [l, LEVEL_NAMES[l]] as const)}
+                  value={input.level}
+                  onChange={(l) => change({ level: l })}
+                />
+              </section>
+              <h2 className="inset">Alohida tanlash</h2>
+              {PICKS.map(([role, name]) => {
+                const line = lines.find((l) => l.role === role);
+                if (!line) return null;
+                return (
+                  <div key={role} className="card stack">
+                    <div>
+                      <b>{name}</b>
+                      <p className="muted">
+                        {line.name}. {line.cost ? formatRange(line.cost) : 'Narxi topilmadi'}
+                      </p>
+                    </div>
+                    <Segments
+                      label={name}
+                      options={LEVELS.map((l) => [l, LEVEL_NAMES[l]] as const)}
+                      value={input.picks?.[role] ?? input.level}
+                      onChange={(l) => change({ picks: { ...input.picks, [role]: l } })}
+                    />
+                  </div>
+                );
+              })}
+            </>
+          )}
+          {changed && (
+            <Button mode="text" onClick={() => setInput(saved)}>
+              O‘zgarishlarni bekor qilish
+            </Button>
+          )}
+        </div>
+      </div>
     </Page>
   );
 }

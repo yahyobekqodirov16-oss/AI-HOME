@@ -13,12 +13,15 @@ import { ApiError } from '../errors.js';
 import { addPhoto, clearPhotos, findProject, photoProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
 import { addVideo } from '../services/stories.js';
 import { takeQuota } from '../services/usage.js';
+import { confirmLogin, loginChoices } from '../services/web-login.js';
 import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
 import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vision.js';
 
 export interface AppBot {
   aiEnabled: boolean;
   handle(update: Update): Promise<void>;
+  /** The bot's name for t.me links. */
+  username(): Promise<string>;
   /** `picture`: the 3D view as the customer saw it, a JPEG data address. */
   sendCatalog(chatId: number, project: Project, picture?: string): Promise<void>;
   sendHouse(chatId: number, house: House, pdf: Buffer, part: CatalogPart): Promise<void>;
@@ -123,7 +126,22 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
 
   const chat = bot.chatType('private');
 
+  /** The web page has no Telegram data of its own, so the bot says who is signing in there. */
+  async function askLogin(ctx: Context, from: { id: number; first_name: string; username?: string | undefined }, code: string): Promise<void> {
+    await upsertUser(db, from, 'sayt');
+    const login = await loginChoices(db, code);
+    if (!login) return void (await ctx.reply('Bu kod eskirgan yoki noto‘g‘ri. Saytda “Kirish” tugmasini qayta bosing.'));
+    const keyboard = new InlineKeyboard();
+    for (const n of login.numbers) keyboard.text(String(n), `kirish:${login.id}:${n}`);
+    await ctx.reply(
+      'AI HOME saytiga kirish\n\nSaytda ko‘rinib turgan raqamni tanlang.\n\nSaytni o‘zingiz ochmagan bo‘lsangiz, hech narsani bosmang: kimdir sizning nomingizdan kirmoqchi.',
+      { reply_markup: keyboard.row().text('Bu men emasman', `kirish:${login.id}:0`) },
+    );
+  }
+
   chat.command('start', async (ctx) => {
+    const code = /^kirish_(\d{6})$/.exec(ctx.match)?.[1];
+    if (code) return askLogin(ctx, ctx.from, code);
     await upsertUser(db, ctx.from, ctx.match);
     await ctx.reply(
       'Assalomu alaykum! AI HOME hammom ta’miriga nima kerak va qancha turishini aytib beradi.\n\n' +
@@ -218,8 +236,17 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
       await ctx.reply('Video fikringizga qo‘shildi. Admin ko‘rib chiqqach, u ilovada chiqadi.');
     }
   });
+  // For whoever has Telegram on another device: the code is typed in by hand.
+  chat.hears(/^\s*(\d{6})\s*$/, (ctx) => askLogin(ctx, ctx.from, ctx.match[1] ?? ''));
   chat.on('message:document', (ctx) => ctx.reply('Rasmni fayl emas, oddiy rasm sifatida yuboring.'));
 
+  bot.callbackQuery(/^kirish:([0-9a-f-]{36}):(\d{1,2})$/, async (ctx) => {
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageReplyMarkup().catch(() => undefined);
+    await upsertUser(db, ctx.from);
+    const right = await confirmLogin(db, ctx.match[1] ?? '', Number(ctx.match[2]), ctx.from.id);
+    await ctx.reply(right ? 'Tayyor. Saytga qayting, u o‘zi ochiladi.' : 'Kirish bekor qilindi. Kerak bo‘lsa, saytda “Kirish” tugmasini qayta bosing.');
+  });
   bot.callbackQuery(/^ai:(yes|no|run):([0-9a-f-]{36})$/, async (ctx) => {
     await ctx.answerCallbackQuery();
     const [, action, projectId = ''] = ctx.match;
@@ -295,8 +322,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     }
   }
 
+  let name = env.BOT_USERNAME;
   return {
     aiEnabled: analyse !== null,
+    username: async () => (name ||= (await bot.api.getMe()).username ?? ''),
     handle: (update) => bot.handleUpdate(update),
     openFile: fetchFile,
     notifyAdmins,

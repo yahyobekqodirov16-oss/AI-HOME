@@ -339,6 +339,14 @@ export interface SessionUser {
   firstName: string;
   isAdmin: boolean;
 }
+/** A sign-in begun on the web page. The code goes to the bot, the number is compared there, the secret stays in the browser. */
+export interface WebLogin {
+  id: string;
+  secret: string;
+  code: string;
+  number: number;
+  botUsername: string;
+}
 export interface AppConfig {
   cities: { name: string; isDemo: boolean }[];
   aiEnabled: boolean;

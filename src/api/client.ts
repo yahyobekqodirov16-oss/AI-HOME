@@ -25,7 +25,9 @@ import type {
   ProjectInput,
   SessionUser,
   ShopInput,
+  WebLogin,
 } from '../../shared/domain.js';
+import { keep, kept } from '../lib/web.js';
 
 export class ApiClientError extends Error {
   constructor(
@@ -40,7 +42,20 @@ export class ApiClientError extends Error {
 
 let token: string | null = null;
 
+/** Set in a browser only: asks the customer to sign in and ends when that is done. In Telegram the session is there from the start. */
+let askSignIn: (() => Promise<void>) | null = null;
+export const signInWith = (ask: typeof askSignIn): void => void (askSignIn = ask);
+const TOKEN = 'ai-home:kirish';
+function keepToken(value: string | null): void {
+  token = value;
+  keep('localStorage', TOKEN, value);
+}
+/** What a guest has of their own: nothing yet, and that is no reason to ask for a sign-in. */
+const own = <T>(path: string, nothing: T): Promise<T> => (askSignIn && !token ? Promise.resolve(nothing) : request<T>('GET', path));
+const OPEN = /^\/(auth|config|home|materials|me)\b/;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (askSignIn && !token && !OPEN.test(path)) await askSignIn();
   const headers = new Headers();
   if (body !== undefined) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -53,6 +68,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    // The web session ran out: sign in and go on with the same thing.
+    if (res.status === 401 && askSignIn && token) {
+      keepToken(null);
+      if (!OPEN.test(path)) return request<T>(method, path, body);
+    }
     const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
     throw new ApiClientError(res.status, err?.code ?? 'error', err?.message ?? 'Xatolik yuz berdi. Qayta urinib ko‘ring.');
   }
@@ -65,8 +85,27 @@ export const api = {
     token = session.token;
     return session.user;
   },
+  /** Who signed in here before. Null for a guest. */
+  async webUser(): Promise<SessionUser | null> {
+    token = kept('localStorage', TOKEN);
+    if (!token) return null;
+    return request<SessionUser>('GET', '/me').catch((e: unknown) => {
+      if (e instanceof ApiClientError && e.status === 401) return null;
+      throw e;
+    });
+  },
+  startWebLogin: () => request<WebLogin>('POST', '/auth/web'),
+  /** Null while the bot has no answer yet. */
+  async checkWebLogin({ id, secret }: WebLogin): Promise<SessionUser | null> {
+    const answer = await request<{ waiting: true } | { token: string; user: SessionUser }>('POST', '/auth/web/check', { id, secret });
+    if ('waiting' in answer) return null;
+    keepToken(answer.token);
+    return answer.user;
+  },
+  signOut: () => keepToken(null),
+  signInNow: () => askSignIn?.() ?? Promise.resolve(),
   config: () => request<AppConfig>('GET', '/config'),
-  projects: () => request<Project[]>('GET', '/projects'),
+  projects: () => own<Project[]>('/projects', []),
   project: (id: string) => request<Project>('GET', `/projects/${id}`),
   createProject: (input: ProjectInput) => request<Project>('POST', '/projects', input),
   updateProject: (id: string, input: ProjectInput) => request<Project>('PUT', `/projects/${id}`, input),
@@ -76,13 +115,13 @@ export const api = {
   sendPdf: (id: string, picture?: string) => request<void>('POST', `/projects/${id}/pdf`, { picture }),
   sendDrawings: (house: HouseCatalogInput) => request<void>('POST', '/houses/pdf', house),
   orderCatalog: (house: HouseCatalogInput) => request<CatalogOrder>('POST', '/houses/orders', house),
-  lastOrder: () => request<CatalogOrder | null>('GET', '/houses/orders/last'),
+  lastOrder: () => own<CatalogOrder | null>('/houses/orders/last', null),
   cancelOrder: (id: string) => request<void>('DELETE', `/houses/orders/${id}`),
   home: () => request<HomeData>('GET', '/home'),
   materials: (city: string) => request<MaterialsData>('GET', `/materials?city=${encodeURIComponent(city)}`),
   design: (input: AiDesignInput) => request<Project>('POST', '/design', input),
   askHelp: (lead: LeadInput) => request<void>('POST', '/lead', lead),
-  myStories: () => request<Story[]>('GET', '/stories/mine'),
+  myStories: () => own<Story[]>('/stories/mine', []),
   addStory: (story: StoryInput) => request<{ id: string }>('POST', '/stories', story),
   addStoryPhoto: (id: string, stage: PhotoStage, photo: string) =>
     request<void>('POST', `/stories/${id}/photos`, { stage, photo }),

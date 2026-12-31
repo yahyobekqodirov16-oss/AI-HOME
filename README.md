@@ -31,6 +31,15 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 
 > Bazaga qo'shiladigan boshlang'ich do'konlar, telefonlar va narxlar **o'ylab topilgan namuna**. Haqiqiy mijozga ko'rsatishdan oldin admin sahifasida haqiqiy do'kon qo'shing va namuna do'konlarni yashiring. Ish haqi narxlarini ham o'zgartiring.
 
+## Brauzerda va Telegramda
+
+Bitta ilova ikkala joyda ishlaydi, farqi `src/lib/web.ts` da (`onWeb`):
+
+- **Brauzer**: avval tanishtiruv sahifasi (`/sayt`, `src/pages/LandingPage.tsx`), keyin ilova. Kirmasdan ham loyiha tuzsa bo'ladi. Katalog olish yoki saqlashda Telegram orqali kirish so'raladi (`src/components/SignIn.tsx`): sayt raqam ko'rsatadi, bot shu raqamni tanlashni so'raydi, keyin boshlangan ish o'zi davom etadi. Kod 10 daqiqa yashaydi (`server/services/web-login.ts`). Sessiya 30 kun, adminniki 12 soat.
+- **Telegram**: tanishtiruvsiz, darhol ilova ochiladi.
+- **To'liq ekran** (`src/lib/fullscreen.ts`): Telegram 8.0 va yangisida hamda brauzerda. iPhone brauzeri buni qo'llamaydi, u yerda tugma chiqmaydi.
+- 900 px dan keng oynada tepada menyu turadi, chizma va sozlamalar yonma-yon chiqadi.
+
 ## Tuzilishi
 
 | Papka | Vazifasi |

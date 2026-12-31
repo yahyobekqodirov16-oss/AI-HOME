@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Button, Spinner } from './Button.js';
+import { FullscreenButton } from './FullscreenButton.js';
 
 /** One screen: a title, content, and at most one main action that stays at the bottom. */
 export function Page({
@@ -20,11 +21,14 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <div className="page">
+    <div className={tabs ? 'page main' : 'page'}>
       <main className="content">
         {title && (
           <header className="title">
-            <h1>{title}</h1>
+            <div className="between">
+              <h1>{title}</h1>
+              <FullscreenButton />
+            </div>
             {about && <p className="muted">{about}</p>}
           </header>
         )}
@@ -36,7 +40,7 @@ export function Page({
   );
 }
 
-const TABS = [
+export const TABS = [
   ['/', 'Bosh sahifa', House],
   ['/house', 'Loyiham', Box],
   ['/materials', 'Narxlar', Tag],

@@ -17,7 +17,7 @@ import {
 import { api, errorText } from '../../api/client.js';
 import { Chevron, Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useSession } from '../../lib/session.js';
-import { webApp } from '../../lib/telegram.js';
+import { openChat } from '../../lib/web.js';
 import { useProject } from './data.js';
 
 export const telLink = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`;
@@ -241,7 +241,7 @@ export function PhotosPage() {
     try {
       // The bot puts the next photos into the catalog chosen here.
       await api.choosePhotoProject(id);
-      webApp()?.close();
+      openChat(config.botUsername);
     } catch (e) {
       setError(errorText(e));
     }

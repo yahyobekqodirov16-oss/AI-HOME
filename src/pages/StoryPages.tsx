@@ -17,7 +17,7 @@ import { Empty, Failed, Group, Loading, NavRow, Page, Problem } from '../compone
 import { useAsync } from '../hooks/useAsync.js';
 import { smallPhoto } from '../lib/photo.js';
 import { useSession } from '../lib/session.js';
-import { webApp } from '../lib/telegram.js';
+import { openChat } from '../lib/web.js';
 
 const STAGE_NAMES: Record<PhotoStage, string> = { oldin: 'Ta’mirdan oldin', keyin: 'Ta’mirdan keyin' };
 /** The status in words for the person who wrote the story. */
@@ -55,7 +55,11 @@ export function StoriesPage() {
           Bu yerda faqat haqiqiy mijozlarning ruxsati bilan qo‘yilgan rasm, video va fikrlar turadi. Birinchi bo‘ling.
         </Empty>
       ) : (
-        data.stories.map((s) => <StoryCard key={s.id} story={s} />)
+        <div className="cards">
+          {data.stories.map((s) => (
+            <StoryCard key={s.id} story={s} />
+          ))}
+        </div>
       )}
     </Page>
   );
@@ -272,6 +276,7 @@ export function StoryFormPage() {
 }
 
 export function StoryFilesPage() {
+  const { config } = useSession();
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const { data, error, reload } = useStory(id);
@@ -310,7 +315,7 @@ export function StoryFilesPage() {
     try {
       // The bot puts the next video into the story chosen here.
       await api.chooseVideoStory(id);
-      webApp()?.close();
+      openChat(config.botUsername);
     } catch (e) {
       setProblem(errorText(e));
     }

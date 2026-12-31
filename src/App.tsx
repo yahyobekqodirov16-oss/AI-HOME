@@ -1,12 +1,18 @@
 import { BuildingPage, PlotPage } from './pages/house/YardPages.js';
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import { api } from './api/client.js';
+import type { SessionUser } from '../shared/domain.js';
+import { ApiClientError, api, signInWith } from './api/client.js';
+import { SignIn } from './components/SignIn.js';
+import { TopBar } from './components/TopBar.js';
 import { Failed, Loading } from './components/ui.js';
 import { useAsync } from './hooks/useAsync.js';
 import { Trail } from './lib/back.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
+import { keep, kept, onWeb } from './lib/web.js';
+import { useWide } from './lib/wide.js';
+import { LandingPage } from './pages/LandingPage.js';
 import { AdminFrame } from './pages/admin/Frame.js';
 import { AdminHome } from './pages/admin/AdminHome.js';
 import { AdminData } from './pages/admin/data.js';
@@ -54,54 +60,111 @@ const MAIN_SCREENS = ['/', '/house', '/materials', '/tools'];
 const trail = new Trail();
 let shown: string | null = null;
 
-function BackButton() {
+/** Telegram shows its own back button; elsewhere the bar above the screen has one. Null on a main screen. */
+function useBack(): (() => void) | null {
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
   const how = useNavigationType();
+  // While drawing the trail is still that of the screen before, so what was found afterwards is kept.
+  const [deep, setDeep] = useState(false);
+  const back = useCallback(() => navigate(trail.back(pathname, search), { replace: true }), [navigate, pathname, search]);
   useEffect(() => {
     window.scrollTo(0, 0);
     const now = pathname + search;
     if ((state as { tab?: boolean } | null)?.tab) trail.restart();
     else if (how === 'PUSH' && shown !== null) trail.opened(shown, now);
     shown = now;
+    const main = MAIN_SCREENS.includes(pathname) && !trail.cameFrom(pathname);
+    setDeep(!main);
     const button = webApp()?.BackButton;
-    if (!button) return;
-    if (MAIN_SCREENS.includes(pathname) && !trail.cameFrom(pathname)) {
+    if (!button || onWeb()) return;
+    if (main) {
       button.hide();
       return;
     }
-    const back = () => navigate(trail.back(pathname, search), { replace: true });
     button.onClick(back);
     button.show();
     return () => {
       button.offClick(back);
     };
-  }, [pathname, search, state, how, navigate]);
-  return null;
+  }, [pathname, search, state, how, back]);
+  return deep ? back : null;
 }
 
-function Screens() {
-  const { data, error, reload } = useAsync(async () => {
-    const user = await api.signIn(webApp()?.initData ?? '');
-    return { user, config: await api.config() };
-  }, 'session');
-  const session = useMemo(() => data, [data]);
+const CANCELLED = new ApiClientError(401, 'not_signed_in', 'Buning uchun Telegram orqali kirish kerak.');
+const ENTERED = 'ai-home:kirdi';
+const GUEST: SessionUser = { telegramId: 0, firstName: '', isAdmin: false };
 
-  if (!webApp()?.initData) {
-    return (
-      <div className="center">
-        <div className="narrow">
-          <h1>Ilovani Telegramda oching</h1>
-          <p className="muted">Botga kirib, “Ilovani ochish” tugmasini bosing.</p>
-        </div>
-      </div>
+function Screens() {
+  const { pathname } = useLocation();
+  const web = onWeb();
+  const landing = web && pathname === '/sayt';
+  // The introduction comes first, once a visit; an address of one screen opens that screen.
+  if (web && pathname === '/' && !kept('sessionStorage', ENTERED)) return <Navigate to="/sayt" replace />;
+  if (landing) return <LandingPage onEnter={() => keep('sessionStorage', ENTERED, '1')} />;
+  return <Inside />;
+}
+
+function Inside() {
+  const web = onWeb();
+  const { pathname } = useLocation();
+  const wide = useWide();
+  const { data, error, reload } = useAsync(async () => {
+    if (!web) {
+      const user = await api.signIn(webApp()?.initData ?? '');
+      return { user, config: await api.config(), guest: false };
+    }
+    keep('sessionStorage', ENTERED, '1');
+    const [user, config] = await Promise.all([api.webUser(), api.config()]);
+    return { user: user ?? GUEST, config, guest: !user };
+  }, 'session');
+  const [signedIn, setSignedIn] = useState<SessionUser | null>(null);
+  const session = useMemo(() => data && (signedIn ? { ...data, user: signedIn, guest: false } : data), [data, signedIn]);
+
+  // Somebody is being asked to sign in: what they wanted goes on afterwards.
+  const [asking, setAsking] = useState<{ done: () => void; stop: (why: Error) => void } | null>(null);
+  useEffect(() => {
+    if (!web) return;
+    signInWith(
+      () =>
+        new Promise<void>((done, stop) =>
+          setAsking((before) => {
+            before?.stop(CANCELLED);
+            return { done, stop };
+          }),
+        ),
     );
-  }
+    return () => signInWith(null);
+  }, [web]);
+
+  const back = useBack();
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!session) return <Loading />;
+  // The admin's wide screens have their own menu.
+  const bar = (web || wide) && !(wide && /^\/admin(\/|$)/.test(pathname) && session.user.isAdmin);
   return (
     <SessionContext.Provider value={session}>
-      <BackButton />
+      {bar && (
+        <TopBar
+          pathname={pathname}
+          onBack={web ? back : null}
+          // Everything on the screen may look different for this customer, so it is loaded again.
+          onSignIn={() => setAsking({ done: () => window.location.reload(), stop: () => undefined })}
+        />
+      )}
+      {asking && (
+        <SignIn
+          onDone={(user) => {
+            setSignedIn(user);
+            setAsking(null);
+            asking.done();
+          }}
+          onClose={() => {
+            setAsking(null);
+            asking.stop(CANCELLED);
+          }}
+        />
+      )}
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/start" element={<StartPage />} />
@@ -185,9 +248,10 @@ function Screens() {
   );
 }
 
-/** Telegram's own parts of the window take the page colour. */
+const NIGHT = window.matchMedia('(prefers-color-scheme: dark)');
+/** Telegram's own parts of the window take the page colour. A browser says itself whether it is dark. */
 function applyTheme() {
-  const dark = webApp()?.colorScheme === 'dark';
+  const dark = onWeb() ? NIGHT.matches : webApp()?.colorScheme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   const color = dark ? '#161412' : '#f8f7f3';
   webApp()?.setHeaderColor?.(color);
@@ -198,10 +262,14 @@ export function App() {
   useLayoutEffect(() => {
     applyTheme();
     webApp()?.onEvent('themeChanged', applyTheme);
-    return () => webApp()?.offEvent('themeChanged', applyTheme);
+    NIGHT.addEventListener('change', applyTheme);
+    return () => {
+      webApp()?.offEvent('themeChanged', applyTheme);
+      NIGHT.removeEventListener('change', applyTheme);
+    };
   }, []);
   return (
-    <div className="app">
+    <div className={onWeb() ? 'app web' : 'app'}>
       <Screens />
     </div>
   );

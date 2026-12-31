@@ -9,7 +9,8 @@ import { Button } from '../../components/Button.js';
 import { RoomDrawing } from '../../components/RoomDrawing.js';
 import { Lazy3D } from '../../components/Lazy3D.js';
 import { Chevron, Group, NavRow, Notice, Page, Problem, Segments } from '../../components/ui.js';
-import { webApp } from '../../lib/telegram.js';
+import { useSession } from '../../lib/session.js';
+import { openChat } from '../../lib/web.js';
 import { useProject } from './data.js';
 
 export function ProjectPage() {
@@ -25,6 +26,7 @@ export function ProjectPage() {
   const missing = missingNames(estimate);
   const national = estimate.lines.some((l) => l.offers.some((o) => o.national));
 
+  const { config } = useSession();
   async function sendPdf() {
     if (pdf === 'busy') return;
     setPdf('busy');
@@ -75,7 +77,7 @@ export function ProjectPage() {
               </p>
             )}
             {pdf === 'sent' ? (
-              <Button onClick={() => webApp()?.close()}>Chatda ochish</Button>
+              <Button onClick={() => openChat(config.botUsername)}>Chatda ochish</Button>
             ) : (
               <Button loading={pdf === 'busy'} onClick={sendPdf}>
                 PDF ni chatga yuborish

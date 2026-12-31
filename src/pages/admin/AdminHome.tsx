@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Failed, Group, Loading, NavRow, Page } from '../../components/ui.js';
-import { useFrame, useWide } from './Frame.js';
+import { useWide } from '../../lib/wide.js';
+import { useFrame } from './Frame.js';
 import { OrderList } from './OrdersPage.js';
 import { Badge } from './parts.js';
 

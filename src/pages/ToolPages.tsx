@@ -4,11 +4,13 @@ import { STYLES } from '../../shared/domain.js';
 import { GUIDES } from '../../shared/guides.js';
 import { StylePhoto } from '../components/StylePhoto.js';
 import { Empty, Group, NavRow, Page } from '../components/ui.js';
+import { onWeb } from '../lib/web.js';
+import { api } from '../api/client.js';
 import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
 export function ToolsPage() {
-  const { user } = useSession();
+  const { user, guest } = useSession();
   return (
     <Page title="Yana" about="Hisoblash, maslahat va yordam" tabs>
       <Group title="Asboblar">
@@ -32,6 +34,24 @@ export function ToolsPage() {
           />
         )}
       </Group>
+      {onWeb() && (
+        <Group title="Hisobim">
+          <button
+            type="button"
+            className="row"
+            onClick={() => {
+              if (!guest) api.signOut();
+              else return void api.signInNow().then(() => window.location.reload(), () => undefined);
+              window.location.reload();
+            }}
+          >
+            <span className="row-text">
+              <span>{guest ? 'Telegram orqali kirish' : 'Chiqish'}</span>
+              <span className="muted">{guest ? 'Kataloglarni olish va saqlash uchun' : `${user.firstName} bo‘lib kirgansiz`}</span>
+            </span>
+          </button>
+        </Group>
+      )}
     </Page>
   );
 }
@@ -41,28 +61,30 @@ export function StylesPage() {
   const { config } = useSession();
   return (
     <Page title="Hammom uslublari" about="Birini tanlang va shu ko‘rinishda katalog tuzing. Rasmlarni AI chizgan.">
-      {STYLES.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className="home-card"
-          onClick={() => {
-            const draft = savedDraft(
-              emptyDraft(config.cities),
-              config.cities.map((c) => c.name),
-            );
-            saveDraft({ ...draft, style: s.id });
-            navigate('/new');
-          }}
-        >
-          <span className="tagged">
-            <StylePhoto style={s.id} />
-            <span className="tag">AI chizgan</span>
-          </span>
-          <b>{s.name}</b>
-          <span className="muted">{s.about}</span>
-        </button>
-      ))}
+      <div className="cards">
+        {STYLES.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className="home-card"
+            onClick={() => {
+              const draft = savedDraft(
+                emptyDraft(config.cities),
+                config.cities.map((c) => c.name),
+              );
+              saveDraft({ ...draft, style: s.id });
+              navigate('/new');
+            }}
+          >
+            <span className="tagged">
+              <StylePhoto style={s.id} />
+              <span className="tag">AI chizgan</span>
+            </span>
+            <b>{s.name}</b>
+            <span className="muted">{s.about}</span>
+          </button>
+        ))}
+      </div>
     </Page>
   );
 }
