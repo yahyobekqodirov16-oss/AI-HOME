@@ -7,7 +7,7 @@ import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
 import { Failed, Group, Loading, NavRow, Page, Problem } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
-import { useWide } from './Frame.js';
+import { useWide } from '../../lib/wide.js';
 import { OrderFacts, personName } from './parts.js';
 
 const work = (c: Customer) =>

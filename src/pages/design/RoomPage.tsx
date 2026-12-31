@@ -100,17 +100,18 @@ function Room({ kind }: { kind: RoomKind }) {
         </>
       }
     >
-      <Designer house={house} make={make} onLook={(look) => change({ look })} single />
-      <div className="card stack">
-        <SizeSlider name="Deraza tomondan eni" value={w} range={ROOM_SIZE.w} onChange={(v) => change({ w: metres(v, 1) })} />
-        <SizeSlider name="Eshikdan derazagacha" value={d} range={ROOM_SIZE.d} onChange={(v) => change({ d: metres(v, 1) })} />
-        <SizeSlider name="Shift balandligi" value={state.ceiling ?? CEILINGS.least} range={[CEILINGS.least, CEILINGS.most]} step={CEILINGS.step} digits={2} onChange={(ceiling) => change({ ceiling })} />
-      </div>
+      <Designer house={house} make={make} onLook={(look) => change({ look })} single>
+        <div className="card stack">
+          <SizeSlider name="Deraza tomondan eni" value={w} range={ROOM_SIZE.w} onChange={(v) => change({ w: metres(v, 1) })} />
+          <SizeSlider name="Eshikdan derazagacha" value={d} range={ROOM_SIZE.d} onChange={(v) => change({ d: metres(v, 1) })} />
+          <SizeSlider name="Shift balandligi" value={state.ceiling ?? CEILINGS.least} range={[CEILINGS.least, CEILINGS.most]} step={CEILINGS.step} digits={2} onChange={(ceiling) => change({ ceiling })} />
+        </div>
+        <div className="card stack">
+          {opening('eshik')}
+          {opening('deraza')}
+        </div>
+      </Designer>
       <SheetCard sheet={roomSheet(floor, room)} note="Tepada deraza, pastda eshik. O‘lchamlar millimetrda" />
-      <div className="card stack">
-        {opening('eshik')}
-        {opening('deraza')}
-      </div>
       <Group title="Katalog ichida nima bor">
         {INSIDE.map(([name, about]) => (
           <div key={name} className="row">

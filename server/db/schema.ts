@@ -56,6 +56,23 @@ export const users = pgTable('users', {
   createdAt: createdAt(),
 });
 
+/** Somebody is signing in on the web page: the row lives for minutes, until the bot has said who it is. */
+export const webLogins = pgTable(
+  'web_logins',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Only the browser that asked knows the secret itself. */
+    secretHash: text('secret_hash').notNull(),
+    /** Goes to the bot. */
+    code: text('code').notNull().unique(),
+    /** Stands on the web page; the customer has to pick the same one in the bot. */
+    number: integer('number').notNull(),
+    userId: bigint('user_id', { mode: 'number' }).references(() => users.telegramId, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('web_logins_created_idx').on(t.createdAt)],
+);
+
 export const projects = pgTable(
   'projects',
   {

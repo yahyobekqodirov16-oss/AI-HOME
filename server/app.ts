@@ -28,6 +28,7 @@ import {
   type AiDesign,
   type AppConfig,
   type SessionUser,
+  type WebLogin,
 } from '../shared/domain.js';
 import { validateInitData } from './auth/init-data.js';
 import { signSession, verifySession } from './auth/jwt.js';
@@ -71,7 +72,8 @@ import { makeHouse, type House } from '../shared/house-maker.js';
 import { cancelOrder, createOrder, finishOrder, lastOrder, listOrders, nextJob, repeatOrder, savePicture, skipPicture } from './services/orders.js';
 import { adminLimits, customerPage, listCustomers } from './services/customers.js';
 import { takeQuota } from './services/usage.js';
-import { upsertUser } from './services/users.js';
+import { findUser, upsertUser, type UserRow } from './services/users.js';
+import { finishLogin, startLogin } from './services/web-login.js';
 
 export interface AppDeps {
   env: Env;
@@ -84,6 +86,8 @@ export interface AppDeps {
 }
 type Bindings = { Variables: { userId: number } };
 
+/** On the web nothing signs the customer in again by itself, so that session lasts longer. */
+const WEB_SESSION_SECONDS = 30 * 86_400;
 const RECALCULATIONS_PER_DAY = 30;
 const PDFS_PER_DAY = 10;
 const LEADS_PER_DAY = 3;
@@ -115,6 +119,7 @@ const NO_SOURCE = { product: '', note: '', sourceUrl: '', priceFrom: false, unda
 export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
   const app = new Hono<Bindings>().basePath('/api');
   const isAdmin = (id: number) => env.ADMIN_TELEGRAM_IDS.includes(id);
+  const sessionUser = (row: UserRow): SessionUser => ({ telegramId: row.telegramId, firstName: row.firstName, isAdmin: isAdmin(row.telegramId) });
 
   app.onError((error, c) => {
     if (error instanceof ApiError) return errorResponse(c, error);
@@ -184,21 +189,43 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
       throw ApiError.unauthorized('Ilovani Telegram ichidan qayta oching');
     }
     const row = await upsertUser(db, result.data.user, result.data.startParam);
-    const user: SessionUser = { telegramId: row.telegramId, firstName: row.firstName, isAdmin: isAdmin(row.telegramId) };
-    return c.json({ token: await signSession(row.telegramId, env.JWT_SECRET, env.JWT_TTL_SECONDS), user });
+    return c.json({ token: await signSession(row.telegramId, env.JWT_SECRET, env.JWT_TTL_SECONDS), user: sessionUser(row) });
   });
 
-  app.get('/config', auth, async (c) => {
+  // Outside Telegram: the page shows a code, the customer confirms it in the bot, the page then gets its session.
+  app.post('/auth/web', async (c) => {
+    const login = await startLogin(db);
+    if (!login) throw new ApiError(429, 'busy', 'Hozir juda ko‘p odam kirmoqda. Birozdan keyin urinib ko‘ring.');
+    return c.json({ ...login, botUsername: await bot.username() } satisfies WebLogin, 201);
+  });
+  app.post('/auth/web/check', check('json', z.object({ id: z.uuid(), secret: z.string().max(100) })), async (c) => {
+    const { id, secret } = c.req.valid('json');
+    const who = await finishLogin(db, id, secret);
+    if (who === 'waiting') return c.json({ waiting: true });
+    const row = who === 'gone' ? undefined : await findUser(db, who);
+    if (!row) throw new ApiError(410, 'login_gone', 'Bu kod eskirdi yoki kirish bekor qilindi.');
+    // An admin's session opens customers' phone numbers, so it stays short.
+    const seconds = isAdmin(row.telegramId) ? env.JWT_TTL_SECONDS : WEB_SESSION_SECONDS;
+    return c.json({ token: await signSession(row.telegramId, env.JWT_SECRET, seconds), user: sessionUser(row) });
+  });
+  app.get('/me', auth, async (c) => {
+    const row = await findUser(db, c.get('userId'));
+    if (!row) throw ApiError.unauthorized('Qayta kiring');
+    return c.json(sessionUser(row));
+  });
+
+  // The next three show nothing personal, so the web page opens them before anybody signs in.
+  app.get('/config', async (c) => {
     const config: AppConfig = {
       cities: customerCities(await listCities(db)),
       aiEnabled: bot.aiEnabled,
-      botUsername: env.BOT_USERNAME,
+      botUsername: await bot.username().catch(() => ''),
     };
     return c.json(config);
   });
 
-  app.get('/home', auth, async (c) => c.json(await homeData(db, env.ADMIN_TELEGRAM_IDS, env.JWT_SECRET)));
-  app.get('/materials', auth, async (c) => {
+  app.get('/home', async (c) => c.json(await homeData(db, env.ADMIN_TELEGRAM_IDS, env.JWT_SECRET)));
+  app.get('/materials', async (c) => {
     const cities = await listCities(db);
     const city = customerCities(cities).find((x) => x.name === c.req.query('city')) ?? customerCities(cities)[0];
     return c.json(await cityData(db, city?.name ?? ''));

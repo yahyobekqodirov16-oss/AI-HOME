@@ -13,22 +13,12 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
 import { NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import type { AdminStats } from '../../../shared/domain.js';
 import { api } from '../../api/client.js';
-import { Button } from '../../components/Button.js';
 import { useAsync } from '../../hooks/useAsync.js';
-import { webApp } from '../../lib/telegram.js';
+import { useWide } from '../../lib/wide.js';
 import { Badge } from './parts.js';
-
-/** The same width as in styles.css: from here on the menu stands at the side and lists become tables. */
-const WIDE = window.matchMedia('(min-width: 900px)');
-const watch = (changed: () => void) => {
-  WIDE.addEventListener('change', changed);
-  return () => WIDE.removeEventListener('change', changed);
-};
-export const useWide = () => useSyncExternalStore(watch, () => WIDE.matches);
 
 type Item = [to: string, name: string, icon: LucideIcon, waiting?: (s: AdminStats) => number];
 const MENU: [title: string, items: Item[]][] = [
@@ -59,21 +49,7 @@ const MENU: [title: string, items: Item[]][] = [
   ],
 ];
 
-/** Telegram for a computer opens the app in a phone-sized window; only full screen makes room for the wide look. */
-function useFullscreen() {
-  const app = webApp();
-  const [full, setFull] = useState(app?.isFullscreen ?? false);
-  useEffect(() => {
-    if (!app) return;
-    const changed = () => setFull(app.isFullscreen ?? false);
-    app.onEvent('fullscreenChanged', changed);
-    return () => app.offEvent('fullscreenChanged', changed);
-  }, [app]);
-  const possible = !!app?.isVersionAtLeast?.('8.0') && ['tdesktop', 'macos'].includes(app.platform);
-  return { full, possible, toggle: () => (full ? app?.exitFullscreen?.() : app?.requestFullscreen?.()) };
-}
-
-function Menu({ stats, children }: { stats: AdminStats | null; children: React.ReactNode }) {
+function Menu({ stats }: { stats: AdminStats | null }) {
   return (
     <nav className="side" aria-label="Boshqaruv bo‘limlari">
       <NavLink to="/admin" end>
@@ -97,7 +73,6 @@ function Menu({ stats, children }: { stats: AdminStats | null; children: React.R
           <House size={20} aria-hidden="true" />
           Mijoz ilovasi
         </NavLink>
-        {children}
       </div>
     </nav>
   );
@@ -116,28 +91,14 @@ export function AdminFrame() {
   const section = pathname.split('/')[2] ?? '';
   const needed = wide || section === '';
   const { data, error, reload } = useAsync(async () => (needed ? api.adminStats() : null), needed ? section : 'none');
-  const { full, possible, toggle } = useFullscreen();
   // Forms and one customer's own catalog are easier to read in a narrow column.
   const slim = /\/(project|new|edit|import)(\/|$)/.test(pathname);
   return (
     <div className={`admin${slim ? ' slim' : ''}`}>
       {wide && (
-        <Menu stats={data}>
-          {full && possible && (
-            <Button mode="soft" onClick={toggle}>
-              Kichik oynaga qaytish
-            </Button>
-          )}
-        </Menu>
+        <Menu stats={data} />
       )}
       <div className="admin-main">
-        {!wide && !full && possible && section === '' && (
-          <div className="page-top">
-            <Button mode="soft" onClick={toggle}>
-              Butun ekranda ochish
-            </Button>
-          </div>
-        )}
         <Outlet context={{ stats: data, error, reload } satisfies FrameState} />
       </div>
     </div>

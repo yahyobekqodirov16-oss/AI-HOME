@@ -5,7 +5,7 @@ import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
 import { Failed, Loading, Page, Problem, Segments } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
-import { useWide } from './Frame.js';
+import { useWide } from '../../lib/wide.js';
 import { OrderFacts, formatTime, isOpen, orderSize, partName, personName } from './parts.js';
 
 const TABS = [

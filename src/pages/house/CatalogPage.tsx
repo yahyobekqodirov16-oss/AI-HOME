@@ -4,7 +4,8 @@ import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
 import { Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
-import { webApp } from '../../lib/telegram.js';
+import { useSession } from '../../lib/session.js';
+import { openChat } from '../../lib/web.js';
 import { Steps, useHouse } from './data.js';
 
 type Part = 'uy' | 'interyer' | 'eksteryer' | 'hovli';
@@ -64,6 +65,7 @@ function OrderState({ order }: { order: CatalogOrder }) {
 
 /** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
 export function OrderPage({ title, about, wanted, top, children, after }: { title: string; top?: ReactNode; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
+  const { config } = useSession();
   const last = useAsync(api.lastOrder, 'last-order');
   const [busy, setBusy] = useState<'order' | 'drawings' | 'cancel' | null>(null);
   const [sent, setSent] = useState(false);
@@ -92,7 +94,7 @@ export function OrderPage({ title, about, wanted, top, children, after }: { titl
         <>
           <Problem text={problem ?? last.error} />
           {waits ? (
-            <Button onClick={() => webApp()?.close()}>Chatga qaytish</Button>
+            <Button onClick={() => openChat(config.botUsername)}>Chatga qaytish</Button>
           ) : (
             <Button loading={busy === 'order'} disabled={busy !== null} onClick={() => act('order', () => api.orderCatalog(wanted))}>
               Buyurtma berish

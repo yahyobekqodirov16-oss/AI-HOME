@@ -36,6 +36,13 @@
       "when": 1798609490040,
       "tag": "0004_buyurtmalar",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798736855456,
+      "tag": "0005_sayt_kirish",
+      "breakpoints": true
     }
   ]
 }

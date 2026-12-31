@@ -21,6 +21,11 @@ export async function upsertUser(db: Database, tg: TelegramProfile, source?: str
   return row;
 }
 
+export async function findUser(db: Database, telegramId: number): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.telegramId, telegramId));
+  return row;
+}
+
 export async function setAiConsent(db: Database, telegramId: number, consent: boolean): Promise<void> {
   await db.update(users).set({ aiConsent: consent, aiConsentAt: new Date() }).where(eq(users.telegramId, telegramId));
 }

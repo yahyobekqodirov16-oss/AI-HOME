@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import { App } from './App.js';
 import { Crash } from './components/Crash.js';
+import { restoreFullscreen } from './lib/fullscreen.js';
 import { webApp } from './lib/telegram.js';
 
 // Telegram passes launch data in the address hash, which the router also uses.
@@ -11,6 +12,7 @@ import { webApp } from './lib/telegram.js';
 if (window.location.hash.startsWith('#tgWebApp')) window.history.replaceState(null, '', '#/');
 webApp()?.ready();
 webApp()?.expand();
+restoreFullscreen();
 
 const root = document.getElementById('root');
 if (root)
