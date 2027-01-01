@@ -110,6 +110,8 @@ export function LimitsPage() {
           )}
           <Row name="Bugun" value={`${ai.today} ta so‘rov`} />
           <Row name="30 kunda" value={`${ai.month} ta so‘rov`} />
+          <Row name="Chat savollari, bugun" about="Bitta savolga 1–3 ta so‘rov ketadi" value={`${data.chat.today} ta`} />
+          <Row name="Chat savollari, 30 kunda" value={`${data.chat.month} ta`} />
         </Service>
         <Service
           title="Vercel server"
@@ -128,6 +130,7 @@ export function LimitsPage() {
         </Service>
         <Service title="Bitta mijozga bir kunda">
           <Row name="AI so‘rovi" about={`Bugun hammadan ${ai.today} ta`} value={`${perCustomer.ai} ta`} />
+          <Row name="AI chat savoli" about={`Bugun hammadan ${data.chat.today} ta`} value={`${perCustomer.chat} ta`} />
           <Row name="Katalog hisobi" about={`Bugun hammadan ${data.today.catalog} ta`} value={`${perCustomer.catalog} ta`} />
           <Row name="PDF" about={`Bugun hammadan ${data.today.pdf} ta`} value={`${perCustomer.pdf} ta`} />
         </Service>

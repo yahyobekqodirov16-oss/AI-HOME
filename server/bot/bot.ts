@@ -67,6 +67,8 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   const bot = new Bot(env.BOT_TOKEN, { botInfo });
   configure?.(bot);
 
+  // Not in the address hash: Telegram writes its own data there.
+  const chatButton = () => new InlineKeyboard().webApp('AI chatni ochish', `${env.APP_URL}/?bolim=chat`).row().webApp('Ilovani ochish', env.APP_URL);
   const openButton = () => new InlineKeyboard().webApp('Ilovani ochish', env.APP_URL);
   const fetchPhoto =
     downloadPhoto ??
@@ -171,7 +173,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
         .row();
     keyboard.text('Barcha ma’lumotlarimni o‘chirish', 'wipe:ask');
     await ctx.reply(
-      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, AI’ga yozgan istagingiz, rasmlarga havola, ariza qoldirgan bo‘lsangiz telefon raqamingiz, fikr yozgan bo‘lsangiz fikringiz, rasm va videolaringiz.\n\nRasm tahlili (Google Gemini): ${status}.`,
+      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, AI’ga yozgan istagingiz, rasmlarga havola, ariza qoldirgan bo‘lsangiz telefon raqamingiz, fikr yozgan bo‘lsangiz fikringiz, rasm va videolaringiz. AI chatdagi suhbat bazaga yozilmaydi, u faqat telefoningizda turadi.\n\nRasm tahlili (Google Gemini): ${status}.`,
       { reply_markup: keyboard },
     );
   });
@@ -297,8 +299,8 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   });
 
   chat.on('message', (ctx) =>
-    ctx.reply('Katalog tayyorlash uchun tugmani bosing. Hammom rasmini shu yerga yuborishingiz ham mumkin.', {
-      reply_markup: openButton(),
+    ctx.reply(`${analyse ? 'Savolingizga AI chat javob beradi: narx, material va uyingiz haqida so‘rang. ' : ''}Katalog tayyorlash uchun ilovani oching. Hammom rasmini shu yerga yuborishingiz ham mumkin.`, {
+      reply_markup: analyse ? chatButton() : openButton(),
     }),
   );
 

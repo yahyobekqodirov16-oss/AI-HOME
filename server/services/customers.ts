@@ -77,7 +77,7 @@ export async function customerPage(db: Database, id: number, now = new Date()): 
     lastOrders,
     lastProjects: homes.map(({ result, ...p }) => ({ ...view(p), total: result.levels[p.input.level].total })),
     lastLeads: calls.map(view),
-    today: { ai: today('ai'), catalog: today('catalog'), pdf: today('pdf') },
+    today: { ai: today('ai'), chat: today('chat'), catalog: today('catalog'), pdf: today('pdf') },
   };
 }
 
@@ -111,6 +111,7 @@ export async function adminLimits(
   return {
     database: { bytes: Number(size.rows[0]?.bytes ?? 0), tables: tables.rows.map((t) => ({ name: t.name, bytes: Number(t.bytes) })) },
     ai: { ...set.ai, today: use('ai').today, month: use('ai').month },
+    chat: { today: use('chat').today, month: use('chat').month },
     perCustomer: set.perCustomer,
     today: { catalog: use('catalog').today, pdf: use('pdf').today },
     month: { sent: made('yuborildi'), failed: made('xato') },

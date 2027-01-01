@@ -9,7 +9,9 @@ import { webApp } from './lib/telegram.js';
 
 // Telegram passes launch data in the address hash, which the router also uses.
 // telegram-web-app.js has read it by now, so the router can start clean.
-if (window.location.hash.startsWith('#tgWebApp')) window.history.replaceState(null, '', '#/');
+// The bot's chat button opens the app at the chat.
+const first = new URLSearchParams(window.location.search).get('bolim') === 'chat' ? '#/chat' : '#/';
+if (window.location.hash.startsWith('#tgWebApp')) window.history.replaceState(null, '', first);
 webApp()?.ready();
 webApp()?.expand();
 restoreFullscreen();

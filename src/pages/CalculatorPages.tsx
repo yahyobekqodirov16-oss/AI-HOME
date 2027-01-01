@@ -1,6 +1,6 @@
 import { Calculator as Icon } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CALCULATORS, calculateWith, type CalcLine, type Calculator } from '../../shared/calculators.js';
 import { packsNeeded } from '../../shared/estimate.js';
 import { formatNumber, formatSom } from '../../shared/format.js';
@@ -47,7 +47,9 @@ const toNumber = (text: string) =>
       );
 
 function Form({ calculator: c }: { calculator: Calculator }) {
-  const [texts, setTexts] = useState(() => Object.fromEntries(c.fields.map((f) => [f.key, String(f.value).replace('.', ',')])));
+  // The AI chat opens a calculator with the numbers of the talk in its address.
+  const [given] = useSearchParams();
+  const [texts, setTexts] = useState(() => Object.fromEntries(c.fields.map((f) => [f.key, (given.get(f.key) ?? String(f.value)).replace('.', ',')])));
   const [more, setMore] = useState(false);
   const [city] = useCity();
   // Prices are extra here: the calculator works without them.

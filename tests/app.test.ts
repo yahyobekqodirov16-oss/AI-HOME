@@ -1,4 +1,5 @@
 /** End to end through the real HTTP app, bot and Postgres. Only Telegram and Gemini are replaced. */
+import { ApiError as GeminiError } from '@google/genai';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -17,6 +18,7 @@ import * as schema from '../server/db/schema.js';
 import { loadEnv } from '../server/env.js';
 import { renderCatalogPdf } from '../server/pdf/catalog.js';
 import fargona from '../data/fargona.json' with { type: 'json' };
+import type { Chat } from '../server/services/chat.js';
 import type { ChooseDesign } from '../server/services/design.js';
 import { loadCollection, seed } from '../server/services/seed.js';
 import { takeQuota, tashkentDayStart } from '../server/services/usage.js';
@@ -87,6 +89,7 @@ describe.skipIf(!url)('app with Postgres', () => {
   let opened: string | undefined;
   let design: ChooseDesign;
   let analyse: () => Promise<AiNotes>;
+  let chat: Chat;
   const notes: AiNotes = {
     summary: 'Izoh',
     observations: ['Plitka eski'],
@@ -110,7 +113,7 @@ describe.skipIf(!url)('app with Postgres', () => {
         return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1 } }) as never;
       }),
   });
-  const app = createApp({ env, db, bot, design: (x) => design(x), defer: (p) => void work.push(p) });
+  const app = createApp({ env, db, bot, design: (x) => design(x), chat: (x, facts) => chat(x, facts), defer: (p) => void work.push(p) });
 
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(`/api${path}`, {
@@ -757,6 +760,32 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect(await finishOrder(db, id, send)).toBe('failed');
     expect((await lastOrder(db, 78))?.status).toBe('xato');
   }, 60_000);
+  it('answers in the chat with the facts of this customer only, and stops at the daily limit', async () => {
+    const [token, other] = [await signIn(61), await signIn(62)];
+    const mine = await create(token);
+    await create(other);
+    const question = { messages: [{ from: 'men', text: 'Hammomim qancha?' }], city: DEMO_CITY, consent: true };
+    let seen: Parameters<Chat> | undefined;
+    chat = async (...given) => {
+      seen = given;
+      return { text: 'Javob', actions: [] };
+    };
+    expect((await call('POST', '/chat', undefined, question)).status).toBe(401);
+    expect((await call('POST', '/chat', token, { ...question, consent: false })).status).toBe(400);
+    expect((await call('POST', '/chat', token, { ...question, messages: [{ from: 'ai', text: 'x' }] })).status).toBe(400);
+    const res = await call('POST', '/chat', token, question);
+    expect(await res.json()).toEqual({ text: 'Javob', actions: [], left: env.DAILY_CHAT_LIMIT - 1 });
+    expect(seen![1].projects.map((p) => p.id)).toEqual([mine.id]);
+    expect(seen![1].data.offers.length).toBeGreaterThan(0);
+    chat = async () => {
+      throw new GeminiError({ status: 429, message: 'limit' });
+    };
+    const busy = await call('POST', '/chat', token, question);
+    expect([busy.status, ((await busy.json()) as { error: { code: string } }).error.code]).toEqual([503, 'ai_busy']);
+    for (let i = 2; i < env.DAILY_CHAT_LIMIT; i++) await takeQuota(db, 61, 'chat', env.DAILY_CHAT_LIMIT);
+    expect((await call('POST', '/chat', token, question)).status).toBe(429);
+  });
+
   it('shows an admin the orders, the customers and the limits', async () => {
     const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' });
     if (!house) throw new Error('No house');

@@ -43,6 +43,13 @@
       "when": 1798736855456,
       "tag": "0005_sayt_kirish",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798776184303,
+      "tag": "0006_chat",
+      "breakpoints": true
     }
   ]
 }

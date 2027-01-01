@@ -39,7 +39,7 @@ export class Trail {
     else if (sectionOf(a) !== sectionOf(b) && parentOf(b) !== a) this.from.set(b, before);
     else this.from.delete(b);
   }
-  /** One of the four main screens was chosen below: a fresh start. */
+  /** One of the main screens was chosen below: a fresh start. */
   restart(): void {
     this.from.clear();
   }

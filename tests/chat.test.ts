@@ -1,0 +1,99 @@
+import type { Content, GenerateContentParameters, GoogleGenAI } from '@google/genai';
+import { describe, expect, it } from 'vitest';
+import { NO_SUM, geminiChat, inventedSums } from '../server/services/chat.js';
+import { chatTools, type ChatFacts } from '../server/services/chat-tools.js';
+import { chatInput, wishedHouse, type ChatRequest } from '../shared/chat.js';
+import { DEMO_LABOUR, DEMO_MATERIALS } from '../shared/demo-data.js';
+import type { Offer } from '../shared/domain.js';
+import { bedroomCount, type HouseInput } from '../shared/house-maker.js';
+import { RAW_MATERIALS } from '../shared/raw-materials.js';
+
+const now = new Date('2027-01-01T08:00:00Z');
+const offer = (materialId: string, price: number): Offer => ({ materialId, price, shopId: 's', shopName: 'Do‘kon', shopPhone: '+998900000000', updatedAt: now.toISOString(), isDemo: false });
+const facts: ChatFacts = {
+  data: { materials: [...DEMO_MATERIALS, ...RAW_MATERIALS], offers: [offer('sement', 65_000), offer('qum', 180_000)], labour: DEMO_LABOUR.map((l) => ({ ...l, isDemo: true, updatedAt: now.toISOString() })), localShops: [] },
+  city: 'Qo‘qon',
+  projects: [],
+  order: '',
+  now,
+};
+const house: HouseInput = { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
+const asked = (text: string, more: Partial<ChatRequest> = {}) => chatInput.parse({ messages: [{ from: 'men', text }], city: 'Qo‘qon', consent: true, ...more });
+const plain = (x: unknown) => JSON.stringify(x).replace(/\u00a0/g, ' ');
+
+type Say = { call: [string, object] } | { say: string };
+/** A model that says what is written here, one thing a request. */
+function model(...script: Say[]) {
+  const requests: GenerateContentParameters[] = [];
+  const ai = {
+    models: {
+      generateContent: async (request: GenerateContentParameters) => {
+        requests.push({ ...request, contents: [...(request.contents as Content[])] });
+        const next = script.shift()!;
+        const part = 'say' in next ? { text: next.say } : { functionCall: { id: '1', name: next.call[0], args: next.call[1] }, thoughtSignature: 'imzo' };
+        return { candidates: [{ content: { role: 'model', parts: [part] } }], functionCalls: 'say' in next ? undefined : [part.functionCall] };
+      },
+    },
+  } as unknown as GoogleGenAI;
+  return { requests, chat: geminiChat((use) => use(ai), 'm') };
+}
+
+describe('AI chat', () => {
+  it('looks the price up, gives the signature back and offers the page', async () => {
+    const { chat, requests } = model({ call: ['narx', { materiallar: [{ id: 'sement', qadoq: 10 }] }] }, { say: '**10 qop** sement 650 000 so‘m dan.' });
+    const answer = await chat(asked('10 qop sement qancha?'), facts);
+    expect(answer.text).toBe('10 qop sement 650 000 so‘m dan.');
+    expect(answer.actions).toEqual([{ kind: 'och', name: 'Sement M400: narx va do‘konlar', to: '/materials/sement' }]);
+    const sent = requests[1]!.contents as Content[];
+    expect(sent[1]!.parts![0]).toMatchObject({ thoughtSignature: 'imzo' });
+    expect(plain(sent[2])).toContain('650 000 so‘m dan');
+  });
+  it('never shows a sum the program did not give', async () => {
+    const second = model({ say: 'Taxminan 900 ming so‘m.' }, { call: ['narx', { materiallar: [{ id: 'qum' }] }] }, { say: 'Qum 180 000 so‘m dan.' });
+    expect((await second.chat(asked('Qum qancha?'), facts)).text).toBe('Qum 180 000 so‘m dan.');
+    const stubborn = model({ say: 'Taxminan 900 ming so‘m.' }, { say: '900 000 so‘m.' });
+    expect(await stubborn.chat(asked('Qum qancha?'), facts)).toMatchObject({ text: NO_SUM, actions: [{ to: '/materials' }] });
+  });
+  it('tells sums from other numbers', () => {
+    const known = 'jami 21,3 – 27,9 mln so‘m, qop 65 000 so‘m, M400';
+    expect(inventedSums('21,3 dan 27,9 mln so‘mgacha. 50 kg qop 65 ming so‘m, 2,7 m, 10 dona.', known)).toEqual([]);
+    expect(inventedSums('21 297 000 – 27 913 000 so‘m', known)).toEqual([]);
+    expect(inventedSums('30–35 mln so‘m', known)).toEqual([30e6, 35e6]);
+    expect(inventedSums('400 000 сум', known)).toEqual([400_000]);
+  });
+  it('stops a model that only asks', async () => {
+    const { chat, requests } = model(...Array.from({ length: 4 }, () => ({ call: ['loyihalarim', {}] }) as Say), { say: 'Loyihangiz yo‘q.' });
+    expect((await chat(asked('Loyiham?'), facts)).text).toBe('Loyihangiz yo‘q.');
+    expect(requests).toHaveLength(5);
+  });
+  it('survives a wrong call', async () => {
+    const { chat, requests } = model({ call: ['narx', {}] }, { call: ['yoq', {}] }, { say: 'Aniqroq yozing.' });
+    await chat(asked('?'), facts);
+    expect(plain((requests[2]!.contents as Content[]).map((c) => c.parts))).toMatch(/xato.*xato/);
+  });
+
+  it('works with the customer’s house and its sections', () => {
+    const tools = chatTools(asked('x', { house }), facts);
+    const use = (name: string, args: object = {}) => tools.get(name)!.run(args);
+    for (const qism of ['umumiy', 'xonalar', 'materiallar', 'maslahat', 'hovli']) expect(plain(use('uyim', { qism }).answer)).not.toContain('xato');
+    expect(plain(use('uyim', { qism: 'umumiy' }).answer)).toContain('"yotoqxona":3');
+    expect(use('uyni_ozgartir', { yotoqxona: 4, korinish: 'milliy' }).actions).toEqual([{ kind: 'uy', name: 'O‘zgartirish: 4 yotoqxona, “Milliy, ayvonli” ko‘rinish', wish: { bedrooms: 4, front: 'milliy' } }]);
+    expect(plain(use('uyni_ozgartir', { qavat: 5 }).answer)).toContain('xato');
+    expect(use('hisobla', { kalkulyator: 'boyoq', qiymatlar: [{ maydon: 'area', qiymat: 30 }] }).actions).toEqual([{ kind: 'och', name: 'Bo‘yoq kalkulyatori', to: '/tools/calc/boyoq?area=30' }]);
+    expect(use('hammom_hisobi', { uzunlik: 2.5, kenglik: 2 }).actions).toEqual([{ kind: 'hammom', name: 'Shu hammomga katalog tuzish', bath: { length: 2.5, width: 2 } }]);
+    expect(plain(use('hammom_hisobi', { uzunlik: 1.5, kenglik: 1.5, tur: 'vanna' }).answer)).toContain('sig‘maydi');
+    const empty = chatTools(asked('x'), facts);
+    expect(empty.get('uyim')!.run({ qism: 'umumiy' }).actions).toMatchObject([{ to: '/start' }]);
+    expect(empty.get('uyni_ozgartir')!.run({ yotoqxona: 4, qavat: 2, yer_eni: 20, yer_uzunligi: 40 }).actions?.[0]?.name).toBe('Uy tuzish: yer 20 × 40 m, 2 qavat, 4 yotoqxona');
+  });
+  it('changes only what was asked', () => {
+    const own: HouseInput = { ...house, ceiling: 3000, yard: { home: { x: 3000, y: 5000 } } };
+    const next = wishedHouse(own, { bedrooms: 4 })!;
+    expect(bedroomCount(next.input)).toBe(4);
+    expect(next.input).toMatchObject({ ceiling: 3000, yard: own.yard, front: 'zamonaviy', plotWidth: 20 });
+    expect(bedroomCount(wishedHouse(own, { bedrooms: 5, storeys: 2 })!.input)).toBe(5);
+    expect(wishedHouse(own, { bathrooms: 2 })!.floors[0]!.rooms.filter((r) => r.use === 'bathroom')).toHaveLength(2);
+    expect(wishedHouse(null, { bedrooms: 4 })).toBeNull();
+    expect(wishedHouse(own, { plotWidth: 8, plotLength: 8 })).toBeNull();
+  });
+});

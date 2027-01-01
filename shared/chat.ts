@@ -1,0 +1,157 @@
+/** The AI chat: what goes to the server, what comes back, and the changes a customer can take over with one tap. */
+import { z } from 'zod';
+import { STYLES, photo } from './domain.js';
+import { setCount } from './house-edit.js';
+import { CEILINGS, FRONTS, bedroomCount, houseInput, makeHouse, type House, type HouseInput } from './house-maker.js';
+
+export const CHAT_TEXT = 1000;
+/** How much of the talk goes along with a question. */
+export const CHAT_MEMORY = 12;
+
+/** What the customer asked to change in the house. Only what was named is here. */
+export const houseWish = z.object({
+  plotWidth: z.number().min(8).max(100).optional(),
+  plotLength: z.number().min(8).max(100).optional(),
+  storeys: z.union([z.literal(1), z.literal(2)]).optional(),
+  bedrooms: z.number().int().min(1).max(8).optional(),
+  bathrooms: z.number().int().min(1).max(4).optional(),
+  front: z.enum(FRONTS.map((f) => f.id)).optional(),
+  /** Millimetres. */
+  ceiling: houseInput.shape.ceiling,
+});
+export type HouseWish = z.infer<typeof houseWish>;
+
+/** What was set by hand on one plan means nothing on another one. */
+const AFRESH = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, back: undefined, notchAt: undefined, size: undefined };
+
+/** The same house with the wish in it, or null when that does not fit. `base` is null when there is no house yet. */
+export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | null {
+  const { bedrooms, bathrooms, ...plain } = wish;
+  if (!base && !(wish.plotWidth && wish.plotLength)) return null;
+  const start: HouseInput = base ?? { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
+  const named = Object.fromEntries(Object.entries(plain).filter(([, v]) => v !== undefined)) as Partial<HouseInput>;
+  let input: HouseInput = { ...start, ...named, ...(wish.storeys && wish.storeys !== start.storeys ? AFRESH : {}) };
+  if (bedrooms && bedrooms !== bedroomCount(input)) {
+    // The ready plans are the best start; only what they do not have is put together from rooms.
+    const ready: HouseInput | null = !input.rooms && (bedrooms === 2 || bedrooms === 3 || bedrooms === 4) ? { ...input, ...AFRESH, bedrooms } : null;
+    if (ready && makeHouse(ready)) input = ready;
+    else {
+      const now = makeHouse(input);
+      const edit = now && setCount(now, 'bedroom', bedrooms);
+      if (!edit) return null;
+      input = { ...input, ...edit };
+    }
+  }
+  if (bathrooms) {
+    const now = makeHouse(input);
+    const edit = now && setCount(now, 'bathroom', bathrooms);
+    if (!edit) return null;
+    input = { ...input, ...edit };
+  }
+  return makeHouse(input);
+}
+
+export function wishText(wish: HouseWish): string {
+  return [
+    wish.plotWidth && wish.plotLength ? `yer ${wish.plotWidth} × ${wish.plotLength} m`.replaceAll('.', ',') : '',
+    wish.plotWidth && !wish.plotLength ? `yer eni ${String(wish.plotWidth).replace('.', ',')} m` : '',
+    wish.plotLength && !wish.plotWidth ? `yer uzunligi ${String(wish.plotLength).replace('.', ',')} m` : '',
+    wish.storeys ? `${wish.storeys} qavat` : '',
+    wish.bedrooms ? `${wish.bedrooms} yotoqxona` : '',
+    wish.bathrooms ? `${wish.bathrooms} hammom` : '',
+    wish.front ? `“${FRONTS.find((f) => f.id === wish.front)?.name}” ko‘rinish` : '',
+    wish.ceiling ? `shift ${String(wish.ceiling / 1000).replace('.', ',')} m` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+/** The nearest height the program can build, in millimetres. */
+export const ceilingOf = (metres: number): number =>
+  Math.min(CEILINGS.most, Math.max(CEILINGS.least, CEILINGS.least + Math.round((metres * 1000 - CEILINGS.least) / CEILINGS.step) * CEILINGS.step));
+
+export const bathWish = z.object({
+  length: z.number().min(1).max(10),
+  width: z.number().min(0.9).max(10),
+  height: z.number().min(2).max(4).optional(),
+  wet: z.enum(['dush', 'vanna']).optional(),
+  style: z.enum(STYLES.map((s) => s.id)).optional(),
+});
+export type BathWish = z.infer<typeof bathWish>;
+
+/** A button under an answer. The server makes them, the AI cannot write an address. */
+export type ChatAction =
+  | { kind: 'och'; name: string; to: string }
+  | { kind: 'uy'; name: string; wish: HouseWish }
+  | { kind: 'hammom'; name: string; bath: BathWish };
+export interface ChatAnswer {
+  text: string;
+  actions: ChatAction[];
+  /** Questions left for today. */
+  left: number;
+}
+
+export const chatInput = z
+  .object({
+    messages: z
+      .array(z.object({ from: z.enum(['men', 'ai']), text: z.string().trim().min(1).max(4000) }))
+      .min(1)
+      .max(CHAT_MEMORY),
+    city: z.string().trim().max(80).default(''),
+    /** The screen the chat was opened from. */
+    place: z.string().max(120).default(''),
+    /** The house is kept on the phone, so it comes along. */
+    house: houseInput.nullable().default(null),
+    /** Rooms and buildings made by themselves, also on the phone. */
+    parts: z
+      .array(z.object({ to: z.string().regex(/^\/(room|building)\/[a-z-]{1,30}$/), name: z.string().max(60) }))
+      .max(20)
+      .default([]),
+    photo: photo.nullable().default(null),
+    consent: z.literal(true, { error: 'Avval AI xizmatiga rozilik bering' }),
+  })
+  .refine((v) => v.messages.at(-1)?.from === 'men', 'Savol yozing')
+  .refine((v) => (v.messages.at(-1)?.text.length ?? 0) <= CHAT_TEXT, 'Savol juda uzun, qisqaroq yozing');
+export type ChatInput = z.output<typeof chatInput>;
+export type ChatRequest = z.input<typeof chatInput>;
+
+/** Sections the AI may offer to open. */
+export const CHAT_SECTIONS = {
+  'yangi-loyiha': ['/start', 'Yangi loyiha boshlash', 'butun uy, interyer, eksteryer, hovli yoki bitta bino'],
+  uyim: ['/house', 'Uyimni ochish', 'mijoz uyi, umumiy'],
+  xonalar: ['/house/plan', 'Xonalar rejasi', 'uy rejasi, 2D va 3D, devor, pol, mebel'],
+  tashqi: ['/house/front', 'Tashqi ko‘rinish', 'fasad uslubi va 3D'],
+  hovli: ['/house/plot', 'Hovli', 'darvoza, garaj, bog‘, tandir, hovuz'],
+  'uy-materiali': ['/house/materials', 'Uyim materiallari', 'butun uyga ketadigan material miqdori'],
+  katalog: ['/house/catalog', 'Uy katalogini olish', 'PDF katalog buyurtmasi'],
+  hammom: ['/catalogs', 'Hammom bo‘limi', 'hammom kataloglari, yangisini tuzish'],
+  mehmonxona: ['/room/mehmonxona', 'Mehmonxonani bezash', 'bitta xona interyeri'],
+  yotoqxona: ['/room/yotoqxona', 'Yotoqxonani bezash', 'bitta xona interyeri'],
+  oshxona: ['/room/oshxona', 'Oshxonani bezash', 'bitta xona interyeri'],
+  'ish-xonasi': ['/room/ish-xonasi', 'Ish xonasini bezash', 'bitta xona interyeri'],
+  bino: ['/start/building', 'Bitta bino loyihasi', 'garaj, yozgi oshxona, molxona, tovuqxona, tandir, hovuz'],
+  narxlar: ['/materials', 'Narxlarni ko‘rish', 'hamma material narxi va do‘konlar'],
+  kalkulyatorlar: ['/tools/calc', 'Kalkulyatorlar', 'material hisobi'],
+  uslublar: ['/tools/styles', 'Hammom uslublari', 'tayyor ko‘rinishlar'],
+  maslahatlar: ['/tools/guides', 'Maslahatlar', 'qisqa qo‘llanmalar'],
+  mijozlar: ['/stories', 'Mijozlar uylari', 'haqiqiy mijozlar uyi va fikri'],
+  yordam: ['/tools/help', 'Yordam so‘rash', 'telefon qoldirish, odam qo‘ng‘iroq qiladi'],
+} as const satisfies Record<string, readonly [to: string, name: string, about: string]>;
+export type ChatSection = keyof typeof CHAT_SECTIONS;
+
+/** What the customer was looking at, and what is usually asked there. */
+const PLACES: [RegExp, string, string[]][] = [
+  [/^\/materials\/[^/]+$/, 'bitta material narxi', ['Bu material qancha turadi?', 'Olishda nimaga qaray?', 'Menga qancha kerak?']],
+  [/^\/materials/, 'material narxlari', ['Sement qancha turadi?', 'Qaysi material narxi topilmagan?', 'Yaqin do‘konlar qaysi?']],
+  [/^\/tools\/calc/, 'kalkulyatorlar', ['30 m² devorga qancha bo‘yoq ketadi?', '20 m² pol uchun styajka hisobla', 'Zaxirani necha foiz olay?']],
+  [/^\/(projects|catalogs|new|ai|tools\/styles)/, 'hammom katalogi', ['Hammomim qancha turadi?', 'Nimada tejasam bo‘ladi?', 'Dush yaxshimi yoki vanna?']],
+  [/^\/house\/(plan|edit|new)/, 'uy rejasi', ['Uyimning kamchiligi bormi?', 'Yotoqxonani 4 ta qilsa bo‘ladimi?', 'Xonalarim yetarlicha kattami?']],
+  [/^\/house\/front/, 'uyning tashqi ko‘rinishi', ['Tekis tom yaxshimi yoki qiya tom?', 'Milliy ko‘rinish qilib ber', 'Fasadga nima yaxshi?']],
+  [/^\/house\/plot/, 'hovli', ['Hovlimga nima kerak?', 'Molxona uydan qancha uzoq bo‘lsin?', 'Qaysi daraxt ekay?']],
+  [/^\/house\/materials/, 'uyga ketadigan materiallar', ['Uyimga qancha g‘isht ketadi?', 'Nimadan boshlab olay?', 'G‘isht narxi qancha?']],
+  [/^\/house/, 'mijozning uyi', ['Uyimning kamchiligi bormi?', 'Uyimga qancha material ketadi?', 'Keyin nima qilay?']],
+  [/^\/room/, 'bitta xona interyeri', ['Kichik xonani qanday keng ko‘rsatsa bo‘ladi?', 'Polga laminat yaxshimi yoki parket?', 'Oboy qancha ketadi?']],
+];
+const ANYWHERE = ['8 sotix yerga 2 qavatli uy tuz', 'Sement qancha turadi?', '2,5 × 2 m hammom qancha turadi?', 'Usta bilan qanday kelishay?'];
+const placeOf = (path: string) => PLACES.find(([at]) => at.test(path));
+export const placeName = (path: string): string => placeOf(path)?.[1] ?? '';
+export const questionsFor = (path: string): string[] => placeOf(path)?.[2] ?? ANYWHERE;

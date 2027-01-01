@@ -33,7 +33,7 @@ import type { CatalogPart } from '../../shared/domain.js';
 export const levelEnum = pgEnum('level', LEVELS);
 export const roleEnum = pgEnum('material_role', ROLES);
 export const labourEnum = pgEnum('labour_role', LABOUR_ROLES);
-export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai', 'lead']);
+export const usageEnum = pgEnum('usage_kind', ['catalog', 'recalculate', 'pdf', 'ai', 'lead', 'chat']);
 export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
 
 export const storyStatusEnum = pgEnum('story_status', STORY_STATUSES);

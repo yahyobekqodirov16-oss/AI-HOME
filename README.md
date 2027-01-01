@@ -24,12 +24,21 @@ AI rasmi ishlatilmaydi. Uy javoblari telefonda saqlanadi, bazaga faqat buyurtma 
 - **Loyiham** (`/house`): uy loyihasi 5 qadamda (o'lcham, xonalar, tashqi, hovli, katalog). Alohida xona, bino va hammom kataloglari ham shu yerdan ochiladi.
 - **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
 - **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
+- **AI chat** (`/chat`): mijoz savol yozadi yoki rasm yuboradi, AI o'zbekcha javob beradi. Boshqa bo'limlar bilan ulangan: pastda.
 - **Narxlar** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
 - **Boshqaruv**: katalog buyurtmalari, mijozlar, limitlar (Neon, Gemini, Vercel), eskirgan narxlar, arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
 
 Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "Ko'rinadi" qiladi, shundan keyin chiqadi. Rasmlar bazada, videolar Telegram'da turadi (20 MB gacha).
 
 > Bazaga qo'shiladigan boshlang'ich do'konlar, telefonlar va narxlar **o'ylab topilgan namuna**. Haqiqiy mijozga ko'rsatishdan oldin admin sahifasida haqiqiy do'kon qo'shing va namuna do'konlarni yashiring. Ish haqi narxlarini ham o'zgartiring.
+
+## AI chat
+
+- Gemini faqat gapiradi va nimani qidirishni hal qiladi. Har raqam ilovadan keladi: narx, kalkulyator, hammom hisobi, mijozning uyi, kataloglari, maslahatlar (`server/services/chat-tools.ts`).
+- Javobda ilova bermagan pul summasi bo'lsa, u mijozga chiqmaydi (`inventedSums`, `server/services/chat.ts`).
+- Javob tagidagi tugmalarni server yasaydi: bo'limni ochish, hammom katalogini boshlash, uyni o'zgartirish. Uy faqat mijoz tugmani bosganda o'zgaradi va "Qaytarish" bilan qaytadi.
+- Har ekrandagi "AI chat" tugmasi qaysi sahifadan kelganini aytadi (`?dan=`). Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
+- Birinchi kirishda rozilik so'raladi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
 
 ## Brauzerda va Telegramda
 
