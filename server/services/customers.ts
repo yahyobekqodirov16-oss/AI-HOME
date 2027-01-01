@@ -83,7 +83,7 @@ export async function customerPage(db: Database, id: number, now = new Date()): 
 
 export async function adminLimits(
   db: Database,
-  set: { ai: { model: string; on: boolean }; perCustomer: AdminLimits['perCustomer'] },
+  set: { ai: { model: string; keys: number }; perCustomer: AdminLimits['perCustomer'] },
   now = new Date(),
 ): Promise<AdminLimits> {
   const day = tashkentDayStart(now);

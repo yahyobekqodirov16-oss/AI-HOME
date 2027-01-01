@@ -27,6 +27,18 @@ describe('settings on Vercel', () => {
     expect(() => loadEnv({ ...vercel, BOT_TOKEN: undefined })).toThrow(/BOT_TOKEN/);
   });
 
+  it('collects the Gemini keys in the order of their numbers', () => {
+    expect(loadEnv({ ...vercel, GEMINI_API_KEY: '' }).GEMINI_API_KEYS).toEqual([]);
+    const keys = {
+      GEMINI_API_KEY_10: 'd',
+      GEMINI_API_KEY_2: ' b\n',
+      GEMINI_API_KEY: 'a',
+      GEMINI_API_KEY_3: 'a',
+      GEMINI_API_KEY_4: '',
+    };
+    expect(loadEnv({ ...vercel, ...keys }).GEMINI_API_KEYS).toEqual(['a', 'b', 'd']);
+  });
+
   it('ignores a line break pasted after the token', () => {
     const clean = withDefaults({ BOT_TOKEN: '1:abc' });
     expect(withDefaults({ BOT_TOKEN: ' 1:abc\n' })).toEqual(clean);

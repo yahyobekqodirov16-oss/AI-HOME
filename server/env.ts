@@ -26,13 +26,26 @@ export const envSchema = z.object({
         .map((x) => Number(x.trim()))
         .filter((n) => Number.isInteger(n) && n > 0),
     ),
-  /** Without a key the catalog still works, just without the photo note. */
-  GEMINI_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  /** Collected by withDefaults from GEMINI_API_KEY, GEMINI_API_KEY_2 and so on. Without any the catalog still works. */
+  GEMINI_API_KEYS: z
+    .string()
+    .default('')
+    .transform((s) => [...new Set(s.split(/[\s,;]+/).filter(Boolean))]),
   GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default('gemini-3.5-flash-lite')),
   DAILY_CATALOG_LIMIT: z.coerce.number().int().positive().default(3),
   DAILY_AI_LIMIT: z.coerce.number().int().positive().default(3),
 });
 export type Env = z.infer<typeof envSchema>;
+
+/** GEMINI_API_KEY first, then GEMINI_API_KEY_2, GEMINI_API_KEY_3... in the order of their numbers. */
+function geminiKeyList(source: Record<string, string | undefined>): string {
+  return Object.keys(source)
+    .map((name) => ({ name, match: /^GEMINI_API_KEY(?:_(\d+))?$/.exec(name) }))
+    .filter((x) => x.match)
+    .sort((a, b) => Number(a.match?.[1] ?? 0) - Number(b.match?.[1] ?? 0))
+    .map((x) => source[x.name] ?? '')
+    .join(',');
+}
 
 /**
  * Fills in what the deployment already knows, so that only the bot token has to be entered by hand.
@@ -46,6 +59,7 @@ export function withDefaults(source: Record<string, string | undefined>): Record
   return {
     ...source,
     BOT_TOKEN: token,
+    GEMINI_API_KEYS: geminiKeyList(source),
     APP_URL: source.APP_URL || (host ? `https://${host}` : undefined),
     JWT_SECRET: source.JWT_SECRET || derive('jwt'),
     WORKER_KEY: source.WORKER_KEY || derive('worker'),

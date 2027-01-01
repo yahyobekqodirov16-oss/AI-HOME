@@ -100,7 +100,14 @@ export function LimitsPage() {
           link={['Qolgan limitni Google AI Studio’da ko‘rish', 'https://aistudio.google.com/usage']}
           note="Google bepul limitni faqat o‘z sahifasida ko‘rsatadi. Bu yerda ilova yuborgan so‘rovlar sanaladi."
         >
-          <Row name="Holati" about={ai.model} value={ai.on ? 'Ulangan' : 'Kalit kiritilmagan'} />
+          <Row name="Holati" about={ai.model} value={ai.keys > 0 ? 'Ulangan' : 'Kalit kiritilmagan'} />
+          {ai.keys > 0 && (
+            <Row
+              name="Kalitlar"
+              about={ai.keys > 1 ? 'Birining limiti tugasa, keyingisi ishlaydi' : undefined}
+              value={`${ai.keys} ta`}
+            />
+          )}
           <Row name="Bugun" value={`${ai.today} ta so‘rov`} />
           <Row name="30 kunda" value={`${ai.month} ta so‘rov`} />
         </Service>
