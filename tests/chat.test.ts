@@ -66,6 +66,19 @@ describe('AI chat', () => {
     expect((await chat(asked('Loyiham?'), facts)).text).toBe('Loyihangiz yo‘q.');
     expect(requests).toHaveLength(5);
   });
+  it('never speaks of a button that is not there', async () => {
+    const question = asked('menga 10 sotok li uy uchun tashqi hovli dizayni kerak');
+    const words = 'Hovlingizni loyihalash uchun quyidagi tugmani bosing.';
+    const second = model({ say: words }, { call: ['uyni_ozgartir', { yer_eni: 25, yer_uzunligi: 40, maqsad: 'hovli' }] }, { say: words });
+    expect((await second.chat(question, facts)).actions).toEqual([{ kind: 'uy', name: 'Uy tuzish: yer 25 × 40 m', wish: { plotWidth: 25, plotLength: 40 }, goal: 'hovli' }]);
+    expect(second.requests.map((r) => r.config?.toolConfig?.functionCallingConfig?.mode)).toEqual([undefined, 'ANY', undefined]);
+    // It still does not: the words choose, also for a short second question.
+    const talk = asked('x', { messages: [{ from: 'men', text: 'hovli dizayni kerak' }, { from: 'ai', text: words }, { from: 'men', text: 'qani bolimlar' }] });
+    const stubborn = 'Kerakli joyni ochish uchun quyidagi bo‘limga o‘ting.';
+    expect((await model({ say: stubborn }, { say: stubborn }).chat(talk, facts)).actions).toEqual([{ kind: 'och', name: 'Hovli loyihasini boshlash', to: '/start?goal=hovli' }]);
+    expect((await model({ say: stubborn }, { say: stubborn }).chat({ ...talk, house }, facts)).actions).toMatchObject([{ to: '/house/plot' }]);
+    expect((await model({ say: stubborn }, { say: stubborn }).chat(asked('qani'), facts)).actions).toMatchObject([{ to: '/start' }]);
+  });
   it('survives a wrong call', async () => {
     const { chat, requests } = model({ call: ['narx', {}] }, { call: ['yoq', {}] }, { say: 'Aniqroq yozing.' });
     await chat(asked('?'), facts);
@@ -83,7 +96,7 @@ describe('AI chat', () => {
     expect(use('hammom_hisobi', { uzunlik: 2.5, kenglik: 2 }).actions).toEqual([{ kind: 'hammom', name: 'Shu hammomga katalog tuzish', bath: { length: 2.5, width: 2 } }]);
     expect(plain(use('hammom_hisobi', { uzunlik: 1.5, kenglik: 1.5, tur: 'vanna' }).answer)).toContain('sig‘maydi');
     const empty = chatTools(asked('x'), facts);
-    expect(empty.get('uyim')!.run({ qism: 'umumiy' }).actions).toMatchObject([{ to: '/start' }]);
+    expect(empty.get('uyim')!.run({ qism: 'umumiy' }).actions).toMatchObject([{ to: '/start?goal=uy' }]);
     expect(empty.get('uyni_ozgartir')!.run({ yotoqxona: 4, qavat: 2, yer_eni: 20, yer_uzunligi: 40 }).actions?.[0]?.name).toBe('Uy tuzish: yer 20 × 40 m, 2 qavat, 4 yotoqxona');
   });
   it('changes only what was asked', () => {

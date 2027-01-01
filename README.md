@@ -37,6 +37,7 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 - Gemini faqat gapiradi va nimani qidirishni hal qiladi. Har raqam ilovadan keladi: narx, kalkulyator, hammom hisobi, mijozning uyi, kataloglari, maslahatlar (`server/services/chat-tools.ts`).
 - Javobda ilova bermagan pul summasi bo'lsa, u mijozga chiqmaydi (`inventedSums`, `server/services/chat.ts`).
 - Javob tagidagi tugmalarni server yasaydi: bo'limni ochish, hammom katalogini boshlash, uyni o'zgartirish. Uy faqat mijoz tugmani bosganda o'zgaradi va "Qaytarish" bilan qaytadi.
+- AI matnda tugmani tilga olib, uni qo‘ymagan bo‘lsa, server AI dan yana bir marta so‘raydi. Shunda ham bo‘lmasa, bo‘limni suhbatdagi so‘zlardan o‘zi tanlaydi (`sectionsIn`, `shared/chat.ts`). Uyi yo‘q mijozga bo‘sh ekran emas, loyihani boshlash ochiladi.
 - Har ekrandagi "AI chat" tugmasi qaysi sahifadan kelganini aytadi (`?dan=`). Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
 - Birinchi kirishda rozilik so'raladi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
 
