@@ -3,9 +3,10 @@
  * answer idea follows marcosmodly/ai-interior-design-assistant (MIT), src/lib/design.ts.
  * Quantities and prices never come from here.
  */
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { z } from 'zod';
 import type { AiNotes, ProjectInput } from '../../shared/domain.js';
+import type { AskGemini } from './gemini.js';
 
 export interface Photo {
   mimeType: string;
@@ -43,37 +44,40 @@ export function parseAnswer(text: string, now = new Date()): AiNotes {
   };
 }
 
-export function geminiAnalyser(apiKey: string, model: string): AnalysePhotos {
-  const ai = new GoogleGenAI({ apiKey });
+export function geminiAnalyser(gemini: AskGemini, model: string): AnalysePhotos {
   return async (photos, input) => {
     const strings = { type: Type.ARRAY, items: { type: Type.STRING } };
-    const response = await ai.models.generateContent({
-      model,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            ...photos.map((p) => ({ inlineData: { mimeType: p.mimeType, data: p.base64 } })),
-            { text: `Xona: ${input.length} x ${input.width} m, tanlov: ${input.wet}.` },
-          ],
-        },
-      ],
-      config: {
-        systemInstruction: RULES,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            isBathroom: { type: Type.BOOLEAN },
-            summary: { type: Type.STRING },
-            observations: strings,
-            askMaster: strings,
+    // One time limit for all keys together: the function itself may run for 60 seconds.
+    const abortSignal = AbortSignal.timeout(45_000);
+    const response = await gemini((ai) =>
+      ai.models.generateContent({
+        model,
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              ...photos.map((p) => ({ inlineData: { mimeType: p.mimeType, data: p.base64 } })),
+              { text: `Xona: ${input.length} x ${input.width} m, tanlov: ${input.wet}.` },
+            ],
           },
-          required: ['isBathroom', 'summary', 'observations', 'askMaster'],
+        ],
+        config: {
+          systemInstruction: RULES,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              isBathroom: { type: Type.BOOLEAN },
+              summary: { type: Type.STRING },
+              observations: strings,
+              askMaster: strings,
+            },
+            required: ['isBathroom', 'summary', 'observations', 'askMaster'],
+          },
+          abortSignal,
         },
-        abortSignal: AbortSignal.timeout(45_000),
-      },
-    });
+      }),
+    );
     return parseAnswer(response.text ?? '');
   };
 }

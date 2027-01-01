@@ -518,7 +518,7 @@ export function createApp({ env, db, bot, design = null, defer }: AppDeps) {
   app.get('/admin/limits', async (c) =>
     c.json(
       await adminLimits(db, {
-        ai: { model: env.GEMINI_MODEL, on: Boolean(env.GEMINI_API_KEY) },
+        ai: { model: env.GEMINI_MODEL, keys: env.GEMINI_API_KEYS.length },
         perCustomer: { ai: env.DAILY_AI_LIMIT, catalog: env.DAILY_CATALOG_LIMIT, pdf: PDFS_PER_DAY },
       }),
     ),

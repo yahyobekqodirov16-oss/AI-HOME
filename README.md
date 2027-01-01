@@ -59,7 +59,7 @@ Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga 
 3. Vercel'da Settings, Environment Variables bo'limiga kiriting:
    - `BOT_TOKEN`: bot tokeni, faqat Production uchun.
    - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan va arizalarni oladigan odamning Telegram ID raqami. Botga `/id` yozsangiz, u raqamni aytadi. Ariza xabari kelishi uchun admin ham botda /start bosgan bo'lishi kerak.
-   - `GEMINI_API_KEY`: ixtiyoriy, AI dizayner va rasm tahlili uchun.
+   - `GEMINI_API_KEY`: ixtiyoriy, AI dizayner va rasm tahlili uchun. Yana kalit qo'shish: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3` va hokazo. Birining limiti tugasa yoki kalit ishlamasa, ilova keyingisiga o'tadi. Google limitni loyihaga hisoblaydi, bitta loyihadagi kalitlarning limiti umumiy.
 4. Qayta deploy qiling. Jadvallar, namuna narxlar, bot webhook'i va menyu tugmasi yig'ilish paytida o'zi sozlanadi (`scripts/vercel-prepare.ts`).
 
 Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay boshlasangiz, Pro tarifi kerak.

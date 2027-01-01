@@ -501,7 +501,7 @@ export interface CustomerPage extends Customer {
 /** Only what the app can measure by itself; the rest is read on the pages of the services. */
 export interface AdminLimits {
   database: { bytes: number; tables: { name: string; bytes: number }[] };
-  ai: { model: string; on: boolean; today: number; month: number };
+  ai: { model: string; keys: number; today: number; month: number };
   /** For one customer in one day. */
   perCustomer: { ai: number; catalog: number; pdf: number };
   today: { catalog: number; pdf: number };
