@@ -1,8 +1,9 @@
-import { Box, ChevronRight, House, Info, LayoutGrid, Tag, TriangleAlert } from 'lucide-react';
+import { Box, ChevronRight, House, Info, LayoutGrid, MessageCircle, Tag, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Button, Spinner } from './Button.js';
+import { AskAi } from './AskAi.js';
 import { FullscreenButton } from './FullscreenButton.js';
 
 /** One screen: a title, content, and at most one main action that stays at the bottom. */
@@ -16,7 +17,7 @@ export function Page({
   title?: string;
   about?: string;
   action?: ReactNode;
-  /** The four main screens show the way to each other. */
+  /** The main screens show the way to each other. */
   tabs?: boolean;
   children: ReactNode;
 }) {
@@ -27,7 +28,10 @@ export function Page({
           <header className="title">
             <div className="between">
               <h1>{title}</h1>
-              <FullscreenButton />
+              <span className="title-buttons">
+                {!tabs && <AskAi />}
+                <FullscreenButton />
+              </span>
             </div>
             {about && <p className="muted">{about}</p>}
           </header>
@@ -43,6 +47,7 @@ export function Page({
 export const TABS = [
   ['/', 'Bosh sahifa', House],
   ['/house', 'Loyiham', Box],
+  ['/chat', 'AI chat', MessageCircle],
   ['/materials', 'Narxlar', Tag],
   ['/tools', 'Yana', LayoutGrid],
 ] as const;

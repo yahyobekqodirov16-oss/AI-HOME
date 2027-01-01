@@ -162,6 +162,7 @@ export function CustomerPage() {
         <Group>
           <Fact name="Qayerdan kelgan" value={data.source ?? 'Havolasiz'} />
           <Fact name="Bugun AI so‘rovi" value={`${data.today.ai} ta`} />
+          <Fact name="Bugun AI chat savoli" value={`${data.today.chat} ta`} />
           <Fact name="Bugun katalog hisobi" value={`${data.today.catalog} ta`} />
           <Fact name="Bugun PDF" value={`${data.today.pdf} ta`} />
         </Group>

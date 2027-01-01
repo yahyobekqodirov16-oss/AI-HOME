@@ -29,6 +29,7 @@ import { ShopFormPage, ShopPage, ShopsPage } from './pages/admin/ShopPages.js';
 import { StatsPage } from './pages/admin/StatsPage.js';
 import { HomePage } from './pages/HomePage.js';
 import { AiPage } from './pages/AiPage.js';
+import { ChatPage } from './pages/ChatPage.js';
 import { CatalogsPage } from './pages/CatalogsPage.js';
 import { MaterialPage, RawMaterialsPage } from './pages/MaterialPages.js';
 import { GeneralHelpPage, HelpPage } from './pages/project/HelpPage.js';
@@ -55,7 +56,7 @@ import { HouseQuestionsPage } from './pages/house/QuestionsPage.js';
 import { BuildingsPage, InteriorPage, StartPage } from './pages/StartPages.js';
 import { WizardPage } from './pages/WizardPage.js';
 
-const MAIN_SCREENS = ['/', '/house', '/materials', '/tools'];
+const MAIN_SCREENS = ['/', '/house', '/chat', '/materials', '/tools'];
 
 const trail = new Trail();
 let shown: string | null = null;
@@ -198,6 +199,7 @@ function Inside() {
         <Route path="/stories/new" element={<StoryFormPage />} />
         <Route path="/stories/:id" element={<StoryPage />} />
         <Route path="/stories/:id/files" element={<StoryFilesPage />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="/ai" element={<AiPage />} />
         <Route path="/new" element={<WizardPage />} />
         <Route path="/projects/:id/edit" element={<WizardPage />} />

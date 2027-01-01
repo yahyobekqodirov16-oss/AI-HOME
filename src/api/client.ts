@@ -27,6 +27,7 @@ import type {
   ShopInput,
   WebLogin,
 } from '../../shared/domain.js';
+import type { ChatAnswer, ChatRequest } from '../../shared/chat.js';
 import { keep, kept } from '../lib/web.js';
 
 export class ApiClientError extends Error {
@@ -120,6 +121,7 @@ export const api = {
   home: () => request<HomeData>('GET', '/home'),
   materials: (city: string) => request<MaterialsData>('GET', `/materials?city=${encodeURIComponent(city)}`),
   design: (input: AiDesignInput) => request<Project>('POST', '/design', input),
+  chat: (asked: ChatRequest) => request<ChatAnswer>('POST', '/chat', asked),
   askHelp: (lead: LeadInput) => request<void>('POST', '/lead', lead),
   myStories: () => own<Story[]>('/stories/mine', []),
   addStory: (story: StoryInput) => request<{ id: string }>('POST', '/stories', story),

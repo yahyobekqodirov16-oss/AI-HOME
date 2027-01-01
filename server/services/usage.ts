@@ -32,3 +32,11 @@ export async function takeQuota(
     return true;
   });
 }
+
+export async function usedToday(db: Database, userId: number, kind: UsageKind, now = new Date()): Promise<number> {
+  const [row] = await db
+    .select({ used: count() })
+    .from(usageEvents)
+    .where(and(eq(usageEvents.userId, userId), eq(usageEvents.kind, kind), gte(usageEvents.createdAt, tashkentDayStart(now))));
+  return row?.used ?? 0;
+}

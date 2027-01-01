@@ -34,6 +34,8 @@ export const envSchema = z.object({
   GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default('gemini-3.5-flash-lite')),
   DAILY_CATALOG_LIMIT: z.coerce.number().int().positive().default(3),
   DAILY_AI_LIMIT: z.coerce.number().int().positive().default(3),
+  /** Questions of one customer in the AI chat. */
+  DAILY_CHAT_LIMIT: z.coerce.number().int().positive().default(20),
 });
 export type Env = z.infer<typeof envSchema>;
 

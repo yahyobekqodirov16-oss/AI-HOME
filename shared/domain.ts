@@ -442,7 +442,7 @@ export interface AdminData {
 }
 
 /** A photo made small on the phone, as a data address. */
-const photo = z
+export const photo = z
   .string()
   .max(1_600_000, 'Rasm juda katta')
   .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/, 'Rasm o‘qilmadi, boshqasini tanlang');
@@ -496,14 +496,16 @@ export interface CustomerPage extends Customer {
   lastProjects: { id: string; input: ProjectInput; total: Range; createdAt: string }[];
   lastLeads: { id: string; phone: string; note: string; status: LeadStatus; createdAt: string }[];
   /** What is used up today. */
-  today: { ai: number; catalog: number; pdf: number };
+  today: { ai: number; chat: number; catalog: number; pdf: number };
 }
 /** Only what the app can measure by itself; the rest is read on the pages of the services. */
 export interface AdminLimits {
   database: { bytes: number; tables: { name: string; bytes: number }[] };
   ai: { model: string; keys: number; today: number; month: number };
+  /** Questions in the AI chat; one question can take several requests to Gemini. */
+  chat: { today: number; month: number };
   /** For one customer in one day. */
-  perCustomer: { ai: number; catalog: number; pdf: number };
+  perCustomer: { ai: number; chat: number; catalog: number; pdf: number };
   today: { catalog: number; pdf: number };
   month: { sent: number; failed: number };
   drawing: { waiting: number; lastTaken: string | null };

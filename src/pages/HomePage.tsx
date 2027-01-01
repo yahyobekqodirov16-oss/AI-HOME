@@ -1,5 +1,5 @@
 import { bedroomCount } from '../../shared/house-maker.js';
-import { ChevronRight, Images, Plus } from 'lucide-react';
+import { ChevronRight, Images, MessageCircle, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, sizeText } from '../../shared/drawing.js';
 import { formatNumber } from '../../shared/format.js';
@@ -10,7 +10,7 @@ import { SheetSvg } from '../components/SheetSvg.js';
 import { FullscreenButton } from '../components/FullscreenButton.js';
 import { Logo } from '../components/Logo.js';
 import { StoryCard } from '../components/StoryCard.js';
-import { Failed, Loading, NavRow, Page } from '../components/ui.js';
+import { Failed, Group, Loading, NavRow, Page } from '../components/ui.js';
 import { useAsync } from '../hooks/useAsync.js';
 import { EMPTY_HOUSE, houseOf, savedHouse } from '../lib/house.js';
 
@@ -56,6 +56,9 @@ export function HomePage() {
           <Button onClick={() => navigate('/start')}>
             <Plus size={20} aria-hidden="true" /> Yangi loyiha
           </Button>
+          <Group>
+            <NavRow to="/chat" icon={<MessageCircle size={22} aria-hidden="true" />} title="AI chat" about="Narx, material va uyingiz haqida so‘rang" />
+          </Group>
           <OtherProjects title="Davom ettirish" />
           {catalogs > 0 && (
             <div className="card between">

@@ -626,7 +626,7 @@ button.notice .chevron {
   bottom: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--surface);
@@ -640,6 +640,7 @@ button.notice .chevron {
   color: var(--muted);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
 }
 .app .tabs a.active {
@@ -2654,5 +2655,158 @@ progress.wide::-moz-progress-bar {
 @media (prefers-reduced-motion: reduce) {
   .parts svg {
     transition: none;
+  }
+}
+
+/* AI chat */
+.title-buttons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+.ask-ai {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Over the sections below, which stay at the bottom too. */
+.page.main > .action {
+  bottom: calc(61px + env(safe-area-inset-bottom));
+  padding-bottom: 12px;
+}
+.chat-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.chat-entry {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.chat-entry.men {
+  justify-items: end;
+}
+.bubble {
+  max-width: min(88%, 640px);
+  padding: 12px 16px;
+  border-radius: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.bubble.ai {
+  justify-self: start;
+  border-bottom-left-radius: 6px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
+.bubble.men {
+  border-bottom-right-radius: 6px;
+  background: var(--brand-soft);
+}
+.photo-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.chat-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+.chat-act svg {
+  flex-shrink: 0;
+}
+.chat-act.main {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.chat-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 12px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 8px;
+}
+.chat-done {
+  /* Clear of the field and the sections below. */
+  scroll-margin-bottom: 170px;
+}
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.composer-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  resize: none;
+}
+.round-button.send {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.composer-photo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-photo img {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+@media (min-width: 900px) {
+  .page.main:has(.chat-log) {
+    max-width: 860px;
+  }
+  .page.main > .action {
+    bottom: 0;
+  }
+  .page:has(.chat-log) > .action {
+    grid-auto-columns: 1fr;
+    justify-content: stretch;
   }
 }
