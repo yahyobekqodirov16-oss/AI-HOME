@@ -240,14 +240,14 @@ function Act({ action }: { action: ChatAction }) {
     shown.current?.scrollIntoView({ block: 'nearest' });
   }, [before]);
 
-  function takeHouse(wish: Extract<ChatAction, { kind: 'uy' }>['wish']) {
+  function takeHouse({ wish, goal }: Extract<ChatAction, { kind: 'uy' }>) {
     const draft = savedHouse();
     const now = draft.done ? readHouse(draft) : null;
     const next = wishedHouse(now?.success ? now.data : null, wish);
     // The house may have been changed since the answer.
     if (!next) return setSaid('Uyingiz keyin o‘zgargan, bu endi sig‘maydi. Qayta so‘rab ko‘ring.');
     const { plotLength, plotWidth, street, ...input } = next.input;
-    const base = draft.done ? draft : { ...EMPTY_HOUSE, goal: draft.goal };
+    const base = draft.done ? draft : { ...EMPTY_HOUSE, goal: goal ?? ('uy' as const) };
     const changed: HouseDraft = {
       name: base.name,
       goal: base.goal,
@@ -265,13 +265,14 @@ function Act({ action }: { action: ChatAction }) {
     setSaid(`Tayyor: ${sizes(house.outerW, house.outerD)}, ${house.input.storeys} qavat, ${bedroomCount(house.input)} yotoqxona.`);
   }
 
+  const part = action.kind === 'uy' ? action.goal : undefined;
   if (before)
     return (
       <div className="card stack chat-done" ref={shown}>
         <p>{said}</p>
         <div className="chips">
-          <button type="button" className="chip" aria-pressed="true" onClick={() => navigate('/house')}>
-            Uyni ko‘rish
+          <button type="button" className="chip" aria-pressed="true" onClick={() => navigate(part === 'hovli' ? '/house/plot' : part === 'tashqi' ? '/house/front' : '/house')}>
+            {part === 'hovli' ? 'Hovlini ko‘rish' : 'Uyni ko‘rish'}
           </button>
           <button
             type="button"
@@ -294,7 +295,7 @@ function Act({ action }: { action: ChatAction }) {
         className={action.kind === 'och' ? 'chat-act' : 'chat-act main'}
         onClick={() => {
           if (action.kind === 'och') return navigate(action.to);
-          if (action.kind === 'uy') return takeHouse(action.wish);
+          if (action.kind === 'uy') return takeHouse(action);
           const { length, width, height, wet, style } = action.bath;
           const { layout: _layout, doorAt: _doorAt, colors: _colors, ...draft } = savedDraft(
             emptyDraft(config.cities),

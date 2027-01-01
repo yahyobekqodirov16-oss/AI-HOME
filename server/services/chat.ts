@@ -4,7 +4,7 @@
  */
 import { FunctionCallingConfigMode, type Content } from '@google/genai';
 import { CALCULATORS } from '../../shared/calculators.js';
-import { placeName, type ChatAction, type ChatAnswer, type ChatInput } from '../../shared/chat.js';
+import { openSection, placeName, sectionsIn, type ChatAction, type ChatAnswer, type ChatInput } from '../../shared/chat.js';
 import { formatDate } from '../../shared/format.js';
 import { chatTools, type ChatFacts } from './chat-tools.js';
 import type { AskGemini } from './gemini.js';
@@ -30,7 +30,7 @@ Raqamlar:
 
 Xavfsizlik:
 - Poydevor, armatura, yuk ko'taradigan devorni buzish, gaz va elektr hisobi: faqat umumiy gap ayt va muhandis yoki litsenziyali ustaga yubor. Mustahkam yoki xavfsiz deb va'da berma.
-- Sen hech narsani o'zing saqlamaysan, buyurtma bermaysan va o'zgartirmaysan. Mijoz javob tagidagi tugmani bosadi. Tugma manzilini matnga yozma.
+- Sen hech narsani o'zing saqlamaysan, buyurtma bermaysan va o'zgartirmaysan. Mijoz javob tagidagi tugmani bosadi. Tugma faqat shu savolda funksiya chaqirsang chiqadi: avval bolim yoki boshqa funksiyani chaqir, keyin tugmani tilga ol. Tugma manzilini matnga yozma.
 
 Chegara:
 - Faqat uy, qurilish, ta'mir, interyer, hovli va shu ilova haqida gapir. Boshqa mavzuda bir gap bilan shuni ayt.
@@ -89,6 +89,9 @@ export function inventedSums(answer: string, known: string): number[] {
     .map((x) => x.value);
 }
 
+/** The answer sends the customer to a button or a section. */
+const POINTS = /tugma|(quyidagi|pastdagi|kerakli|shu) bo['‘’ʻʼ`]?lim|bo['‘’ʻʼ`]?lim(i)?ga o['‘’ʻʼ`]?t|кнопк|button/i;
+
 const clean = (text: string) =>
   text
     .replace(/\*\*|__|`/g, '')
@@ -120,6 +123,8 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
       let known = asked.messages.map((m) => m.text).join('\n');
       const actions: ChatAction[] = [];
       let warned = false;
+      let pointed = false;
+      let mustCall = false;
       for (let round = 0; round <= ROUNDS; round++) {
         const last = round === ROUNDS;
         const response = await ai.models.generateContent({
@@ -128,11 +133,12 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
           config: {
             systemInstruction,
             tools: [{ functionDeclarations: [...tools.values()].map((t) => t.about) }],
-            ...(last && { toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.NONE } } }),
+            ...((last || mustCall) && { toolConfig: { functionCallingConfig: { mode: last ? FunctionCallingConfigMode.NONE : FunctionCallingConfigMode.ANY } } }),
             maxOutputTokens: 2000,
             abortSignal,
           },
         });
+        mustCall = false;
         const said = response.candidates?.[0]?.content;
         const calls = last ? [] : (response.functionCalls ?? []);
         if (said && calls.length > 0) {
@@ -153,7 +159,17 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
           if (last) break;
           continue;
         }
-        if (inventedSums(text, known).length === 0) return { text, actions: best(actions) };
+        if (inventedSums(text, known).length === 0) {
+          if (actions.length > 0 || !POINTS.test(text)) return { text, actions: best(actions) };
+          // A button is spoken of and there is none. The model gets one more try, then the words of the talk choose.
+          if (pointed || round >= ROUNDS - 1) {
+            const talk = `${asked.messages.filter((m) => m.from === 'men').slice(-2).map((m) => m.text).join(' ')} ${text}`;
+            return { text, actions: sectionsIn(talk).map((id) => openSection(id, Boolean(asked.house))) };
+          }
+          pointed = mustCall = true;
+          contents.push(said!, { role: 'user', parts: [{ text: 'Dastur tekshiruvi: tugmani tilga olding, lekin tugma yo‘q. Mijozga mos funksiyani chaqir, keyin javobni qayta yoz. Bu tekshiruv haqida mijozga aytma.' }] });
+          continue;
+        }
         if (warned || last) return { text: NO_SUM, actions: best([...actions, { kind: 'och', name: 'Narxlarni ko‘rish', to: '/materials' }]) };
         warned = true;
         contents.push(said!, {

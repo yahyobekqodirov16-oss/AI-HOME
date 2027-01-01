@@ -81,7 +81,8 @@ export type BathWish = z.infer<typeof bathWish>;
 /** A button under an answer. The server makes them, the AI cannot write an address. */
 export type ChatAction =
   | { kind: 'och'; name: string; to: string }
-  | { kind: 'uy'; name: string; wish: HouseWish }
+  /** `goal`: the side of the house the talk was about, which opens after it. */
+  | { kind: 'uy'; name: string; wish: HouseWish; goal?: 'tashqi' | 'hovli' }
   | { kind: 'hammom'; name: string; bath: BathWish };
 export interface ChatAnswer {
   text: string;
@@ -137,6 +138,43 @@ export const CHAT_SECTIONS = {
   yordam: ['/tools/help', 'Yordam so‘rash', 'telefon qoldirish, odam qo‘ng‘iroq qiladi'],
 } as const satisfies Record<string, readonly [to: string, name: string, about: string]>;
 export type ChatSection = keyof typeof CHAT_SECTIONS;
+
+/** Without a house its own screens are empty, so the way to make one opens instead. */
+const WITHOUT_HOUSE: Partial<Record<ChatSection, [to: string, name: string]>> = {
+  uyim: ['/start?goal=uy', 'Uy loyihasini boshlash'],
+  xonalar: ['/start?goal=uy', 'Uy loyihasini boshlash'],
+  'uy-materiali': ['/start?goal=uy', 'Uy loyihasini boshlash'],
+  katalog: ['/start?goal=uy', 'Uy loyihasini boshlash'],
+  tashqi: ['/start?goal=tashqi', 'Tashqi ko‘rinishni boshlash'],
+  hovli: ['/start?goal=hovli', 'Hovli loyihasini boshlash'],
+};
+export function openSection(id: ChatSection, hasHouse: boolean): ChatAction {
+  const [to, name] = (hasHouse ? undefined : WITHOUT_HOUSE[id]) ?? CHAT_SECTIONS[id];
+  return { kind: 'och', name, to };
+}
+/** Words that tell which section is meant, the narrower ones first. */
+const SECTION_WORDS: [ChatSection, RegExp][] = [
+  ['hammom', /hammom|vannaxona|\bdush|ванн|душ/],
+  ['hovli', /hovli|bog'|darvoza|landshaft|двор|сад/],
+  ['bino', /garaj|molxona|tovuqxona|tandir|hovuz|гараж|бассейн/],
+  ['tashqi', /tashqi|fasad|eksteryer|фасад/],
+  ['mehmonxona', /mehmonxona|гостин/],
+  ['yotoqxona', /yotoqxona|спальн/],
+  ['oshxona', /oshxona|кухн/],
+  ['ish-xonasi', /ish xona|kabinet|кабинет/],
+  ['kalkulyatorlar', /kalkulyator|hisobla|qancha (ketadi|kerak)|сколько нужно/],
+  ['narxlar', /narx|do'kon|sement|qancha tur|цен|магазин/],
+  ['katalog', /katalog|pdf|каталог/],
+  ['xonalar', /xona|reja|план|комнат/],
+  ['yordam', /telefon qil|qo'ng'iroq|operator|оператор/],
+  ['maslahatlar', /maslahat|usta\b|совет|мастер/],
+];
+/** The sections a talk is about, at most two; a new project when no word says more. */
+export function sectionsIn(text: string): ChatSection[] {
+  const plain = text.toLowerCase().replace(/[‘’ʻʼ`]/g, "'");
+  const found = SECTION_WORDS.filter(([, words]) => words.test(plain)).map(([id]) => id);
+  return found.length ? found.slice(0, 2) : ['yangi-loyiha'];
+}
 
 /** What the customer was looking at, and what is usually asked there. */
 const PLACES: [RegExp, string, string[]][] = [

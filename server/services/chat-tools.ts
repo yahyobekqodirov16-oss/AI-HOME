@@ -6,6 +6,7 @@ import {
   CHAT_SECTIONS,
   bathWish,
   ceilingOf,
+  openSection,
   houseWish,
   wishText,
   wishedHouse,
@@ -264,7 +265,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
         },
       },
       run(args) {
-        if (!house) return { ...notFound('Mijozda hali uy loyihasi yo‘q'), actions: [open('Uy loyihasini boshlash', '/start')] };
+        if (!house) return { ...notFound('Mijozda hali uy loyihasi yo‘q'), actions: [openSection('uyim', false)] };
         const { qism } = z.object({ qism: z.enum(['umumiy', 'xonalar', 'materiallar', 'maslahat', 'hovli']) }).parse(args);
         if (qism === 'xonalar')
           return {
@@ -290,7 +291,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       about: {
         name: 'uyni_ozgartir',
         description:
-          'Mijoz uyini o‘zgartirishni yoki yangi uy tuzishni so‘rasa chaqir. Sig‘ish-sig‘masligini tekshiradi va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi. Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.',
+          'Mijoz uyini o‘zgartirishni, yangi uy tuzishni yoki yer o‘lchamini aytib uy, fasad yoki hovli dizaynini so‘rasa chaqir. Sig‘ish-sig‘masligini tekshiradi va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi. Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.',
         parameters: {
           type: Type.OBJECT,
           properties: {
@@ -301,11 +302,12 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             shift: number('balandligi, metr, 2.7 dan 3.3 gacha'),
             yer_eni: number('ko‘cha bo‘ylab, metr'),
             yer_uzunligi: number('ichkariga, metr'),
+            maqsad: oneOf(['uy', 'tashqi', 'hovli'], 'mijozga nima kerak: butun uy, faqat tashqi ko‘rinish yoki faqat hovli'),
           },
         },
       },
       run(args) {
-        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number() }).partial().parse(args);
+        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string() }).partial().parse(args);
         const wish = houseWish.safeParse(
           defined({
             bedrooms: given.yotoqxona,
@@ -319,12 +321,12 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
         );
         if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom');
         if (Object.keys(wish.data).length === 0) return notFound('Nimani o‘zgartirish aytilmagan');
-        if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [open('Uy loyihasini boshlash', '/start')] };
+        if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [openSection('uyim', false)] };
         const next = wishedHouse(house ? house.input : null, wish.data);
         if (!next) return notFound('Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
         return {
           answer: { holat: 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak', yangiUy: aboutHouse(next) },
-          actions: [{ kind: 'uy', name: house ? `O‘zgartirish: ${wishText(wish.data)}` : `Uy tuzish: ${wishText(wish.data)}`, wish: wish.data }],
+          actions: [{ kind: 'uy', name: house ? `O‘zgartirish: ${wishText(wish.data)}` : `Uy tuzish: ${wishText(wish.data)}`, wish: wish.data, ...((given.maqsad === 'tashqi' || given.maqsad === 'hovli') && { goal: given.maqsad }) }],
         };
       },
     },
@@ -351,8 +353,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       run(args) {
         const id = String((args as { id?: unknown } | undefined)?.id);
         if (!Object.hasOwn(CHAT_SECTIONS, id)) return notFound('Bunday bo‘lim yo‘q');
-        const [to, name] = CHAT_SECTIONS[id as ChatSection];
-        return { answer: 'Tugma qo‘yildi', actions: [open(name, to)] };
+        return { answer: 'Tugma qo‘yildi', actions: [openSection(id as ChatSection, Boolean(house))] };
       },
     },
   };

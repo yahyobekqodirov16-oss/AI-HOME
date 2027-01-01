@@ -1,10 +1,11 @@
 import { Armchair, Bath, BedDouble, Calculator, CookingPot, House, Lamp, Sofa, Store, Tag, Trees, Warehouse } from 'lucide-react';
+import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { frontSheet, sizeText } from '../../shared/drawing.js';
 import { BUILDINGS, THINGS } from '../../shared/yard-things.js';
 import { Button } from '../components/Button.js';
 import { SheetSvg } from '../components/SheetSvg.js';
-import { Chevron, Group, NavRow, Notice, Page } from '../components/ui.js';
+import { Chevron, Group, Loading, NavRow, Notice, Page } from '../components/ui.js';
 import { EMPTY_HOUSE, houseOf, saveHouse, savedHouse, type HouseDraft } from '../lib/house.js';
 
 const icon = (Icon: typeof House) => <Icon size={24} aria-hidden="true" />;
@@ -14,7 +15,7 @@ export function StartPage() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const wanted = (['uy', 'tashqi', 'hovli'] as const).find((g) => g === search.get('goal'));
-  if (wanted && savedHouse().done) return <HaveHouse goal={wanted} />;
+  if (wanted) return savedHouse().done ? <HaveHouse goal={wanted} /> : <Begin goal={wanted} />;
   const go = (goal: HouseDraft['goal']) => {
     const draft = savedHouse();
     if (draft.done) return navigate(`/start?goal=${goal}`);
@@ -50,6 +51,16 @@ export function StartPage() {
       </Group>
     </Page>
   );
+}
+
+/** The chat knows already what is wanted: straight to the first question. */
+function Begin({ goal }: { goal: 'uy' | 'tashqi' | 'hovli' }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    saveHouse({ ...savedHouse(), goal });
+    void navigate('/house/new', { replace: true });
+  }, [goal, navigate]);
+  return <Loading />;
 }
 
 /** There is a house already: go on with it, or put a new one in its place. */
