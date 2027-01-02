@@ -91,7 +91,7 @@ function Distances({ house, yard }: { house: House; yard: Yard }) {
   );
 }
 
-function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; change: (yard: YardWish | undefined) => void }) {
+export function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; change: (yard: YardWish | undefined) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const [picked, setPicked] = useState<Thing | null>(null);
   const [live, setLive] = useState<YardWish | null>(null);

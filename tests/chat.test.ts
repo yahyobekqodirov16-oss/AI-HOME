@@ -2,7 +2,7 @@ import type { Content, GenerateContentParameters, GoogleGenAI } from '@google/ge
 import { describe, expect, it } from 'vitest';
 import { NO_SUM, geminiChat, inventedSums } from '../server/services/chat.js';
 import { chatTools, type ChatFacts } from '../server/services/chat-tools.js';
-import { chatInput, wishedHouse, type ChatRequest } from '../shared/chat.js';
+import { chatInput, wishedHouse, type ChatRequest, cardOf } from '../shared/chat.js';
 import { DEMO_LABOUR, DEMO_MATERIALS } from '../shared/demo-data.js';
 import type { Offer } from '../shared/domain.js';
 import { bedroomCount, type HouseInput } from '../shared/house-maker.js';
@@ -78,6 +78,17 @@ describe('AI chat', () => {
     expect((await model({ say: stubborn }, { say: stubborn }).chat(talk, facts)).actions).toEqual([{ kind: 'och', name: 'Hovli loyihasini boshlash', to: '/start?goal=hovli' }]);
     expect((await model({ say: stubborn }, { say: stubborn }).chat({ ...talk, house }, facts)).actions).toMatchObject([{ to: '/house/plot' }]);
     expect((await model({ say: stubborn }, { say: stubborn }).chat(asked('qani'), facts)).actions).toMatchObject([{ to: '/start' }]);
+  });
+  it('opens the work inside the talk, or the start of it without a house', () => {
+    expect(cardOf('/house/plot', true)).toEqual({ card: 'uy', tab: 'hovli' });
+    expect(cardOf('/house/design', true)).toEqual({ card: 'uy', tab: 'ichi' });
+    expect(cardOf('/house/plot', false)).toEqual({ card: 'boshlash', goal: 'hovli' });
+    expect(cardOf('/house/catalog', false)).toEqual({ card: 'boshlash', goal: 'uy' });
+    expect(cardOf('/start?goal=tashqi', false)).toEqual({ card: 'boshlash', goal: 'tashqi' });
+    expect(cardOf('/start?goal=uy', true)).toEqual({ card: 'uy', tab: 'reja' });
+    expect(cardOf('/materials/sement', false)).toEqual({ card: 'narx', id: 'sement' });
+    // These open over the talk.
+    for (const to of ['/start', '/materials', '/new?step=2', '/tools/calc/boyoq?area=30', '/projects/a']) expect(cardOf(to, true), to).toBeNull();
   });
   it('survives a wrong call', async () => {
     const { chat, requests } = model({ call: ['narx', {}] }, { call: ['yoq', {}] }, { say: 'Aniqroq yozing.' });

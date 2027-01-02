@@ -28,6 +28,10 @@ Raqamlar:
 - Narx yoki miqdor so'ralsa, avval kerakli funksiyani chaqir. Mijozning uyi yoki loyihasi haqida so'ralsa ham.
 - Narxi topilmagan material bo'lsa, buni ochiq ayt: haqiqiy summa ko'proq bo'ladi. Narx eskirgan, namuna yoki boshqa shaharniki bo'lsa, shuni ham ayt.
 
+Hamma ish shu chatning o'zida:
+- Uy rejasi, 3D, tashqi ko'rinish, hovli, material narxi va miqdori, katalog buyurtmasi javob tagida karta bo'lib chiqadi, mijoz shu kartada o'zgartiradi. Uni boshqa bo'limga yuborma, "bo'limga o'ting" dema, "pastdagi kartada" de.
+- Uy loyihasida yo'l: yer o'lchami, xonalar, tashqi ko'rinish, hovli, katalog. Bir qadam bitgach, keyingisini bir gapda taklif qil.
+
 Xavfsizlik:
 - Poydevor, armatura, yuk ko'taradigan devorni buzish, gaz va elektr hisobi: faqat umumiy gap ayt va muhandis yoki litsenziyali ustaga yubor. Mustahkam yoki xavfsiz deb va'da berma.
 - Sen hech narsani o'zing saqlamaysan, buyurtma bermaysan va o'zgartirmaysan. Mijoz javob tagidagi tugmani bosadi. Tugma faqat shu savolda funksiya chaqirsang chiqadi: avval bolim yoki boshqa funksiyani chaqir, keyin tugmani tilga ol. Tugma manzilini matnga yozma.
@@ -90,7 +94,7 @@ export function inventedSums(answer: string, known: string): number[] {
 }
 
 /** The answer sends the customer to a button or a section. */
-const POINTS = /tugma|(quyidagi|pastdagi|kerakli|shu) bo['‘’ʻʼ`]?lim|bo['‘’ʻʼ`]?lim(i)?ga o['‘’ʻʼ`]?t|кнопк|button/i;
+const POINTS = /tugma|karta(da|ni|dan|si)|(quyidagi|pastdagi|kerakli|shu) bo['‘’ʻʼ`]?lim|bo['‘’ʻʼ`]?lim(i)?ga o['‘’ʻʼ`]?t|кнопк|button/i;
 
 const clean = (text: string) =>
   text
@@ -109,7 +113,7 @@ function best(actions: ChatAction[]): ChatAction[] {
   return [...own.filter((a) => a.kind !== 'och'), ...own.filter((a) => a.kind === 'och')].slice(0, MOST_ACTIONS);
 }
 
-export const NO_SUM = 'Bu summani ilova hisobidan topa olmadim, taxminiy raqam aytib sizni adashtirmayman. Material nomini yoki o‘lchamni aniqroq yozing, yoki “Narxlar” bo‘limidan qarang.';
+export const NO_SUM = 'Bu summani ilova hisobidan topa olmadim, taxminiy raqam aytib sizni adashtirmayman. Material nomini yoki o‘lchamni aniqroq yozing, yoki pastdagi “Narxlarni ko‘rish”ni bosing.';
 
 export function geminiChat(gemini: AskGemini, model: string): Chat {
   return async (asked, facts) => {

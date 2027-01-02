@@ -382,3 +382,18 @@ export function choicesIn(use: RoomUse): Exclude<keyof RoomChoice, 'pieces'>[] {
   if (use === 'office') return ['wall', 'floor', 'wood', 'place'];
   return ['wall', 'floor'];
 }
+
+/** A new style starts clean; only what stands where is kept. */
+export function restyled(look: LookInput, style: (typeof STYLES)[number]['id']): LookInput {
+  const kept = Object.entries(look.rooms ?? {}).map(
+    ([id, r]) =>
+      [
+        id,
+        {
+          ...(r.place !== undefined && { place: r.place }),
+          ...(r.pieces && { pieces: Object.fromEntries(Object.entries(r.pieces).map(([key, { soft: _s, wood: _w, model: _m, ...where }]) => [key, where])) }),
+        },
+      ] as const,
+  );
+  return { style, rooms: Object.fromEntries(kept) };
+}

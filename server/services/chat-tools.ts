@@ -347,7 +347,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
     bolim: {
       about: {
         name: 'bolim',
-        description: `Javob tagiga bo‘limni ochadigan tugma qo‘yadi. Mijoz biror ishni qilmoqchi bo‘lsa chaqir. Bo‘limlar: ${Object.entries(CHAT_SECTIONS).map(([id, [, , about]]) => `${id} (${about})`).join('; ')}.`,
+        description: `Shu ishni javob tagida, chatning o‘zida ochadi: karta yoki tugma. Mijoz biror narsani ko‘rmoqchi, tanlamoqchi yoki qilmoqchi bo‘lsa chaqir. Bo‘limlar: ${Object.entries(CHAT_SECTIONS).map(([id, [, , about]]) => `${id} (${about})`).join('; ')}.`,
         parameters: { type: Type.OBJECT, properties: { id: oneOf(Object.keys(CHAT_SECTIONS), 'bo‘lim') }, required: ['id'] },
       },
       run(args) {

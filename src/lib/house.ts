@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { houseInput, makeHouse, type House, type HouseInput, type StreetSide } from '../../shared/house-maker.js';
 import { toMetres } from './sizes.js';
 import { HOUSE_STEPS, type HouseStep } from './steps.js';
@@ -64,8 +65,20 @@ export function savedHouse(): HouseDraft {
     return EMPTY_HOUSE;
   }
 }
+const listeners = new Set<(draft: HouseDraft) => void>();
+/** The house as it is now, for every screen that shows it at the same time. */
+export function useHouseDraft(): HouseDraft {
+  const [draft, setDraft] = useState(savedHouse);
+  useEffect(() => {
+    setDraft(savedHouse());
+    listeners.add(setDraft);
+    return () => void listeners.delete(setDraft);
+  }, []);
+  return draft;
+}
 export function saveHouse(draft: HouseDraft): void {
   latest = draft;
+  listeners.forEach((f) => f(draft));
   try {
     localStorage.setItem(KEY, JSON.stringify(draft));
   } catch {
@@ -84,4 +97,26 @@ function toMetresOfPlot(text: string): number {
 export function houseOf(draft: HouseDraft): House | null {
   const input = readHouse(draft);
   return input.success ? makeHouse(input.data) : null;
+}
+
+const typed = (value: number) => String(value).replace('.', ',');
+/** The draft with a house in it that the program has made, for example from a wish in the chat. */
+export function draftWith(draft: HouseDraft, house: House, goal?: HouseDraft['goal']): HouseDraft {
+  const { plotLength, plotWidth, street, ...input } = house.input;
+  const base = draft.done ? draft : { ...EMPTY_HOUSE, goal: goal ?? ('uy' as const) };
+  return { name: base.name, goal: base.goal, at: base.at, done: true, ...input, street: street ?? null, plotLength: typed(plotLength), plotWidth: typed(plotWidth) };
+}
+
+/** Which step was open last says nothing about the house itself. */
+export const sameHouse = (a: HouseDraft, b: HouseDraft): boolean => JSON.stringify({ ...a, at: null }) === JSON.stringify({ ...b, at: null });
+/** Changes made in the chat can be taken back one by one. */
+const past: { before: HouseDraft; after: HouseDraft }[] = [];
+export function changeHouse(after: HouseDraft): void {
+  past.push({ before: savedHouse(), after });
+  saveHouse(after);
+}
+/** Only while nothing else has changed the house since, so that work in an editor is never lost. */
+export const canUndoHouse = (): boolean => past.length > 0 && sameHouse(past.at(-1)!.after, savedHouse());
+export function undoHouse(): void {
+  if (canUndoHouse()) saveHouse(past.pop()!.before);
 }
