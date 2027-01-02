@@ -6,7 +6,8 @@
 import { Circle, Document, Image, Line, Link, Page, Path, Polygon, Rect, Svg, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { createElement as h, type ReactElement, type ReactNode } from 'react';
 import {
-  FRONT_LOOK,
+  frontLook,
+  wallLook,
   frontSheet,
   metres,
   openingTypes,
@@ -45,6 +46,8 @@ import {
   wallSection,
   wallSheet,
 } from '../../shared/stage-drawings.js';
+import { plotWords } from '../../shared/plot-shape.js';
+import { ROOF_SIDES, SIDES_BY_NAME, coverOf } from '../../shared/outside-look.js';
 import type { StagePicture } from '../../shared/stage-pictures.js';
 import { INK, electricSheet, extraItems, extrasSheet, gardenSheet, heatSheet, pipesSheet, plotItems, raySheet, socketSign, sunSheet, waterSheet } from '../../shared/system-drawings.js';
 import { PLACE, SIDE_NAME, SYSTEM_RULES, heatRows, placements, streetOf, sunDays, systemRows } from '../../shared/systems.js';
@@ -867,12 +870,21 @@ function facadePages(house: House): CatalogPage[] {
   const note = `${MM}, balandlik belgilari metrda`;
   const sum = (key: 'whole' | 'holes' | 'net' | 'plinth') => rows.reduce((a, r) => a + r[key], 0);
   const finish = quantities(house).find((g) => g.name === 'Tashqi pardoz');
-  const look = FRONT_LOOK[house.input.front];
+  const look = frontLook(house);
+  // Every colour once, with the places it is on.
+  const places = new Map<string, string[]>();
+  house.floors.forEach((_, i) => ROOF_SIDES.forEach((side) => {
+    const { colour } = wallLook(house, i, side);
+    places.set(colour, [...(places.get(colour) ?? []), `${house.floors.length > 1 ? `${i + 1}-qavat ` : ''}${SIDES_BY_NAME[side].toLowerCase()}`]);
+  }));
+  const walls = [...places].map(([code, names]): [string, string] => [names.length === house.floors.length * 4 ? '' : names.join(', '), code]);
   const colours: [string, string][] = [
-    ['Devor', look.wall],
-    ['Bezak va rom', look.trim],
-    ['Tom', look.roof],
+    ...walls.map(([name, code]): [string, string] => [walls.length > 1 ? `Devor: ${name}` : 'Devor', code]),
+    [house.input.outside?.frame ? 'Bezak' : 'Bezak va rom', look.trim],
+    ...(house.input.outside?.frame ? [['Deraza romi', house.input.outside.frame] as [string, string]] : []),
+    [house.roof.kind === 'flat' ? 'Tom' : `Tom, ${coverOf(house).name.toLowerCase()}`, look.roof],
     ['Sokol', look.plinth],
+    ...(house.input.outside?.door ? [['Kirish eshigi', look.door] as [string, string]] : []),
   ];
   return [
     { part, title: 'Old fasad', note, body: one(frontSheet(house, 'old')) },
@@ -1081,9 +1093,9 @@ function lookPages(house: House, pictures: HousePictures): CatalogPage[] {
   const part = PART.look;
   const yard = makeYard(house);
   const list: [string, string, string][] = [
-    ['kocha', 'Ko‘chadan ko‘rinishi', `Darvoza, ko‘cha bog‘i, yo‘lak va ariq. Devor balandligi ko‘cha tomonda ${metres(yard.fence.frontHeight, 1)} m`],
+    ['kocha', 'Ko‘chadan ko‘rinishi', `Darvoza, ko‘cha bog‘i, yo‘lak va ariq. ${yard.fence.runs.some((x) => x.street && x.kind !== 'yoq') ? `Devor balandligi ko‘cha tomonda ${metres(yard.fence.frontHeight, 1)} m` : 'Ko‘cha tomonda devor yo‘q'}`],
     ['orqa', 'Uyning orqa tomoni', 'Bog‘ tomondan'],
-    ['tepa', 'Hovli tepadan', `Butun yer: ${metres(yard.W, 1)} × ${metres(yard.D, 1)} m`],
+    ['tepa', 'Hovli tepadan', `Butun yer: ${plotWords(house.input)}`],
     ['dam', 'Hovlida dam olish joyi', yard.sheds.filter((x) => x.kind === 'ayvoncha' || x.kind === 'so‘ri').map((x) => x.name).join(', ') || 'Bog‘ tomon'],
     ['jihoz', yard.extras.length ? 'Hovli jihozlari' : 'Mashina joyi', yard.extras.length ? 'Nomi va o‘lchami hovli rejasidan keyingi betda' : 'Mashina rasmi namuna'],
   ];
@@ -1652,8 +1664,8 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
     [`${metres(ceiling)} m`, 'Shift balandligi'],
     [String(alone.floor.items.filter((t) => t.type !== 'rug').length), 'Mebel va jihoz'],
     [`${roomDays(house).work.join('–')} kun`, 'Ish vaqti, qurishidan tashqari'],
-  ] : only ? [[`${metres(only.w, 1)} × ${metres(only.d, 1)} m`, 'Tashqi o‘lchami'], [`${metres(only.h, 1)} m`, only.kind === 'hovuz' ? 'Chuqurligi' : 'Balandligi'], [m2((only.w * only.d) / 1e6), 'Egallagan joyi']] : scope === 'hovli' ? [[`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`], [m2(yardAreas(yard).green), 'Ko‘kalam'], [m2(yardAreas(yard).paved), 'Yo‘l va yo‘laklar'], [String(yard.sheds.filter((x) => x.kind !== 'so‘ri').length), 'Hovlidagi bino va soyabon'], [String(yard.trees.filter((x) => x.kind !== 'atirgul').length), 'Daraxt']] : [
-    [`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${formatNumber(input.plotLength, 1)} × ${formatNumber(input.plotWidth, 1)} m`],
+  ] : only ? [[`${metres(only.w, 1)} × ${metres(only.d, 1)} m`, 'Tashqi o‘lchami'], [`${metres(only.h, 1)} m`, only.kind === 'hovuz' ? 'Chuqurligi' : 'Balandligi'], [m2((only.w * only.d) / 1e6), 'Egallagan joyi']] : scope === 'hovli' ? [[`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${plotWords(input)}`], [m2(yardAreas(yard).green), 'Ko‘kalam'], [m2(yardAreas(yard).paved), 'Yo‘l va yo‘laklar'], [String(yard.sheds.filter((x) => x.kind !== 'so‘ri').length), 'Hovlidagi bino va soyabon'], [String(yard.trees.filter((x) => x.kind !== 'atirgul').length), 'Daraxt']] : [
+    [`${formatNumber(plotSotix(input), 1)} sotix`, `Yer, ${plotWords(input)}`],
     [m2(areas.living), 'Xonalar maydoni'],
     [`${metres(house.outerW, 1)} × ${metres(house.outerD, 1)} m`, 'Uy tashqi o‘lchami'],
     [String(house.floors.length), 'Qavat'],

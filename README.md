@@ -126,6 +126,13 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 - Ko'rinish brandbook bo'yicha: chinni fon, oq kartalar, bitta ishqor rang (`#0B6E7F`), terrakota faqat bezakka, shrift Onest, ikonkalar Lucide (`src/styles.css` boshida). Rangni faqat o'sha yerdagi nomlar bilan yozing. Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
 - AI chizgan rasm katta ko'rinsa, ustida shu yozilgan bo'lsin. Umumiy qismlar `src/components/ui.tsx` da.
 
+## Tashqi ko'rinish va hovlini erkin o'zgartirish
+
+- Hisob bitta joyda: `shared/roof-shape.ts` tomni tekisliklardan yig'adi (9 xil tom, fronton, tom derazasi, mo'ri), `shared/outside-look.ts` qoplama, pardoz va ranglarni, `shared/plot-shape.ts` yer shaklini (3-12 burchak), `shared/fence-look.ts` va `shared/fence-blocks.ts` hovli devori va darvozani biladi. Chizma, telefondagi 3D, katalog rasmi va material miqdori shulardan oladi.
+- Ekranlar: `src/pages/house/OutsideEditor.tsx` va `YardPages.tsx` ichidagi `YardEditor`. Ikkisi ham AI chat kartasida ishlaydi. So'z bilan o'zgartirish `uyni_ozgartir` orqali, `houseWish` ichidagi `look` va `yardLook`.
+- Tom qoplamasining eng kam qiyaligi: SP 17.13330.2017, 4.1-jadval. Boshqa o'lchamlar odatiy qiymat, muhandis tasdiqlaydi.
+- Bosib tanlash va tortib o'zgartirish g'oyasi Pascal Editor (MIT) dasturidan olingan, kodi olinmagan.
+
 ## 3D ko'rinish
 
 3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. Uy katalogining rasmlari telefonda emas, buyurtma navbatida chiziladi; hammom katalogining rasmini telefon chizadi.

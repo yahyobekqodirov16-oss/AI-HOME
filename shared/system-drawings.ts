@@ -7,6 +7,9 @@ import { CAR_FORMS, CAR_NAMES, CAR_PAINT, carOutline } from './car-shape.js';
 import { boundsOf } from './piece-blocks.js';
 import { blocksOfExtra } from './yard-shapes.js';
 import { THINGS, isBuilding } from './yard-things.js';
+import { groundOf, middleOf } from './plot-shape.js';
+import { fenceStrips } from './fence-blocks.js';
+import type { FenceId } from './fence-look.js';
 import { makeYard, type AreaKind, type PipeKind, type Yard, type YardCar, type YardPiece } from './yard.js';
 
 const rad = Math.PI / 180;
@@ -74,25 +77,20 @@ function carFromAbove(c: YardCar): Shape[] {
     ...glass.map((p): Shape => ({ t: 'poly', points: p.map(at), fill: '#b9c6cc', stroke: '#3c4043', width: 14 })),
   ];
 }
+const FENCE_INK: Partial<Record<FenceId, Ink>> = { yashil: '#8fb07a', panjara: 'ink', shtaket: '#a9794f', profnastil: '#6a4a3c', beton: '#8d8f90' };
 /** Everything that stands on the plot, pale when pipes are drawn over it. */
 function ground(yard: Yard, pale: boolean): Shape[] {
-  const { W, D } = yard;
+  const { D } = yard;
   const line = 40;
   const light = (ink: Ink): Ink => (pale ? 'paper' : ink);
-  const shapes: Shape[] = [box(0, 0, W, D, { fill: light('#eef3e4') })];
+  const shapes: Shape[] = [{ t: 'poly', points: yard.corners, fill: light('#eef3e4') }];
   const order: AreaKind[] = ['yo‘l', 'ariq', 'trotuar', 'ko‘cha-bog‘', 'bog‘', 'maysa', 'ekin', 'gulzor', 'yo‘lak', 'maydon'];
   for (const kind of order)
-    for (const a of yard.areas.filter((x) => x.kind === kind)) shapes.push(box(a.x, a.y, a.w, a.d, { fill: light(LOOK[kind]), stroke: '#a9a9a4', width: line / 2 }));
+    for (const a of yard.areas.filter((x) => x.kind === kind)) shapes.push(a.poly ? { t: 'poly', points: a.poly, fill: light(LOOK[kind]), stroke: '#a9a9a4', width: line / 2 } : box(a.x, a.y, a.w, a.d, { fill: light(LOOK[kind]), stroke: '#a9a9a4', width: line / 2 }));
   // The street fence has holes where the gates are.
-  const t = yard.fence.thick;
-  shapes.push(box(0, 0, t, D, { fill: 'wall' }), box(W - t, 0, t, D, { fill: 'wall' }), box(0, 0, W, t, { fill: 'wall' }));
-  let from = 0;
-  for (const g of [...yard.gates].sort((a, b) => a.x - b.x)) {
-    shapes.push(box(from, D - t, g.x - g.w / 2 - from, t, { fill: 'wall' }));
-    from = g.x + g.w / 2;
-    shapes.push({ t: 'line', x1: g.x - g.w / 2, y1: D - t / 2, x2: from, y2: D - t / 2, ink: 'soft', width: line, dash: true });
-  }
-  shapes.push(box(from, D - t, W - from, t, { fill: 'wall' }));
+  for (const q of fenceStrips(yard)) shapes.push({ t: 'poly', points: q.points, fill: FENCE_INK[q.kind] ?? 'wall' });
+  for (const r of yard.fence.runs) if (r.kind === 'yoq') shapes.push({ t: 'line', x1: r.a[0], y1: r.a[1], x2: r.b[0], y2: r.b[1], ink: 'soft', width: line, dash: true });
+  for (const g of yard.gates) shapes.push({ t: 'line', x1: g.x - g.w / 2, y1: D - 100, x2: g.x + g.w / 2, y2: D - 100, ink: 'soft', width: line, dash: true });
   shapes.push({ t: 'poly', points: yard.outline, fill: 'paper', stroke: 'ink', width: line * 2.4 });
   for (const s of yard.sheds) {
     const closed = s.kind === 'qozonxona' || (isBuilding(s.kind) && s.kind !== 'tandir');
@@ -138,7 +136,8 @@ export function plotItems(house: House): { n: number; name: string; size: string
   for (const kind of ['maysa', 'gulzor', 'ekin'] as const) {
     const list = yard.areas.filter((a) => a.kind === kind);
     const big = [...list].sort((a, b) => b.w * b.d - a.w * a.d)[0];
-    if (big) items.push({ name: big.name, size: `${metres(list.reduce((n, a) => n + (a.w * a.d) / 1000, 0), 1)} m²`, x: big.x + big.w / 2, y: big.y + big.d / 2 });
+    const [x, y] = big?.poly ? middleOf(big.poly) : [(big?.x ?? 0) + (big?.w ?? 0) / 2, (big?.y ?? 0) + (big?.d ?? 0) / 2];
+    if (big) items.push({ name: big.name, size: `${metres(list.reduce((n, a) => n + (a.poly ? groundOf(a.poly) : a.w * a.d) / 1000, 0), 1)} m²`, x, y });
   }
   const fruit = yard.trees.filter((t) => !['atirgul', 'chinor'].includes(t.kind) && t.y < yard.D);
   const first = fruit[0];

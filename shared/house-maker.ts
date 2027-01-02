@@ -11,6 +11,10 @@ import { z } from 'zod';
 import { FIXED, PIECES, lookInput, lookOf, modelOf, type ModelId } from './house-look.js';
 import { readyOf } from './ready-models.js';
 import { outerWalls, type Notch } from './house-shape.js';
+import { outsideInput, slopeOf, type OutsideWish, type RoofKind } from './outside-look.js';
+import { SETBACK, cornersInput, cornersOf, cornersProblem, groundOf, isOwnShape, placeOf } from './plot-shape.js';
+import { entranceInput, fenceInput } from './fence-look.js';
+import { MOST_ROOF, isFreeRoof, roofShape } from './roof-shape.js';
 
 export { WALL };
 /** Clear height of a room where nothing else was chosen: the least that the norm for homes allows (SHNQ 2.08.01-24, clause 38). */
@@ -20,7 +24,7 @@ export const CEILING = 2700;
 export const CEILINGS = { least: CEILING, most: 3300, step: 150 } as const;
 export const SLAB = 300;
 /** Free between the house and the edge of the plot: ShNQ 2.07.01-23, clause 100. */
-export const SETBACK = 3000;
+export { SETBACK };
 /** On a narrow plot the house stands closer, and the catalog says that this must be agreed. */
 export const LEAST_SETBACK = 1000;
 /** The ground floor above the yard: three steps. */
@@ -52,7 +56,7 @@ export const leavesOf = (width: number): number => (width <= 1000 ? 1 : width <=
 export interface FrontStyle {
   id: string;
   name: string;
-  roof: 'flat' | 'hip' | 'gable';
+  roof: RoofKind;
   porch: boolean;
   facade: 'boyoq' | 'gisht' | 'tosh' | 'yogoch';
   frames: 'yoq' | 'oddiy' | 'boy';
@@ -71,7 +75,13 @@ export const FRONTS = [
   { id: 'skandinav', name: 'Skandinav', roof: 'gable', porch: false, facade: 'boyoq', frames: 'yoq' },
   { id: 'barn', name: 'Barnhaus, yog‘och', roof: 'gable', porch: false, facade: 'yogoch', frames: 'yoq' },
 ] as const satisfies readonly FrontStyle[];
-export const frontOf = (house: { input: { front: FrontId } }): FrontStyle => FRONTS.find((f) => f.id === house.input.front) ?? FRONTS[0];
+/** The style with what the customer has changed in it. */
+export function frontOf(house: { input: { front: FrontId; outside?: OutsideWish | undefined } }): FrontStyle {
+  const style: FrontStyle = FRONTS.find((f) => f.id === house.input.front) ?? FRONTS[0];
+  const own = house.input.outside;
+  if (!own) return style;
+  return { ...style, roof: own.roof?.kind ?? style.roof, porch: own.porch === undefined ? style.porch : own.porch !== false, facade: own.walls?.hamma?.finish ?? style.facade, frames: own.frames ?? style.frames };
+}
 
 /** The outline of the house. The notch is always on the yard side, `ong` and `chap` as seen on the plan. */
 export const SHAPES = [
@@ -113,6 +123,11 @@ const onPlot = z.number().int().min(0).max(100_000);
 export const yardInput = z.object({
   home: z.object({ x: onPlot, y: onPlot }).optional(),
   gate: z.enum(['chap', 'ong']).optional(),
+  /** The plot in a shape of its own: its corners one after another. */
+  corners: cornersInput.optional(),
+  /** The fence: every side of the plot by itself, or the whole. */
+  fence: fenceInput.optional(),
+  entrance: entranceInput.optional(),
   /** False: not wanted. Without a place the program finds one. */
   things: z.partialRecord(z.enum(THING_KINDS), z.union([z.literal(false), z.object({ x: onPlot, y: onPlot, w: onPlot, d: onPlot, turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]) }).partial()])).optional(),
   /** The cars of the family; without a word one white sedan stands there. */
@@ -169,6 +184,8 @@ export const houseInput = z.object({
     .refine((r) => Object.keys(r).length <= 20)
     .optional(),
   look: lookInput.optional(),
+  /** What is changed in the style of the outside: roof, walls, colours, veranda. */
+  outside: outsideInput.optional(),
   /** The yard: where the house stands, the side of the car gate, what is in it and where. Millimetres on the plot. */
   yard: yardInput.optional(),
   /** Only this room is wanted: there is no house around it, and what is said about the plot means nothing. */
@@ -259,7 +276,8 @@ export interface House {
   sideways: boolean;
   /** Depth of the veranda along the front, 0 when there is none. */
   porch: number;
-  roof: { kind: 'flat' | 'hip' | 'gable'; height: number; eaves: number };
+  /** `free`: shaped by the customer, so it is put together by shared/roof-shape.ts. */
+  roof: { kind: RoofKind; height: number; eaves: number; slope: number; free?: boolean };
   floors: HouseFloor[];
 }
 
@@ -373,7 +391,7 @@ function frame(input: HouseInput): Frame | null {
     const corridor = round(mix(CORRIDOR, k));
     return { w, depth, deep: depth, corridor, d: 2 * depth + corridor + 2 * WALL.middle };
   };
-  const porch = frontOf({ input }).porch ? PORCH : 0;
+  const porch = frontOf({ input }).porch ? (input.outside?.porch ? input.outside.porch.depth : PORCH) : 0;
   for (const [setback, tight] of [
     [SETBACK, false],
     [LEAST_SETBACK, false],
@@ -836,6 +854,23 @@ export const widthRange = (gap: Pick<HouseGap, 'kind'>, room: HouseSpace): [numb
 /** Null: a house like this does not fit the plot, even with the smallest rooms. */
 export function makeHouse(input: HouseInput): House | null {
   if (input.room) return roomAlone(input, input.room);
+  const house = built(input);
+  if (!house || !isOwnShape(input)) return house;
+  if (cornersProblem(cornersOf(input))) return null;
+  if (placeOf(house).fits) return house;
+  // A plot with cut corners takes a smaller house, or one that is turned; the sizes the customer has set stay.
+  for (const turned of [input.turned, !input.turned])
+    for (const k of input.size ? [1] : [0.9, 0.8, 0.7, 0.6]) {
+      const size = input.size ?? { w: Math.max(5000, Math.round((house.outerW * k) / 100) * 100), d: Math.max(5000, Math.round((house.outerD * Math.max(k, 0.8)) / 100) * 100) };
+      const next = built({ ...input, turned, size });
+      if (next && placeOf(next).fits) {
+        const own = { ...next, input };
+        return placeOf(own).fits ? own : null;
+      }
+    }
+  return null;
+}
+function built(input: HouseInput): House | null {
   const found = frame(input);
   if (!found) return null;
   const { rows, size, porch, setback, sideways, tight, limits } = found;
@@ -983,12 +1018,18 @@ export function makeHouse(input: HouseInput): House | null {
   const { roof: kind } = frontOf({ input });
   // About 22 degrees: the ridge is over the middle of the depth, or of the wider part of a house with a notch.
   const across = notches.length ? Math.max(d + WALL.outer - y2, ...upperParts.map((p) => Math.min(p.w + 2 * WALL.outer, outerD))) : outerD;
-  const roof: House['roof'] =
-    kind === 'flat'
-      ? { kind: 'flat', height: 600, eaves: 0 }
-      : // Over a notch the slopes meet in valleys, so such a house gets hips and no gables.
-        { kind: notches.length ? 'hip' : kind, height: round((across / 2 + EAVES) * 0.4), eaves: EAVES };
-  return { input, tall: tallOf(input.ceiling ?? CEILING), w, d, outerW: w + 2 * WALL.outer, outerD, limits, backLimits: found.backLimits, notches, ...(notches.length && { notchLimits: found.notchLimits }), setback, sideways, porch, roof, floors };
+  const own = input.outside?.roof;
+  const notched = notches.length > 0;
+  // Over a notch the slopes meet in valleys, so a house of a ready style gets hips there and no gables.
+  const shown: RoofKind = notched && !own?.kind && kind === 'gable' ? 'hip' : kind;
+  const eaves = own?.eaves ?? EAVES;
+  const free = isFreeRoof(input, shown, notched);
+  // Never higher than the highest roof, also over a deep house.
+  const slope = Math.min(slopeOf(shown, own), MOST_ROOF / (across / 2 + eaves));
+  const roof: House['roof'] = shown === 'flat' ? { kind: 'flat', height: own?.parapet ?? 600, eaves: 0, slope: 0 } : { kind: shown, height: round((across / 2 + eaves) * slope), eaves, slope, ...(free && { free }) };
+  const house: House = { input, tall: tallOf(input.ceiling ?? CEILING), w, d, outerW: w + 2 * WALL.outer, outerD, limits, backLimits: found.backLimits, notches, ...(notches.length && { notchLimits: found.notchLimits }), setback, sideways, porch, roof, floors };
+  const formed = free ? roofShape(house) : null;
+  return formed ? { ...house, roof: { ...roof, height: Math.round(formed.height), slope: formed.slope } } : house;
 }
 
 /** The answers for one room by itself. */
@@ -1027,7 +1068,7 @@ function roomAlone(input: HouseInput, { use, w, d }: z.infer<typeof roomInput>):
     setback: SETBACK,
     sideways: false,
     porch: 0,
-    roof: { kind: 'flat', height: 600, eaves: 0 },
+    roof: { kind: 'flat', height: 600, eaves: 0, slope: 0 },
     floors: [
       {
         rooms: [room],
@@ -1041,5 +1082,4 @@ function roomAlone(input: HouseInput, { use, w, d }: z.infer<typeof roomInput>):
 
 /** Square metres of all rooms, corridors included. */
 export const livingArea = (house: House): number => sum(house.floors.flatMap((f) => f.rooms.map((r) => (r.w * r.d) / 1e6)));
-export const plotSotix = ({ plotLength, plotWidth }: Pick<HouseInput, 'plotLength' | 'plotWidth'>) =>
-  (plotLength * plotWidth) / 100;
+export const plotSotix = (input: Pick<HouseInput, 'plotLength' | 'plotWidth' | 'yard'>) => groundOf(cornersOf(input)) / 1e8;

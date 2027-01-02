@@ -10,7 +10,7 @@ export type HouseEdit = Pick<HouseInput, 'wide' | 'gaps' | 'split' | 'look' | 'r
 const near = (a: number, b: number, by = 60) => Math.abs(a - b) <= by;
 const round = (x: number) => Math.round(x / 50) * 50;
 const roomIn = (house: House, id: string) => house.floors.flatMap((f) => f.rooms).find((r) => r.id === id);
-const gapIn = (house: House, id: string) => house.floors.flatMap((f) => f.gaps).find((g) => g.id === id);
+export const gapIn = (house: House, id: string) => house.floors.flatMap((f) => f.gaps).find((g) => g.id === id);
 /** The rooms of a row from left to right. */
 const rowOf = (house: House, level: number, y: number) => (house.floors[level]?.rooms ?? []).filter((r) => r.y === y && !r.id.startsWith('yolak')).sort((a, b) => a.x - b.x);
 

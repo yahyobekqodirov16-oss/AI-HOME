@@ -11,6 +11,7 @@ import {
   metres,
   opening,
   openingTypes,
+  roofCut,
   sizeText,
   wallTop,
   type Ink,
@@ -38,7 +39,10 @@ import {
   pitchedRoof,
   roofRise,
   trenchWidth,
+  type PitchedRoof,
 } from './house-stages.js';
+import { ROOFS } from './outside-look.js';
+import { areaOf, type RoofShape } from './roof-shape.js';
 
 export const CONCRETE: Ink = '#c9c5bb';
 export const STEEL: Ink = '#b03a2e';
@@ -465,7 +469,17 @@ export function roofSheet(house: House): Sheet {
     ];
   };
   const slope = `${Math.round(roof.percent)}%`;
-  const words = { tizma: 'Tizma', qirra: 'Qirra', yondova: 'Yondova' };
+  const words = { tizma: 'Tizma', qirra: 'Qirra', yondova: 'Yondova', siniq: 'Siniq' };
+  if (roof.free) {
+    shapes.push(...freeRoofMarks(roof.free, arrow));
+    for (const l of roof.lines) {
+      const [mx, my] = [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2];
+      if (l.kind === 'tizma' && l.length > 1500) shapes.push(text(mx + (l.a[1] === l.b[1] ? 0 : 130), my - (l.a[1] === l.b[1] ? 130 : 0), `${words[l.kind]} ${l.length}`, fit(`${words[l.kind]} ${l.length}`, 260, l.length), 'ink', l.a[1] === l.b[1] ? { bold: true } : { anchor: 'start', turned: true }));
+    }
+    shapes.push(...chain([x0, x0 + house.roof.eaves, x1 - house.roof.eaves, x1], y1 + 600), ...chain([x0, x1], y1 + 1150));
+    shapes.push(...chain([y0, y0 + house.roof.eaves, y1 - house.roof.eaves, y1], x0 - 600, true), ...chain([y0, y1], x0 - 1150, true));
+    return { name: 'Tom rejasi', ...roofFrame(roof), shapes };
+  }
   if (house.notches.length) {
     shapes.push(...arrow(house.w / 2, middle + 1200, 0, 1), text(house.w / 2 + 250, middle + 1900, slope, 330, 'ink', { anchor: 'start' }));
     for (const p of roof.parts.slice(1)) {
@@ -502,6 +516,25 @@ export function roofSheet(house: House): Sheet {
   return { name: 'Tom rejasi', ...roofFrame(roof), shapes };
 }
 
+/** Which way the water runs on every large slope, and what stands on the roof. */
+function freeRoofMarks(roof: RoofShape, arrow: (x: number, y: number, dx: number, dy: number) => Shape[]): Shape[] {
+  const shapes: Shape[] = [];
+  const large = [...new Set(roof.pieces.map((p) => p.slope))].map((n) => roof.pieces.filter((p) => p.slope === n).sort((a, b) => areaOf(b.points) - areaOf(a.points))[0]!);
+  for (const p of large) {
+    if (areaOf(p.points) < 5e6) continue;
+    const [a, b] = p.plane;
+    const s = Math.hypot(a, b);
+    const [x, y] = [0, 1].map((k) => p.points.reduce((all, v) => all + v[k]!, 0) / p.points.length) as [number, number];
+    shapes.push(...arrow(x + (a / s) * 500, y + (b / s) * 500, -a / s, -b / s), text(x + 260, y + 120, `${Math.round((Math.atan(s) * 180) / Math.PI)}°`, 300, 'ink', { anchor: 'start' }));
+  }
+  for (const t of roof.things.filter((q) => !q.left && q.kind !== 'fronton')) {
+    const points = t.kind === 'mori' ? [[t.x - t.w / 2, t.y - t.w / 2], [t.x + t.w / 2, t.y - t.w / 2], [t.x + t.w / 2, t.y + t.w / 2], [t.x - t.w / 2, t.y + t.w / 2]] : t.glass!;
+    if (t.kind !== 'dormer') shapes.push({ t: 'poly', points: points.map((p) => [p[0]!, p[1]!]), fill: t.kind === 'mori' ? BRICK : 'glass', stroke: 'ink', width: 20 });
+    shapes.push(text(t.x, t.y - t.up_[1] * 350 + 80, t.kind === 'mori' ? 'Mo‘ri' : t.kind === 'oyna' ? 'Tom oynasi' : 'Tom derazasi', 220));
+  }
+  return shapes;
+}
+
 /** 9. Every rafter in its place. */
 export function rafterSheet(house: House): Sheet | null {
   const roof = pitchedRoof(house);
@@ -519,7 +552,8 @@ export function rafterSheet(house: House): Sheet | null {
   for (const p of roof.posts) shapes.push(box(p.x - 130, p.y - 130, 260, 260, { fill: 'ink' }));
   const xs = roof.rafters.filter((r) => r.way === 'y' && r.a[1] === y1).map((r) => r.a[0]).sort((a, b) => a - b);
   const from = xs.findIndex((x) => x > house.w * 0.35);
-  shapes.push(...chain(xs.slice(from, from + 5), y1 + 550, false, 210), ...chain([x0, x1], y1 + 1150));
+  if (from >= 0 && xs.length > from + 1) shapes.push(...chain(xs.slice(from, from + 5), y1 + 550, false, 210));
+  shapes.push(...chain([x0, x1], y1 + 1150));
   shapes.push(...chain([y0, -o / 2, ...carriers(house).lines, house.d + o / 2, y1], x0 - 600, true), ...chain([y0, y1], x0 - 1150, true));
   return { name: 'Stropil rejasi', ...roofFrame(roof), shapes };
 }
@@ -528,6 +562,7 @@ export function rafterSheet(house: House): Sheet | null {
 export function roofSection(house: House): Sheet {
   const roof = pitchedRoof(house);
   if (!roof) return flatRoofDetail(house);
+  if (roof.free) return freeRoofSection(house, roof);
   // With a notch the cut goes through it: there the roof over the street part is seen alone.
   const main = roof.parts[0]!;
   const { y0, y1, height } = main;
@@ -560,6 +595,42 @@ export function roofSection(house: House): Sheet {
     text((y0 + middle) / 2 - 500, -height * 0.5 - 520, `Stropil ${TIMBER.rafter.join(' × ')}, ${Math.round(main.run * k)} mm`, 230, 'ink', { bold: true }),
     text((y1 + middle) / 2 + 700, -height * 0.5 - 520, `Nishab ${Math.round(roof.degrees)}°`, 230, 'ink', { bold: true }),
     text((north + (lines[0] ?? 0)) / 2, -55, 'Issiqlik qatlami 200 mm', 170),
+    ...levelMark(y1 + 700, -height, wallTop(house) + height),
+    ...levelMark(y1 + 700, 0, wallTop(house)),
+  );
+  return { name: 'Tom kesimi', x: y0 - 1200, y: -height - 900, w: y1 - y0 + 3300, h: height + SLAB + 2900, shapes };
+}
+
+/** The roof of the customer cut from the yard to the street: its true line with the posts under it. */
+function freeRoofSection(house: House, roof: PitchedRoof): Sheet {
+  const x = house.notches.length ? (wings(house)[0]![0] + wings(house)[0]![1]) / 2 : house.w / 2;
+  const { y0, y1 } = roof;
+  const cut = roofCut(house, x).filter(([, h], i, all) => h > 0 || i === 0 || i === all.length - 1);
+  const height = Math.max(...cut.map(([, h]) => h));
+  const lines = carriers(house).lines.filter((y) => roof.rise(x, y) > 600);
+  const shapes: Shape[] = [
+    box(-o, 0, house.d + 2 * o, SLAB, { fill: CONCRETE, stroke: 'ink', width: 14 }),
+    box(-o, SLAB, o, 500, { fill: BRICK, stroke: 'ink', width: 14 }),
+    box(house.d, SLAB, o, 500, { fill: BRICK, stroke: 'ink', width: 14 }),
+    ...carriers(house).lines.map((y) => box(y - WALL.middle / 2, SLAB, WALL.middle, 500, { fill: BRICK, stroke: 'ink', width: 14 })),
+    box(0, -200, house.d, 200, { fill: '#f4e9a8', stroke: 'soft', width: 8 }),
+    ...lines.map((y) => box(y - 75, -roof.rise(x, y) + 200, 150, roof.rise(x, y) - 200, { fill: WOOD, stroke: 'ink', width: 10 })),
+    ...[-o / 2, house.d + o / 2].map((y) => box(y - 75, -150, 150, 150, { fill: WOOD, stroke: 'ink', width: 14 })),
+  ];
+  for (let i = 1; i < cut.length; i++) {
+    const [[a, h1], [b, h2]] = [cut[i - 1]!, cut[i]!];
+    if (Math.abs(b - a) < 60) {
+      if (Math.abs(h1 - h2) > 300) shapes.push(line(a, -h1, b, -h2, 'ink', 40));
+      continue;
+    }
+    const thick = TIMBER.rafter[1] * Math.hypot(1, (h2 - h1) / (b - a));
+    shapes.push({ t: 'poly', points: [[a, -h1], [b, -h2], [b, -h2 + thick], [a, -h1 + thick]], fill: WOOD, stroke: 'ink', width: 14 }, line(a, -h1 - 90, b, -h2 - 90, 'ink', 45));
+  }
+  shapes.push(
+    ...chain([0, -height], y0 - 700, true),
+    ...chain([y0, -o / 2, ...carriers(house).lines, house.d + o / 2, y1], SLAB + 1050),
+    ...chain([y0, y1], SLAB + 1650),
+    text((y0 + y1) / 2, -height - 420, `${ROOFS[house.roof.kind].name}, stropil ${TIMBER.rafter.join(' × ')} mm, ${Math.round(roof.degrees)}°`, 230, 'ink', { bold: true }),
     ...levelMark(y1 + 700, -height, wallTop(house) + height),
     ...levelMark(y1 + 700, 0, wallTop(house)),
   );

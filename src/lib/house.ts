@@ -45,7 +45,7 @@ export function savedHouse(): HouseDraft {
     // A choice that this version does not know is left out, the house stays.
     const all = saved as Record<string, unknown>;
     const own = Object.fromEntries(
-      (['shape', 'notch', 'notchAt', 'turned', 'back', 'rooms', 'plan', 'wide', 'size', 'ceiling', 'gaps', 'split', 'look', 'yard'] as const).flatMap((key) => {
+      (['shape', 'notch', 'notchAt', 'turned', 'back', 'rooms', 'plan', 'wide', 'size', 'ceiling', 'gaps', 'split', 'look', 'yard', 'outside'] as const).flatMap((key) => {
         const { data } = houseInput.shape[key].safeParse(all[key]);
         return data === undefined ? [] : [[key, data]];
       }),

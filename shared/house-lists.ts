@@ -1,8 +1,9 @@
 /** Tables of the house catalog: rooms, finishes, openings and material quantities, all counted from the same house. */
 import { calculateWith, CALCULATORS, type CalcLine } from './calculators.js';
 import { FLOORS, WALLS, by, lookOf } from './house-look.js';
-import { FRONT_LOOK, areaText, roomNumber, sizeText, wallTop } from './drawing.js';
-import { frontOf, PLINTH, WALL, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
+import { frontLook, wallLook, areaText, roomNumber, sizeText, wallTop } from './drawing.js';
+import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
+import type { FinishId } from './outside-look.js';
 import { bricks, masonry, mortar, pitchedRoof } from './house-stages.js';
 import { faces, footprint, perimeter, type FaceSide } from './house-shape.js';
 import { RAW_MATERIALS } from './raw-materials.js';
@@ -162,8 +163,8 @@ export function quantities(house: House): QuantityGroup[] {
   ] as const;
   const tile = sum(tiled.map((r) => r.floor)) + bathWall;
   const glue = run('yelim', { area: tile });
-  const look = FRONT_LOOK[house.input.front];
-  const { facade } = frontOf(house);
+  const look = frontLook(house);
+  const facades = [...finishAreas(house)];
   return [
     {
       name: 'Devorlar',
@@ -196,26 +197,31 @@ export function quantities(house: House): QuantityGroup[] {
     {
       name: 'Tashqi pardoz',
       about: `${look.finish}. Fasad maydoni ${areaText(areas.facade * 1e6)}, eshik va derazasiz.`,
-      lines:
-        facade === 'gisht'
-        ? [{ name: 'Fasad maydoni, pardoz g‘isht uchun', value: areas.facade, unit: 'm²', digits: 1, packs: '' }]
-        : facade === 'yogoch'
-          ? [
-              { name: 'Fasad taxtasi (planken), 10% zaxira', value: areas.facade * 1.1, unit: 'm²', digits: 1, packs: '' },
-              { name: 'Taxta ostidagi reyka 50 × 50, har 600 mm', value: (areas.facade / 0.6) * 1.1, unit: 'm', digits: 0, packs: '' },
-              { name: 'Shamoldan himoya plyonkasi', value: areas.facade * 1.15, unit: 'm²', digits: 1, packs: '' },
-            ]
-          : facade === 'tosh'
-            ? [
-                { name: 'Travertin plita, 10% zaxira', value: areas.facade * 1.1, unit: 'm²', digits: 1, packs: '' },
-                pick(run('suvoq', { area: areas.facade, layer: 20 }), 'Sementli bo‘lsa', 'Tosh ostiga sementli suvoq, 20 mm'),
-              ]
-        : [
-            pick(run('suvoq', { area: areas.facade, layer: 20 }), 'Sementli bo‘lsa', 'Sementli suvoq, 20 mm'),
-            { ...pick(run('boyoq', { area: areas.facade }), 'Bo‘yoq', 'Fasad bo‘yog‘i, 2 qavat'), packs: '' },
-          ],
+      lines: facades.flatMap(([finish, area]) => facadeLines(finish, area, facades.length > 1)),
     },
   ];
+}
+/** What one finish of the outside needs; `part`: it is not the only one. */
+function facadeLines(finish: FinishId, area: number, part: boolean): QuantityLine[] {
+  const where = part ? ` (${areaText(area * 1e6)})` : '';
+  const line = (name: string, value: number, unit: string, digits = 1): QuantityLine => ({ name: name + where, value, unit, digits, packs: '' });
+  if (finish === 'gisht') return [line(part ? 'Pardoz g‘isht uchun maydon' : 'Fasad maydoni, pardoz g‘isht uchun', area, 'm²')];
+  if (finish === 'yogoch') return [line('Fasad taxtasi (planken), 10% zaxira', area * 1.1, 'm²'), line('Taxta ostidagi reyka 50 × 50, har 600 mm', (area / 0.6) * 1.1, 'm', 0), line('Shamoldan himoya plyonkasi', area * 1.15, 'm²')];
+  if (finish === 'tosh') return [line('Travertin plita, 10% zaxira', area * 1.1, 'm²'), pick(run('suvoq', { area, layer: 20 }), 'Sementli bo‘lsa', `Tosh ostiga sementli suvoq, 20 mm${where}`)];
+  return [pick(run('suvoq', { area, layer: 20 }), 'Sementli bo‘lsa', `Sementli suvoq, 20 mm${where}`), { ...pick(run('boyoq', { area }), 'Bo‘yoq', `Fasad bo‘yog‘i, 2 qavat${where}`), packs: '' }];
+}
+/** Square metres of every finish of the outside without windows and doors, storey by storey and side by side. */
+export function finishAreas(house: House): Map<FinishId, number> {
+  const list = new Map<FinishId, number>();
+  const high = house.tall.ceiling + SLAB;
+  house.floors.forEach((floor, i) => {
+    for (const f of faces(house)) {
+      const open = sum(floor.gaps.filter((g) => g.wall === f.id).map((g) => m2(g.width * g.height)));
+      const { finish } = wallLook(house, i, f.side);
+      list.set(finish, (list.get(finish) ?? 0) + m2((f.to - f.from) * high) - open);
+    }
+  });
+  return list;
 }
 /** What one room needs for its finish. */
 export function roomFinish(house: House, row: RoomRow): QuantityLine[] {
@@ -289,7 +295,7 @@ export function outsideExtras(house: House): QuantityLine[] {
       packs: '',
     },
     { name: 'Uy atrofi beton yo‘lagi, 1 m', value: m2((perimeter(house) + 4000) * 1000), unit: 'm²', digits: 1, packs: '' },
-    ...(roof?.gable ? [{ name: 'Fronton pardozi', value: roof.gable, unit: 'm²', digits: 1, packs: '2 ta' }] : []),
+    ...(roof?.gable ? [{ name: 'Fronton pardozi', value: roof.gable, unit: 'm²', digits: 1, packs: `${roof.gableCount} ta` }] : []),
   ];
 }
 export const FOR_ENGINEER =

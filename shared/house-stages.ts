@@ -8,6 +8,8 @@ import { columns, metres } from './drawing.js';
 import { formatNumber } from './format.js';
 import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from './house-maker.js';
 import { faces, footprint, lostWidth, outerWalls, outline, perimeter, spansOf, wings } from './house-shape.js';
+import { COVER_NORM, ROOFS, ROOF_ADDS, coverOf } from './outside-look.js';
+import { areaOf, roofShape, slopesOf, type RoofLine, type RoofShape } from './roof-shape.js';
 
 export const NORM = 'ShNQ 2.01.03-26';
 export const NORM_URL = 'https://lex.uz/docs/8540314';
@@ -373,13 +375,7 @@ export function frame(house: House, index: number): FrameStage {
   };
 }
 
-/** A line of the roof on the plan, with its height above the walls at both ends. */
-export interface RoofLine {
-  kind: 'tizma' | 'qirra' | 'yondova';
-  a: [number, number, number];
-  b: [number, number, number];
-  length: number;
-}
+export type { RoofLine };
 export interface Rafter {
   /** From its low end to its high end. */
   a: [number, number, number];
@@ -421,7 +417,12 @@ export interface PitchedRoof {
   shortCount: number;
   shortTotal: number;
   posts: { x: number; y: number; high: number }[];
+  /** Square metres of the walls under its open ends, how many there are and how they were counted. */
   gable: number;
+  gableCount: number;
+  gableCalc: string;
+  /** Put together by the customer: its exact pieces. */
+  free?: RoofShape;
   /** Height of the underside over a point of the plan, above the top of the walls. */
   rise: (x: number, y: number) => number;
   /** Is this part of the roof the one that is seen from above here? */
@@ -433,7 +434,7 @@ const known = new WeakMap<House, PitchedRoof | null>();
 export function pitchedRoof(house: House): PitchedRoof | null {
   const was = known.get(house);
   if (was !== undefined) return was;
-  const made = house.roof.kind === 'flat' ? null : pitched(house);
+  const made = house.roof.kind === 'flat' ? null : house.roof.free ? shaped(house) : pitched(house);
   known.set(house, made);
   return made;
 }
@@ -444,7 +445,7 @@ function pitched(house: House): PitchedRoof {
   const e = roof.eaves;
   const simple = !house.notches.length;
   const [x0, x1, y0, y1] = [-o - e, w + o + e, -o - e, d + o + e];
-  const slope = simple ? roof.height / ((y1 - y0) / 2) : 0.4;
+  const slope = simple ? roof.height / ((y1 - y0) / 2) : roof.slope;
   const parts: PitchedRoof['parts'] = spansOf(house, e).map((r) => {
     // The ridge of a narrow wing goes into the yard, over a plain house it always follows the street.
     const upright = !simple && r.w < r.d;
@@ -579,16 +580,124 @@ function pitched(house: House): PitchedRoof {
     shortTotal: sum(short.map((r) => m(r.length))),
     posts,
     gable: roof.kind === 'gable' ? 2 * m(house.outerD) * (m(up) + (m(roof.height) - m(up)) / 2) : 0,
+    gableCount: roof.kind === 'gable' ? 2 : 0,
+    gableCalc: `2 × ${q(m(house.outerD))} × (${q(m(up))} + (${q(m(roof.height))} − ${q(m(up))}) ÷ 2)`,
     rise,
     shows,
     parts,
   };
 }
+/** A roof the customer has put together: counted from its exact pieces. */
+function shaped(house: House): PitchedRoof {
+  const made = roofShape(house)!;
+  const e = house.roof.eaves;
+  const o = WALL.outer;
+  const list = slopesOf(made);
+  const numbers = made.pieces.map((p) => p.slope);
+  const rafters: Rafter[] = [];
+  for (const number of new Set(numbers)) {
+    const own = list.filter((_, i) => numbers[i] === number);
+    const { low, along, up, slope, base } = own[0]!;
+    const places = own.flatMap((f) => f.seen.map((q) => q.at));
+    const [first, last] = [Math.min(...places), Math.max(...places)];
+    const count = Math.max(1, Math.ceil((last - first) / TIMBER.step));
+    for (let i = 0; i <= count; i++) {
+      // The outer ones lie inside the edge.
+      const u = Math.min(last - 1, Math.max(first + 1, first + ((last - first) * i) / count));
+      const cuts = own.flatMap((f) => {
+        const k = f.seen.findIndex((q, n) => n > 0 && u <= q.at && u >= f.seen[n - 1]!.at);
+        if (k < 1) return [];
+        const [a, b] = [f.seen[k - 1]!, f.seen[k]!];
+        const t = (u - a.at) / (b.at - a.at || 1);
+        return [[a.from + (b.from - a.from) * t, a.to + (b.to - a.to) * t] as [number, number]];
+      }).sort((a, b) => a[0] - b[0]);
+      const joined: [number, number][] = [];
+      for (const c of cuts) {
+        const before = joined.at(-1);
+        if (before && c[0] - before[1] < 20) before[1] = Math.max(before[1], c[1]);
+        else joined.push([...c]);
+      }
+      for (const [from, to] of joined) {
+        if (to - from < 300) continue;
+        const at = (s: number): [number, number, number] => [Math.round(low[0] + along[0] * u + up[0] * s), Math.round(low[1] + along[1] * u + up[1] * s), base + slope * s];
+        rafters.push({ a: at(from), b: at(to), run: to - from, length: Math.round((to - from) * Math.hypot(1, slope)), full: false, way: Math.abs(up[1]) > 0.5 ? 'y' : 'x' });
+      }
+    }
+  }
+  const longest = Math.max(...rafters.map((r) => r.length));
+  for (const r of rafters) r.full = r.length >= longest - 8;
+  const full = rafters.filter((r) => r.full);
+  const short = rafters.filter((r) => !r.full);
+  const total = (kind: RoofLine['kind']) => sum(made.lines.filter((x) => x.kind === kind).map((x) => x.length));
+  const least = made.height * 0.25;
+  const posts = carriers(house).spans.flatMap(({ x1: from, x2: to, y }) => {
+    const [a, b] = [from + o / 2, to - o / 2];
+    const count = Math.max(1, Math.ceil((b - a) / TIMBER.postStep));
+    return Array.from({ length: count + 1 }, (_, i) => Math.round(a + ((b - a) * i) / count)).map((x) => ({ x, y, high: made.rise(x, y) })).filter((p) => p.high >= least);
+  });
+  // Plan areas of one steepness together, each made longer by its slope.
+  const groups = new Map<string, number>();
+  made.pieces.forEach((p, i) => {
+    const k = Math.hypot(1, list[i]!.slope).toFixed(4);
+    groups.set(k, (groups.get(k) ?? 0) + plane(p.points));
+  });
+  const area = sum([...groups].map(([k, a]) => a * Number(k)));
+  const xs = made.bodies.filter((b) => b.of === 'uy').map((b) => b.rect);
+  const [x0, x1, y0, y1] = [-o - e, house.w + o + e, -o - e, house.d + o + e];
+  const ridge = made.lines.filter((l) => l.kind === 'tizma').sort((p, r) => r.length - p.length)[0];
+  const edge = sum(made.gutters.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1])));
+  const ends = made.walls;
+  return {
+    x0, x1, y0, y1,
+    outline: outline(house, e),
+    lines: made.lines,
+    ridgeAt: ridge ? [(ridge.a[0] + ridge.b[0]) / 2, (ridge.a[1] + ridge.b[1]) / 2] : [(x0 + x1) / 2, (y0 + y1) / 2],
+    run: Math.max(...list.flatMap((f) => f.seen.map((q) => q.to))),
+    height: house.roof.height,
+    slope: made.slope,
+    degrees: (Math.atan(made.slope) * 180) / Math.PI,
+    percent: made.slope * 100,
+    area,
+    areaCalc: plus([...groups].map(([k, a]) => `${q(a)} × ${q(Number(k), 4)}`)),
+    ridge: total('tizma'),
+    hip: total('qirra') + total('siniq'),
+    valley: total('yondova'),
+    edge,
+    edgeCalc: plus(made.gutters.map(([a, b]) => q(m(Math.hypot(b[0] - a[0], b[1] - a[1]))))) || '0',
+    rafters,
+    fullCount: full.length,
+    fullLength: longest,
+    shortCount: short.length,
+    shortTotal: sum(short.map((r) => m(r.length))),
+    posts,
+    gable: sum(ends.map((w) => w.area)) / 1e6,
+    gableCount: ends.length,
+    gableCalc: plus(ends.map((w) => q(w.area / 1e6))),
+    rise: made.rise,
+    shows: () => true,
+    parts: xs.map((r) => ({ x0: r.x, x1: r.x + r.w, y0: r.y, y1: r.y + r.d, height: made.height, lean: 0, run: Math.min(r.w, r.d) / 2, upright: r.w < r.d })),
+    free: made,
+  };
+}
+const plane = (points: [number, number][]): number => areaOf(points) / 1e6;
+/** The gentlest slope of the roof in degrees: a covering has to suit this one. */
+export function gentlest(house: House): number {
+  if (house.roof.kind === 'flat') return 0;
+  const made = roofShape(house)!;
+  return (Math.atan(Math.min(...made.pieces.map((p) => Math.hypot(p.plane[0], p.plane[1])))) * 180) / Math.PI;
+}
+/** Usual distance of the boards under the covering. */
+export const battenOf = (house: House): number => coverOf(house).batten || 110;
+export const battenWords = (house: House): string => (coverOf(house).batten ? `Obreshetka, har ${coverOf(house).batten} mm` : 'Yaxlit taxta to‘shama');
+const kindCount = (roof: PitchedRoof, kind: RoofLine['kind']) => roof.lines.filter((x) => x.kind === kind).length;
 /** One slope of the roof: from `low` along the eave, `up` is the way uphill on the plan, both of length one. */
 export interface RoofFace {
   low: [number, number];
   along: [number, number];
   up: [number, number];
+  slope: number;
+  /** Height at `low`. */
+  base: number;
   /** Places along the eave and how far uphill the slope is seen there, straight between them. */
   seen: { at: number; from: number; to: number }[];
 }
@@ -597,7 +706,7 @@ const faceLists = new WeakMap<PitchedRoof, RoofFace[]>();
 export function roofFaces(roof: PitchedRoof): RoofFace[] {
   const known = faceLists.get(roof);
   if (known) return known;
-  const list = roof.parts.flatMap((p, i): RoofFace[] => {
+  const list = roof.free ? slopesOf(roof.free) : roof.parts.flatMap((p, i): RoofFace[] => {
     const [w, d] = [p.x1 - p.x0, p.y1 - p.y0];
     const sides: [[number, number], [number, number], [number, number], number, number][] = [
       [[p.x0, p.y1], [1, 0], [0, -1], w, d / 2],
@@ -632,7 +741,7 @@ export function roofFaces(roof: PitchedRoof): RoofFace[] {
         return Math.abs(a.from + (b.from - a.from) * t - q.from) < 2 && Math.abs(a.to + (b.to - a.to) * t - q.to) < 2;
       };
       const seen = all.filter((q, k) => k === 0 || k === all.length - 1 || !straight(all[k - 1]!, q, all[k + 1]!));
-      return { low, along, up, seen };
+      return { low, along, up, slope: roof.slope, base: 0, seen };
     });
   }).filter((f) => f.seen.some((q) => q.to - q.from > 1));
   faceLists.set(roof, list);
@@ -886,7 +995,12 @@ export function stages(house: House): Stage[] {
     const postLength = sum(pitched.posts.map((p) => m(p.high)));
     const beams = (m(perimeter(house)) + purlins + postLength) * 0.0225;
     const counter = rafterLength;
-    const batten = (pitched.area / m(TIMBER.battenStep)) * 1.1;
+    const cover = coverOf(house);
+    const step = cover.batten;
+    const batten = (pitched.area / m(step || 1)) * 1.1;
+    const gentle = gentlest(house);
+    const things = (pitched.free ?? roofShape(house)!).things.filter((t) => !t.left);
+    const bends = kindCount(pitched, 'siniq');
     const cap = m(pitched.ridge) + m(pitched.hip);
     const rafters = `${pitched.fullCount} × ${q(m(pitched.fullLength))}${pitched.shortCount ? ` + ${q(pitched.shortTotal)}` : ''}`;
     const roof = q(pitched.area, 2);
@@ -895,12 +1009,13 @@ export function stages(house: House): Stage[] {
       id: 'tom',
       name: 'Tom',
       sizes: [
-        size('Turi', house.notches.length ? 'Ko‘p nishabli, yondovali' : pitched.hip ? 'To‘rt nishabli' : 'Ikki nishabli', 'aniq'),
+        size('Turi', pitched.free ? `${ROOFS[house.roof.kind].name}${things.some((t) => t.kind === 'fronton') ? ', qo‘shimcha fronton bilan' : ''}` : house.notches.length ? 'Ko‘p nishabli, yondovali' : pitched.hip ? 'To‘rt nishabli' : 'Ikki nishabli', 'aniq'),
         size('Nishabi', `${n(pitched.degrees)}° (${n(pitched.percent, 0)}%)`, 'aniq'),
         size('Tizma balandligi, yopmadan', `${metres(pitched.height)} m`, 'aniq'),
         size('Stropil', `${TIMBER.rafter.join(' × ')} mm, qadami ${TIMBER.step} mm gacha`, 'odatiy'),
         size('Mauerlat, progon, ustun', '150 × 150 mm', 'odatiy'),
-        size('Obreshetka', `${TIMBER.batten.join(' × ')} mm, har ${TIMBER.battenStep} mm`, 'odatiy'),
+        step ? size('Obreshetka', `${TIMBER.batten.join(' × ')} mm, har ${step} mm`, 'odatiy') : size('Yaxlit taxta to‘shama', 'OSB-3 yoki faner, 12 mm', 'odatiy'),
+        size('Qoplama', `${cover.name}, me’yorda kamida ${cover.least}°${gentle < cover.least - 0.05 ? `, bu tomning eng yotiq joyi ${n(gentle)}°` : ''}`, 'meyor'),
         size('Bostirma', `${house.roof.eaves} mm`, 'aniq'),
       ],
       amounts: [
@@ -908,24 +1023,31 @@ export function stages(house: House): Stage[] {
         amount('To‘liq stropil', pitched.fullCount, 'dona', `har biri ${metres(pitched.fullLength)} m`, COUNTED, 0),
         ...(pitched.shortCount ? [amount('Kalta stropil', pitched.shortCount, 'dona', `jami ${n(pitched.shortTotal)} m`, COUNTED, 0)] : []),
         ...(['qirra', 'yondova'] as const).flatMap((kind) =>
-          count(kind) ? [amount(`${kind === 'qirra' ? 'Qirra' : 'Yondova'} stropili, qo‘sh`, count(kind), 'dona', `jami ${n(m(kind === 'qirra' ? pitched.hip : pitched.valley))} m, 2 × 50 × 200`, COUNTED, 0)] : [],
+          count(kind) + (kind === 'qirra' ? bends : 0) ? [amount(`${kind === 'yondova' ? 'Yondova' : bends ? 'Qirra va siniq' : 'Qirra'} stropili, qo‘sh`, count(kind) + (kind === 'qirra' ? bends : 0), 'dona', `jami ${n(m(kind === 'qirra' ? pitched.hip : pitched.valley))} m, 2 × 50 × 200`, COUNTED, 0)] : [],
         ),
         amount('Stropil yog‘ochi', (rafterLength + hips) * 0.01 * LAP, 'm³', '50 × 200 mm, 10% zaxira', `(${rafters}${hips ? ` + 2 × ${q(m(pitched.hip + pitched.valley))}` : ''}) × 0,05 × 0,2 × 1,1`),
         amount('Mauerlat, progon, ustun', beams * LAP, 'm³', `150 × 150 mm, ${pitched.posts.length} ustun`, `(${q(m(perimeter(house)))} + ${q(purlins)} + ${q(postLength)}) × 0,15 × 0,15 × 1,1`),
         amount('Kontrobreshetka 50 × 50', counter * LAP, 'm', 'har stropil ustidan', `(${rafters}) × 1,1`, 0),
-        amount('Obreshetka 32 × 100', batten, 'm', `har ${TIMBER.battenStep} mm, 10% zaxira`, `${roof} ÷ ${q(m(TIMBER.battenStep))} × 1,1`, 0),
-        amount('Metall cherepitsa', pitched.area * 1.15, 'm²', 'ustma-ust va kesish 15%', `${roof} × 1,15`),
+        step
+          ? amount('Obreshetka 32 × 100', batten, 'm', `har ${step} mm, 10% zaxira`, `${roof} ÷ ${q(m(step))} × 1,1`, 0)
+          : amount('OSB-3 yoki faner, 12 mm', pitched.area * 1.1, 'm²', 'yaxlit to‘shama, 10% zaxira', `${roof} × 1,1`),
+        amount(cover.name, pitched.area * 1.15, 'm²', 'ustma-ust va kesish 15%', `${roof} × 1,15`),
         amount('Nam to‘suvchi plyonka', pitched.area * 1.15, 'm²', '150 mm ustma-ust', `${roof} × 1,15`),
         amount('Tizma va qirra qoplamasi', cap * 1.1, 'm', `${n(cap)} m, 100 mm ustma-ust`, `(${q(m(pitched.ridge))}${pitched.hip ? ` + ${q(m(pitched.hip))}` : ''}) × 1,1`),
         ...(pitched.valley ? [amount('Yondova tunukasi', m(pitched.valley) * 1.1, 'm', 'ichki burchaklarda, 10% ustma-ust', `${q(m(pitched.valley))} × 1,1`)] : []),
         amount('Suv tarnovi', m(pitched.edge), 'm', 'tom cheti bo‘ylab', pitched.edgeCalc),
-        amount('Samorez', Math.ceil((pitched.area * 8) / 50) * 50, 'dona', '1 m² ga 8 dona, 50 talab yaxlitlangan', `${roof} × 8`, 0, 50),
-        ...(pitched.gable ? [amount('Uchburchak devor (fronton)', pitched.gable, 'm²', '2 ta, stropilgacha', `2 × ${q(m(house.outerD))} × (${q(m(house.roof.eaves * pitched.slope))} + (${q(m(pitched.height))} − ${q(m(house.roof.eaves * pitched.slope))}) ÷ 2)`)] : []),
+        ...(cover.screws ? [amount('Samorez', Math.ceil((pitched.area * cover.screws) / 50) * 50, 'dona', `1 m² ga ${cover.screws} dona, 50 talab yaxlitlangan`, `${roof} × ${cover.screws}`, 0, 50)] : []),
+        ...(pitched.gable ? [amount('Uchburchak devor (fronton)', pitched.gable, 'm²', `${pitched.gableCount} ta, stropilgacha`, pitched.gableCalc)] : []),
+        ...(['dormer', 'oyna', 'mori'] as const).flatMap((kind) => {
+          const own = things.filter((t) => t.kind === kind);
+          return own.length ? [amount(ROOF_ADDS[kind].name, own.length, 'dona', own.map((t) => `eni ${t.w} mm`).join(', '), COUNTED, 0)] : [];
+        }),
       ],
       steps: [
         'Mauerlatni belbog‘dan chiqqan ankerlarga torting: me’yor tom to‘sinlarini belbog‘ga ankerlashni talab qiladi (116-band).',
         'Yog‘ochni olovdan va chirishdan himoya qiluvchi suyuqlik bilan ishlang, namligi 20% dan oshmasin.',
-        `Plyonkani pastdan yuqoriga yoping, kontrobreshetka va obreshetkani qoqing. Birinchi obreshetkadan keyingi oraliq 300 mm, qolgani ${TIMBER.battenStep} mm.`,
+        `Plyonkani pastdan yuqoriga yoping, kontrobreshetka va obreshetkani qoqing. ${step ? `Obreshetka orasi ${cover.id === 'cherepitsa' ? 'birinchisidan keyin 300 mm, qolgani ' : ''}${step} mm` : 'Ustidan yaxlit taxta to‘shama va yumshoq qatlam yoziladi'}.`,
+        ...(gentle < cover.least - 0.05 ? [`${cover.name} uchun bu nishab yotiq: me’yorda kamida ${cover.least}° (${COVER_NORM}). Nishabni oshiring yoki boshqa qoplama tanlang.`] : []),
         'Me’yor stropil ustidan diagonal taxta qoqishni talab qiladi: zilzilada tomni bikir tutadi.',
         ...(pitched.gable ? ['Fronton devori 400 mm dan baland, shuning uchun u belbog‘ga ulangan temir-beton o‘zaklar bilan kuchaytiriladi (231-band).'] : []),
       ],

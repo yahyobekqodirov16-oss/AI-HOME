@@ -3,9 +3,11 @@
  * wall thickness and steps come from the house; sizes of the products (frames, layers) are usual ones, and the maker
  * measures the finished opening again. The drawings, the 3D pictures and the tables of the catalog all read this.
  */
-import { FRONT_LOOK, metres, openingTypes, type OpeningType } from './drawing.js';
+import { frontLook, metres, openingTypes, type OpeningType } from './drawing.js';
 import { formatNumber } from './format.js';
-import { archRise, frontOf, ENTRY_STEPS, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type HouseSpace } from './house-maker.js';
+import { finishAreas } from './house-lists.js';
+import { FINISHES, type FinishId } from './outside-look.js';
+import { archRise, ENTRY_STEPS, SLAB, STAIR, WALL, leavesOf, type House, type HouseGap, type HouseSpace } from './house-maker.js';
 import { FLOORS, by as chosen, lookOf } from './house-look.js';
 import { HOME_NORM, gapsOf } from './house-norms.js';
 import { BASE, PLATE, lintels, type Basis } from './house-stages.js';
@@ -301,10 +303,9 @@ function floorDetails(house: House): Detail[] {
     }),
   );
 }
-function wallDetail(house: House): Detail {
-  const { facade } = frontOf(house);
+function wallDetail(house: House, facade: FinishId, only: boolean): Detail {
   const brick = facade === 'gisht';
-  const { finish } = FRONT_LOOK[house.input.front];
+  const { finish } = frontLook(house);
   const layers: Layer[] = [
     ...(brick
       ? []
@@ -319,9 +320,9 @@ function wallDetail(house: House): Detail {
   ];
   const whole = layers.reduce((a, x) => a + x.thick, 0);
   return {
-    id: 'devor',
+    id: only ? 'devor' : `devor-${facade}`,
     kind: 'wall',
-    title: 'Tashqi devor qatlamlari',
+    title: only ? 'Tashqi devor qatlamlari' : `Tashqi devor qatlamlari: ${FINISHES.find((f) => f.id === facade)!.name.toLowerCase()}`,
     note: `Jami ${whole} mm, tashqaridan ichkariga`,
     layers,
     rows: layers.map((x) => row(x.name, `${x.thick} mm`, x.why, x.look === 'brick' ? 'aniq' : 'odatiy')),
@@ -339,7 +340,7 @@ export function details(house: House, scope: 'uy' | 'interyer' | 'eksteryer' = '
   const windows = types.filter((t) => t.kind === 'window').map((t) => windowDetail(house, t));
   const doors = types.filter((t) => t.kind !== 'window').map((t) => doorDetail(house, t));
   const steps = stairDetails(house);
-  const list = [...windows, ...doors, ...steps, ...floorDetails(house), wallDetail(house)];
+  const list = [...windows, ...doors, ...steps, ...floorDetails(house), ...[...finishAreas(house).keys()].map((f, _, all) => wallDetail(house, f, all.length === 1))];
   if (scope === 'interyer') return list.filter((d) => d.kind !== 'wall' && d.kind !== 'entrance' && d.type?.kind !== 'entry');
   if (scope === 'eksteryer') return list.filter((d) => d.kind === 'window' || d.type?.kind === 'entry' || d.kind === 'entrance' || d.kind === 'wall');
   return list;

@@ -5,7 +5,7 @@
  */
 import { columns, metres } from '../../shared/drawing.js';
 import { PLINTH, WALL, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
-import { BASE, BELT, CORE, FLAT, LINTEL, MESH, PLATE, ROW, TIMBER, carriers, cores, flatRoof, padBarCount, padWidth, pitchedRoof, trenchWidth } from '../../shared/house-stages.js';
+import { BASE, BELT, CORE, FLAT, LINTEL, MESH, PLATE, ROW, TIMBER, battenOf, carriers, cores, flatRoof, padBarCount, padWidth, pitchedRoof, trenchWidth } from '../../shared/house-stages.js';
 import type { StagePicture } from '../../shared/stage-pictures.js';
 import { APRON } from '../../shared/yard-things.js';
 import type { Stage, Look } from './stage.js';
@@ -477,7 +477,7 @@ function roof(house: House): CloseUp[] {
           const at = [[-eaves, under(-eaves)], [long, under(long)], [long - cut[0], under(long) + cut[1]], [-eaves, under(-eaves) + thick]] as [number, number][];
           st.inside(0, 0, z, 0, () => st.profile('wood', at, 50));
         }
-        for (let x = -eaves + 40; x < long; x += TIMBER.battenStep / k) st.tilted('batten', [x, under(x) + thick + 18, -330], [100, 32, depth - 60], [0, 0, Math.atan(slope)]);
+        for (let x = -eaves + 40; x < long; x += battenOf(house) / k) st.tilted('batten', [x, under(x) + thick + 18, -330], [100, 32, depth - 60], [0, 0, Math.atan(slope)]);
       },
       marks: [
         size(`Bostirma ${mm(eaves)}`, [-eaves, under(-eaves), 0], [0, under(-eaves), 0], [0, -260, 0]),
@@ -494,9 +494,9 @@ function roof(house: House): CloseUp[] {
       build: (st) => {
         const [w, d] = [2 * TIMBER.step + 300, 1500];
         for (let i = 0; i < 3; i++) st.box('wood', 125 + i * TIMBER.step, -200, -d, 50, 200, d);
-        for (let y = 100; y < d; y += TIMBER.battenStep) st.box('batten', 0, 0, -y - 100, w, 32, 100);
+        for (let y = 100; y < d; y += battenOf(house)) st.box('batten', 0, 0, -y - 100, w, 32, 100);
       },
-      marks: [size(`Stropil orasi ${mm(TIMBER.step)} gacha`, [150, 0, 0], [150 + TIMBER.step, 0, 0], [0, 0, 170]), size(`${TIMBER.battenStep} mm`, [2 * TIMBER.step + 300, 32, -150], [2 * TIMBER.step + 300, 32, -150 - TIMBER.battenStep], [170, 0, 0])],
+      marks: [size(`Stropil orasi ${mm(TIMBER.step)} gacha`, [150, 0, 0], [150 + TIMBER.step, 0, 0], [0, 0, 170]), size(`${battenOf(house)} mm`, [2 * TIMBER.step + 300, 32, -150], [2 * TIMBER.step + 300, 32, -150 - battenOf(house)], [170, 0, 0])],
     },
   ];
 }

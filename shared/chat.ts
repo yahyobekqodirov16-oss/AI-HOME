@@ -3,11 +3,48 @@ import { z } from 'zod';
 import { STYLES, photo, type ProjectInput } from './domain.js';
 import { setCount } from './house-edit.js';
 import { CEILINGS, FRONTS, bedroomCount, houseInput, makeHouse, type House, type HouseInput } from './house-maker.js';
+import { FENCES, FENCE_RANGE, GATES, withFence } from './fence-look.js';
+import { COLOUR_NAMES, COLOUR_WORDS, COVERS, FINISHES, ROOFS, ROOF_ADDS, ROOF_KINDS, MOST_ADDS, clampTo, withOutside, withRoof, withWall, type RoofAddKind } from './outside-look.js';
+import { PLOT_SHAPES, isRect, shapedPlot } from './plot-shape.js';
 import { THINGS, THING_KINDS } from './yard-things.js';
 
 export const CHAT_TEXT = 1000;
 /** How much of the talk goes along with a question. */
 export const CHAT_MEMORY = 12;
+
+const colourWord = z.enum(COLOUR_NAMES);
+/** The outside in words: the roof, the walls and their colours. */
+const lookWish = z
+  .object({
+    roof: z.enum(ROOF_KINDS),
+    /** Degrees. */
+    pitch: z.number().int().min(5).max(80),
+    cover: z.enum(COVERS.map((c) => c.id)),
+    roofColour: colourWord,
+    roofAdd: z.array(z.enum(Object.keys(ROOF_ADDS) as [RoofAddKind, ...RoofAddKind[]])).max(4),
+    finish: z.enum(FINISHES.map((f) => f.id)),
+    wallColour: colourWord,
+    frameColour: colourWord,
+    doorColour: colourWord,
+    porch: z.boolean(),
+  })
+  .partial();
+/** The shape of the plot, its fence and its gate in words. */
+const yardLookWish = z
+  .object({
+    plotShape: z.enum(PLOT_SHAPES.map((s) => s.id)),
+    fence: z.enum(FENCES.map((f) => f.id)),
+    fenceColour: colourWord,
+    /** Millimetres. */
+    fenceHeight: z.number().int().min(FENCE_RANGE[0]).max(FENCE_RANGE[1]),
+    gate: z.enum(GATES.map((g) => g.id)),
+    gateColour: colourWord,
+    gateRoof: z.boolean(),
+    gateSide: z.enum(['chap', 'ong']),
+  })
+  .partial();
+type LookWish = z.infer<typeof lookWish>;
+type YardLookWish = z.infer<typeof yardLookWish>;
 
 /** What the customer asked to change in the house. Only what was named is here. */
 export const houseWish = z.object({
@@ -21,15 +58,53 @@ export const houseWish = z.object({
   ceiling: houseInput.shape.ceiling,
   yardAdd: z.array(z.enum(THING_KINDS)).max(THING_KINDS.length).optional(),
   yardRemove: z.array(z.enum(THING_KINDS)).max(THING_KINDS.length).optional(),
+  look: lookWish.optional(),
+  yardLook: yardLookWish.optional(),
 });
 export type HouseWish = z.infer<typeof houseWish>;
 
 /** What was set by hand on one plan means nothing on another one. */
 const AFRESH = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, back: undefined, notchAt: undefined, size: undefined };
 
+function dressed(input: HouseInput, look: LookWish): HouseInput {
+  let own = input.outside;
+  const roof = {
+    ...(look.roof && { kind: look.roof, pitch: undefined, turn: undefined }),
+    ...(look.cover && { cover: look.cover }),
+    ...(look.roofColour && { colour: COLOUR_WORDS[look.roofColour] }),
+  };
+  if (Object.keys(roof).length) own = withRoof(own, roof);
+  const kind = look.roof ?? own?.roof?.kind ?? FRONTS.find((f) => f.id === input.front)!.roof;
+  if (look.pitch !== undefined && kind !== 'flat') own = withRoof(own, { pitch: clampTo(look.pitch, ROOFS[kind].range) });
+  if (look.finish || look.wallColour) own = withWall(own, 'hamma', { ...(look.finish && { finish: look.finish }), ...(look.wallColour && { colour: COLOUR_WORDS[look.wallColour] }) });
+  if (look.frameColour) own = withOutside(own, { frame: COLOUR_WORDS[look.frameColour] });
+  if (look.doorColour) own = withOutside(own, { door: COLOUR_WORDS[look.doorColour] });
+  if (look.porch !== undefined) own = withOutside(own, { porch: look.porch ? { depth: 1800 } : false });
+  if (look.roofAdd?.length) {
+    const house = makeHouse({ ...input, outside: own });
+    const was = own?.roof?.adds ?? [];
+    const front = was.filter((a) => a.side === 'old').length;
+    if (house) own = withRoof(own, { adds: [...was, ...look.roofAdd.map((k, i) => ({ kind: k, side: 'old' as const, at: Math.round(house.w * ([0.5, 0.2, 0.8, 0.35, 0.65][(front + i) % 5] ?? 0.5)) }))].slice(0, MOST_ADDS) });
+  }
+  return { ...input, outside: own };
+}
+function fenced(input: HouseInput, look: YardLookWish): HouseInput {
+  let yard = { ...input.yard };
+  if (look.plotShape) {
+    const corners = shapedPlot(look.plotShape, input.plotWidth * 1000, input.plotLength * 1000);
+    yard = { ...yard, corners: isRect(corners) ? undefined : corners };
+  }
+  const fence = { ...(look.fence && { kind: look.fence }), ...(look.fenceColour && { colour: COLOUR_WORDS[look.fenceColour] }), ...(look.fenceHeight && { height: look.fenceHeight }) };
+  if (Object.keys(fence).length) yard = { ...yard, fence: withFence(yard.fence, 'hamma', fence) };
+  const gate = { ...(look.gate && { style: look.gate, colour: undefined }), ...(look.gateColour && { colour: COLOUR_WORDS[look.gateColour] }), ...(look.gateRoof !== undefined && { roof: look.gateRoof }), ...(look.gateSide && { at: undefined }) };
+  if (Object.keys(gate).length) yard = { ...yard, entrance: { ...yard.entrance, ...gate } };
+  if (look.gateSide) yard = { ...yard, gate: look.gateSide };
+  return { ...input, yard };
+}
+
 /** The same house with the wish in it, or null when that does not fit. `base` is null when there is no house yet. */
 export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | null {
-  const { bedrooms, bathrooms, yardAdd = [], yardRemove = [], ...plain } = wish;
+  const { bedrooms, bathrooms, yardAdd = [], yardRemove = [], look, yardLook, ...plain } = wish;
   if (!base && !(wish.plotWidth && wish.plotLength)) return null;
   const start: HouseInput = base ?? { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
   const named = Object.fromEntries(Object.entries(plain).filter(([, v]) => v !== undefined)) as Partial<HouseInput>;
@@ -58,6 +133,10 @@ export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | n
     for (const kind of yardAdd) things[kind] ||= {};
     input = { ...input, yard: { ...input.yard, things } };
   }
+  // Another style starts with its own roof, walls and colours.
+  if (wish.front && wish.front !== start.front) input = { ...input, outside: undefined };
+  if (look) input = dressed(input, look);
+  if (yardLook) input = fenced(input, yardLook);
   return makeHouse(input);
 }
 
@@ -67,9 +146,13 @@ export function joinWishes(a: HouseWish, b: HouseWish): HouseWish {
   const yardAdd = [...new Set([...(a.yardAdd ?? []).filter((k) => !b.yardRemove?.includes(k)), ...(b.yardAdd ?? [])])];
   const yardRemove = [...new Set([...(a.yardRemove ?? []).filter((k) => !b.yardAdd?.includes(k)), ...(b.yardRemove ?? [])])];
   const { yardAdd: _a, yardRemove: _b, ...plain } = { ...a, ...b };
-  return { ...plain, ...(yardAdd.length && { yardAdd }), ...(yardRemove.length && { yardRemove }) };
+  const look = { ...a.look, ...b.look };
+  const yardLook = { ...a.yardLook, ...b.yardLook };
+  return { ...plain, ...(Object.keys(look).length && { look }), ...(Object.keys(yardLook).length && { yardLook }), ...(yardAdd.length && { yardAdd }), ...(yardRemove.length && { yardRemove }) };
 }
 export function wishText(wish: HouseWish): string {
+  const { look = {}, yardLook = {} } = wish;
+  const named = <T extends { id: string; name: string }>(list: readonly T[], id: string | undefined) => list.find((x) => x.id === id)?.name.toLowerCase();
   return [
     wish.plotWidth && wish.plotLength ? `yer ${wish.plotWidth} × ${wish.plotLength} m`.replaceAll('.', ',') : '',
     wish.plotWidth && !wish.plotLength ? `yer eni ${String(wish.plotWidth).replace('.', ',')} m` : '',
@@ -79,6 +162,24 @@ export function wishText(wish: HouseWish): string {
     wish.bathrooms ? `${wish.bathrooms} hammom` : '',
     wish.front ? `“${FRONTS.find((f) => f.id === wish.front)?.name}” ko‘rinish` : '',
     wish.ceiling ? `shift ${String(wish.ceiling / 1000).replace('.', ',')} m` : '',
+    look.roof ? `${ROOFS[look.roof].name.toLowerCase()} tom` : '',
+    look.pitch ? `tom qiyaligi ${look.pitch}°` : '',
+    look.cover ? `tomga ${named(COVERS, look.cover)}` : '',
+    look.roofColour ? `tom rangi ${look.roofColour}` : '',
+    look.roofAdd?.length ? `tomga ${look.roofAdd.map((k) => ROOF_ADDS[k].name.toLowerCase()).join(', ')}` : '',
+    look.finish ? `devor pardozi ${named(FINISHES, look.finish)}` : '',
+    look.wallColour ? `devor rangi ${look.wallColour}` : '',
+    look.frameColour ? `rom rangi ${look.frameColour}` : '',
+    look.doorColour ? `eshik rangi ${look.doorColour}` : '',
+    look.porch === undefined ? '' : look.porch ? 'ayvonli' : 'ayvonsiz',
+    yardLook.plotShape ? `yer shakli ${named(PLOT_SHAPES, yardLook.plotShape)}` : '',
+    yardLook.fence ? `hovli devori ${named(FENCES, yardLook.fence)}` : '',
+    yardLook.fenceColour ? `hovli devori rangi ${yardLook.fenceColour}` : '',
+    yardLook.fenceHeight ? `hovli devori ${String(yardLook.fenceHeight / 1000).replace('.', ',')} m` : '',
+    yardLook.gate ? `darvoza ${named(GATES, yardLook.gate)}` : '',
+    yardLook.gateColour ? `darvoza rangi ${yardLook.gateColour}` : '',
+    yardLook.gateRoof === undefined ? '' : yardLook.gateRoof ? 'darvoza usti tomli' : 'darvoza usti tomsiz',
+    yardLook.gateSide ? `darvoza ${yardLook.gateSide === 'ong' ? 'o‘ngda' : 'chapda'}` : '',
     wish.yardAdd?.length ? `hovliga ${names(wish.yardAdd)}` : '',
     wish.yardRemove?.length ? `hovlidan ${names(wish.yardRemove)} olinadi` : '',
   ]
