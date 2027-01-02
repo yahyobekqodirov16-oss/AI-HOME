@@ -3,6 +3,7 @@ import type { AdminOrder, CatalogOrder } from '../../shared/domain.js';
 import { makeHouse, type House } from '../../shared/house-maker.js';
 import type { Database } from '../db/client.js';
 import { catalogOrders, catalogPictures, users } from '../db/schema.js';
+import { forget, inGroups, keep, readFile, type Files } from './files.js';
 import type { CatalogScope, PictureSet } from '../scene/catalog.js';
 
 type Row = typeof catalogOrders.$inferSelect;
@@ -11,7 +12,8 @@ const OPEN = ['navbatda', 'chizilmoqda'] as const;
 const FORGOTTEN_MS = 60 * 60_000;
 /** The scenes need three.js, which the rest of the server does not. */
 const scenes = () => import('../scene/catalog.js');
-const waiting = and(isNull(catalogPictures.data), eq(catalogPictures.skipped, false));
+const missing = and(isNull(catalogPictures.data), isNull(catalogPictures.fileKey));
+const waiting = and(missing, eq(catalogPictures.skipped, false));
 
 const houseOf = (row: Pick<Row, 'house'>): House => {
   const house = makeHouse(row.house);
@@ -131,7 +133,7 @@ export type Job =
 export async function nextJob(db: Database, { now = new Date(), restart = false } = {}): Promise<Job | null> {
   // The computer has just been switched on: what it had taken before is not being drawn by anyone.
   // What did not come out then gets another chance.
-  if (restart) await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(isNull(catalogPictures.data));
+  if (restart) await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(missing);
   const orders = await db.select().from(catalogOrders).where(inArray(catalogOrders.status, [...OPEN])).orderBy(asc(catalogOrders.createdAt)).limit(20);
   for (const order of orders) {
     const own = eq(catalogPictures.orderId, order.id);
@@ -167,8 +169,11 @@ export async function nextJob(db: Database, { now = new Date(), restart = false 
 const setStatus = (db: Database, id: string, status: Row['status']) => db.update(catalogOrders).set({ status, updatedAt: new Date() }).where(eq(catalogOrders.id, id));
 
 const one = (order: string, name: string) => and(eq(catalogPictures.orderId, order), eq(catalogPictures.name, name));
-export async function savePicture(db: Database, order: string, name: string, data: Buffer): Promise<boolean> {
-  return (await db.update(catalogPictures).set({ data, skipped: false }).where(one(order, name)).returning({ name: catalogPictures.name })).length > 0;
+export async function savePicture(db: Database, order: string, name: string, data: Buffer, files: Files | null = null): Promise<boolean> {
+  const kept = await keep(files, 'katalog', data);
+  const saved = await db.update(catalogPictures).set({ ...kept, skipped: false }).where(one(order, name)).returning({ name: catalogPictures.name });
+  if (!saved.length) await forget(files, kept);
+  return saved.length > 0;
 }
 export async function skipPicture(db: Database, order: string, name: string): Promise<boolean> {
   return (await db.update(catalogPictures).set({ skipped: true }).where(one(order, name)).returning({ name: catalogPictures.name })).length > 0;
@@ -183,15 +188,24 @@ export type Finish = 'sent' | 'again' | 'failed' | 'waiting';
 /** A file as Telegram keeps it. */
 export type SentFile = { id: string; size: number };
 /** Makes the PDF of an order whose pictures are ready, gives it to `send`, and forgets the pictures. */
-export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer, part: CatalogScope) => Promise<SentFile | null>): Promise<Finish> {
+export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer, part: CatalogScope) => Promise<SentFile | null>, files: Files | null = null): Promise<Finish> {
   const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), inArray(catalogOrders.status, [...OPEN])));
   if (!order) return 'waiting';
   const rows = await db.select().from(catalogPictures).where(eq(catalogPictures.orderId, id));
-  if (rows.some((r) => !r.data && !r.skipped)) return 'waiting';
+  const drawn = (r: (typeof rows)[number]) => Boolean(r.data || r.fileKey);
+  if (rows.some((r) => !drawn(r) && !r.skipped)) return 'waiting';
+  // Before the try is counted: a storage that does not answer must not cost the order.
+  const pictures = await inGroups(rows.filter(drawn), async (r) => [r.name, await readFile(files, r)] as const);
+  const lost = pictures.filter(([, data]) => !data).map(([name]) => name);
+  if (lost.length) {
+    // Someone emptied the storage: these are drawn once more.
+    await db.update(catalogPictures).set({ fileKey: null, fileBytes: null, takenAt: null }).where(and(eq(catalogPictures.orderId, id), inArray(catalogPictures.name, lost)));
+    return 'again';
+  }
   await db.update(catalogOrders).set({ tries: order.tries + 1 }).where(eq(catalogOrders.id, id));
-  if (rows.filter((r) => !r.data).length > Math.max(1, rows.length * MOST_MISSING)) {
+  if (rows.filter((r) => !drawn(r)).length > Math.max(1, rows.length * MOST_MISSING)) {
     if (order.tries + 1 < MAX_TRIES) {
-      await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(and(eq(catalogPictures.orderId, id), isNull(catalogPictures.data)));
+      await db.update(catalogPictures).set({ takenAt: null, skipped: false }).where(and(eq(catalogPictures.orderId, id), missing));
       return 'again';
     }
     await setStatus(db, id, 'xato');
@@ -200,10 +214,10 @@ export async function finishOrder(db: Database, id: string, send: (userId: numbe
   }
   const house = houseOf(order);
   const [{ renderHousePdf }, { pictureMarks }] = await Promise.all([import('../pdf/house.js'), scenes()]);
-  const files = Object.fromEntries(rows.flatMap((r) => (r.data ? [[r.name, r.data]] : [])));
+  const drawings = Object.fromEntries(pictures.flatMap(([name, data]) => (data ? [[name, data]] : [])));
   let status: Row['status'] = 'yuborildi';
   try {
-    const file = await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part), order.part);
+    const file = await send(order.userId, house, await renderHousePdf(house, { files: drawings, marks: pictureMarks(house, order.part) }, order.part), order.part);
     if (file) await db.update(catalogOrders).set({ fileId: file.id, fileSize: file.size }).where(eq(catalogOrders.id, id));
   } catch (error) {
     // The customer blocked the bot, or the numbers do not agree: asking again would not help. Anything else is tried again later, a few times.

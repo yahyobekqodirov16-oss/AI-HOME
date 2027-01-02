@@ -6,6 +6,7 @@ import { loadEnv } from './env.js';
 import { renderCatalogPdf } from './pdf/catalog.js';
 import { geminiChat } from './services/chat.js';
 import { geminiDesigner } from './services/design.js';
+import { s3Files } from './services/files.js';
 import { geminiKeys } from './services/gemini.js';
 import { chatAnswers } from './services/talk.js';
 import { geminiAnalyser } from './services/vision.js';
@@ -19,5 +20,6 @@ export function buildApp() {
   const chat = gemini && geminiChat(gemini, env.GEMINI_MODEL);
   const answer = chatAnswers(db, chat, env.DAILY_CHAT_LIMIT);
   const bot = createBot({ env, db, analyse, answer: chat && answer, renderPdf: renderCatalogPdf });
-  return createApp({ env, db, bot, design, answer, defer: waitUntil });
+  const files = env.FILES ? s3Files(env.FILES, env.FILES_FOLDER) : null;
+  return createApp({ env, db, files, bot, design, answer, defer: waitUntil });
 }

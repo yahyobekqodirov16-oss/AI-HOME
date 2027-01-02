@@ -67,7 +67,7 @@ const Sections = () => (
   <>
     <Group title="Mijozlar va tizim">
       <NavRow to="customers" title="Mijozlar" about="Qidirish, buyurtma va arizalari" />
-      <NavRow to="limits" title="Limitlar" about="Neon baza, Gemini AI, Vercel, kompyuter" />
+      <NavRow to="limits" title="Limitlar" about="Neon baza, rasmlar ombori, Gemini AI, Vercel, kompyuter" />
       <NavRow to="stats" title="Statistika" about="Mijozlar qayerdan kelgani" />
     </Group>
     <Group title="Narxlar">

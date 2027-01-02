@@ -85,9 +85,20 @@ Miqdor va narxni faqat `shared/estimate.ts` hisoblaydi, sun'iy intellekt ularga 
    - `BOT_TOKEN`: bot tokeni, faqat Production uchun.
    - `ADMIN_TELEGRAM_IDS`: narxlarni tahrirlaydigan va arizalarni oladigan odamning Telegram ID raqami. Botga `/id` yozsangiz, u raqamni aytadi. Ariza xabari kelishi uchun admin ham botda /start bosgan bo'lishi kerak.
    - `GEMINI_API_KEY`: ixtiyoriy, AI dizayner va rasm tahlili uchun. Yana kalit qo'shish: `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3` va hokazo. Birining limiti tugasa yoki kalit ishlamasa, ilova keyingisiga o'tadi. Google limitni loyihaga hisoblaydi, bitta loyihadagi kalitlarning limiti umumiy.
+   - `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: ixtiyoriy, rasmlar ombori (pastda).
 4. Qayta deploy qiling. Jadvallar, namuna narxlar, bot webhook'i va menyu tugmasi yig'ilish paytida o'zi sozlanadi (`scripts/vercel-prepare.ts`).
 
 Vercel'ning bepul Hobby tarifi faqat notijorat foydalanish uchun. Pul ishlay boshlasangiz, Pro tarifi kerak.
+
+## Rasmlar ombori (Cloudflare R2)
+
+Katalog renderlari va mijozlar fikridagi rasmlar Neon'ga emas, S3 tilida gaplashadigan omborga yoziladi (`server/services/files.ts`). Video va tayyor PDF avvalgidek Telegram'da turadi.
+
+1. Cloudflare'da R2 ni yoqing (bepul qismi 10 GB, lekin karta so'raydi) va yopiq bucket oching, masalan `ai-home`. Uni ommaga ochmang: rasmni ilovaning o'zi beradi.
+2. R2, Manage API tokens, Create: ruxsat "Object Read & Write", faqat shu bucket uchun.
+3. Chiqqan to'rtta qiymatni Vercel'ga kiriting va qayta deploy qiling.
+
+Kalitlar yo'q bo'lsa yoki ombor javob bermasa, rasm bazada kutib turadi va keyin o'zi ko'chadi (`tidyFiles`). Ko'chish va keraksiz fayllarni o'chirish admin Limitlar sahifasini ochganda yoki chizadigan kompyuter navbatni so'raganda bo'ladi. Qator qanday yo'l bilan o'chsa ham, fayl kaliti trigger orqali `old_files` jadvaliga tushadi, shuning uchun omborda egasiz rasm qolmaydi.
 
 ## Kompyuterda ishlash
 

@@ -77,11 +77,14 @@ import { cancelOrder, createOrder, finishOrder, lastOrder, orderFile, ownOrders,
 import { adminLimits, customerPage, listCustomers } from './services/customers.js';
 import { takeQuota } from './services/usage.js';
 import { findUser, upsertUser, type UserRow } from './services/users.js';
+import { forget, keep, readFile, tidyFiles, type Files } from './services/files.js';
 import { finishLogin, startLogin } from './services/web-login.js';
 
 export interface AppDeps {
   env: Env;
   db: Database;
+  /** null without its keys: pictures stay in the database. */
+  files?: Files | null;
   bot: AppBot;
   /** null without a Gemini key: simple rules choose instead. */
   design?: ChooseDesign | null;
@@ -118,9 +121,12 @@ const idParam = z.object({ id: z.uuid('Bunday loyiha topilmadi') });
 /** A price typed in by an admin no longer is the one from the web page. */
 const NO_SOURCE = { product: '', note: '', sourceUrl: '', priceFrom: false, undated: false };
 
-export function createApp({ env, db, bot, design = null, answer, defer }: AppDeps) {
+export function createApp({ env, db, files = null, bot, design = null, answer, defer }: AppDeps) {
   const app = new Hono<Bindings>().basePath('/api');
   const isAdmin = (id: number) => env.ADMIN_TELEGRAM_IDS.includes(id);
+  const tidied = () => tidyFiles(db, files).catch((error: unknown) => console.error('Files were not tidied:', error));
+  /** After anything that may leave files behind. */
+  const tidy = () => files && defer(tidied());
   const sessionUser = (row: UserRow): SessionUser => ({ telegramId: row.telegramId, firstName: row.firstName, isAdmin: isAdmin(row.telegramId) });
 
   app.onError((error, c) => {
@@ -177,7 +183,13 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     }
     const update = await c.req.json<Update>();
     // Telegram repeats an update that is answered slowly, so answer first.
-    defer(bot.handle(update).catch((error: unknown) => console.error('Update failed:', update.update_id, error)));
+    defer(
+      bot
+        .handle(update)
+        .catch((error: unknown) => console.error('Update failed:', update.update_id, error))
+        // The customer's photos go together with the rest of their data.
+        .then(() => (update.callback_query?.data === 'wipe:yes' ? tidied() : undefined)),
+    );
     return c.json({ ok: true });
   });
 
@@ -384,6 +396,7 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
   app.get('/houses/orders/last', auth, async (c) => c.json(await lastOrder(db, c.get('userId'))));
   app.delete('/houses/orders/:id', auth, check('param', idParam), async (c) => {
     if (!(await cancelOrder(db, c.get('userId'), c.req.valid('param').id))) throw ApiError.notFound('Bunday buyurtma topilmadi');
+    tidy();
     return c.body(null, 204);
   });
 
@@ -395,7 +408,10 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
   const picture = z.object({ id: z.uuid(), name: z.string().regex(PICTURE_NAME) });
   app.post('/worker/next', worker, async (c) => {
     const job = await nextJob(db, { restart: c.req.query('restart') === '1' });
-    if (!job) return c.body(null, 204);
+    if (!job) {
+      tidy();
+      return c.body(null, 204);
+    }
     if (job.kind === 'finish') return c.json(job);
     const { make, ...rest } = job;
     const { scene, shots } = await make();
@@ -414,7 +430,7 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     const data = Buffer.from(await c.req.arrayBuffer());
     if (data[0] !== 0xff || data[1] !== 0xd8) throw ApiError.badRequest('bad_picture', 'JPEG kerak');
     // The customer may have cancelled meanwhile.
-    return c.json({ kept: await savePicture(db, id, name, data) });
+    return c.json({ kept: await savePicture(db, id, name, data, files) });
   });
   app.delete('/worker/orders/:id/:name', worker, check('param', picture), async (c) => {
     const { id, name } = c.req.valid('param');
@@ -422,7 +438,8 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
   });
   app.post('/worker/orders/:id/finish', worker, check('param', idParam), async (c) => {
     const { id } = c.req.valid('param');
-    const end = await finishOrder(db, id, (userId, house, pdf, part) => bot.sendHouse(userId, house, pdf, part));
+    const end = await finishOrder(db, id, (userId, house, pdf, part) => bot.sendHouse(userId, house, pdf, part), files);
+    tidy();
     if (end === 'failed')
       defer(
         bot
@@ -480,8 +497,12 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     const { stage, photo } = c.req.valid('json');
     const data = Buffer.from(photo.slice(photo.indexOf(',') + 1), 'base64');
     if (data[0] !== 0xff || data[1] !== 0xd8) throw ApiError.badRequest('bad_photo', 'Rasm o‘qilmadi, boshqasini tanlang');
-    const added = await addStoryFile(db, c.req.valid('param').id, { kind: 'rasm', stage, data }, isAdmin(c.get('userId')));
-    if (!added) throw ApiError.badRequest('enough_photos', 'Rasmlar yetarli, avval bittasini o‘chiring');
+    const kept = await keep(files, 'fikr', data);
+    const added = await addStoryFile(db, c.req.valid('param').id, { kind: 'rasm', stage, ...kept }, isAdmin(c.get('userId')));
+    if (!added) {
+      await forget(files, kept);
+      throw ApiError.badRequest('enough_photos', 'Rasmlar yetarli, avval bittasini o‘chiring');
+    }
     return c.json({ ok: true }, 201);
   });
   app.post('/stories/:id/video-target', auth, check('param', idParam), async (c) => {
@@ -490,6 +511,7 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
   });
   app.delete('/stories/:id', auth, editStory, check('param', idParam), async (c) => {
     await deleteStory(db, c.req.valid('param').id);
+    tidy();
     return c.body(null, 204);
   });
   app.delete(
@@ -500,6 +522,7 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     async (c) => {
       const { id, file } = c.req.valid('param');
       await deleteStoryFile(db, id, file);
+      tidy();
       return c.body(null, 204);
     },
   );
@@ -510,7 +533,8 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     // Only approved files may stay in the shared cache, and not for long: permission can be taken back.
     c.header('Cache-Control', file.status === 'chiqdi' ? 'public, max-age=3600, s-maxage=3600' : 'private, no-store');
     c.header('X-Content-Type-Options', 'nosniff');
-    if (file.data) return c.body(new Uint8Array(file.data), 200, { 'Content-Type': 'image/jpeg' });
+    const photo = await readFile(files, file);
+    if (photo) return c.body(new Uint8Array(photo), 200, { 'Content-Type': 'image/jpeg' });
     if (!file.fileId) throw ApiError.notFound('Topilmadi');
     const asked = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('Range') ?? '');
     const from = Number(asked?.[1] ?? 0);
@@ -557,14 +581,16 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     if (!page) throw ApiError.notFound('Mijoz topilmadi');
     return c.json(page);
   });
-  app.get('/admin/limits', async (c) =>
-    c.json(
+  app.get('/admin/limits', async (c) => {
+    tidy();
+    return c.json(
       await adminLimits(db, {
+        storage: files !== null,
         ai: { model: env.GEMINI_MODEL, keys: env.GEMINI_API_KEYS.length },
         perCustomer: { ai: env.DAILY_AI_LIMIT, chat: env.DAILY_CHAT_LIMIT, catalog: env.DAILY_CATALOG_LIMIT, pdf: PDFS_PER_DAY },
       }),
-    ),
-  );
+    );
+  });
   app.get('/admin/leads', async (c) => c.json(await listLeads(db)));
   app.get('/admin/leads/:id/project', check('param', idParam), async (c) => {
     const project = await leadProject(db, c.req.valid('param').id);

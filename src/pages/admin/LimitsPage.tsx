@@ -9,6 +9,8 @@ const MB = 1024 * 1024;
 const megabytes = (bytes: number) => `${formatNumber(bytes / MB, bytes < 10 * MB ? 1 : 0)} MB`;
 /** Free plan of Neon, https://neon.com/docs/introduction/plans ; read 2026-12-30. */
 const NEON = { bytes: 1024 * MB, hours: 100, transferGb: 5 };
+/** Free part of Cloudflare R2, https://developers.cloudflare.com/r2/pricing/ ; read 2027-01-02. */
+const R2_GB = 10;
 /** Hobby plan of Vercel, https://vercel.com/docs/plans/hobby ; read 2026-12-30. */
 const VERCEL = [
   ['Protsessor vaqti', '4 soat'],
@@ -69,11 +71,11 @@ export function LimitsPage() {
   const { data, error, reload } = useAsync(api.adminLimits, 'limits');
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!data) return <Loading />;
-  const { database, ai, perCustomer, drawing } = data;
+  const { database, storage, ai, perCustomer, drawing } = data;
   const part = database.bytes / NEON.bytes;
   return (
     <Page title="Limitlar" about="Ilova o‘zi o‘lchay olganlari raqam bilan, qolgani xizmatning o‘z sahifasida.">
-      {part > NEAR && <Notice title="Baza to‘lib boryapti">Eski ma’lumotni tozalash yoki Neon tarifini oshirish kerak.</Notice>}
+      {part > NEAR && <Notice title="Baza to‘lib boryapti">Eski ma’lumotni tozalash yoki Neon tarifini oshirish kerak.{!storage.on && ' Avval rasmlar omborini ulang.'}</Notice>}
       <div className="tiles">
         <Service
           title="Neon baza"
@@ -94,6 +96,20 @@ export function LimitsPage() {
             .map((t) => (
               <Row key={t.name} name={TABLES[t.name] ?? 'Boshqa'} value={megabytes(t.bytes)} />
             ))}
+        </Service>
+        <Service
+          title="Rasmlar ombori"
+          link={['Cloudflare’da ko‘rish', 'https://dash.cloudflare.com/?to=/:account/r2/overview']}
+          note={
+            storage.on
+              ? `Katalog va mijozlar rasmlari shu yerda turadi, Neon’dan joy va trafik olmaydi. Bepul qismi: ${R2_GB} GB.`
+              : 'Hozir rasmlar Neon bazada turibdi. Cloudflare R2 kalitlari Vercel’ga kiritilgach, ular o‘zi ko‘chadi.'
+          }
+        >
+          <Row name="Holati" value={storage.on ? 'Ulangan' : 'Ulanmagan'} />
+          {(storage.on || storage.files > 0) && (
+            <Row name="Band joy" about={`${storage.files} ta rasm`} value={`${megabytes(storage.bytes)} / ${R2_GB} GB`} />
+          )}
         </Service>
         <Service
           title="Gemini AI"
@@ -135,7 +151,7 @@ export function LimitsPage() {
           <Row name="PDF" about={`Bugun hammadan ${data.today.pdf} ta`} value={`${perCustomer.pdf} ta`} />
         </Service>
         <Service title="Notion">
-          <Row name="Ilovaga ulanmagan" about="Hamma ma’lumot Neon bazada turadi, shuning uchun limiti yo‘q" value="" />
+          <Row name="Ilovaga ulanmagan" about="Ma’lumotlar Neon’da turadi, shuning uchun limiti yo‘q" value="" />
         </Service>
       </div>
     </Page>

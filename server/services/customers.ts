@@ -1,8 +1,8 @@
-import { and, count, desc, eq, gte, ilike, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, ilike, or, sql, sum } from 'drizzle-orm';
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { AdminLimits, Customer, CustomerPage } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
-import { catalogOrders, catalogPictures, leads, projects, usageEvents, users } from '../db/schema.js';
+import { catalogOrders, catalogPictures, leads, projects, storyMedia, usageEvents, users } from '../db/schema.js';
 import { listOrders } from './orders.js';
 import { tashkentDayStart } from './usage.js';
 
@@ -83,12 +83,12 @@ export async function customerPage(db: Database, id: number, now = new Date()): 
 
 export async function adminLimits(
   db: Database,
-  set: { ai: { model: string; keys: number }; perCustomer: AdminLimits['perCustomer'] },
+  set: { storage: boolean; ai: { model: string; keys: number }; perCustomer: AdminLimits['perCustomer'] },
   now = new Date(),
 ): Promise<AdminLimits> {
   const day = tashkentDayStart(now);
   const month = new Date(now.getTime() - 30 * 86_400_000);
-  const [size, tables, used, orders, [drawing]] = await Promise.all([
+  const [size, tables, used, orders, [drawing], ...stored] = await Promise.all([
     db.execute<{ bytes: string }>(sql`select pg_database_size(current_database()) as bytes`),
     db.execute<{ name: string; bytes: string }>(
       sql`select relname as name, pg_total_relation_size(relid) as bytes from pg_stat_user_tables where schemaname = 'public' order by 2 desc limit 5`,
@@ -101,15 +101,17 @@ export async function adminLimits(
     db.select({ status: catalogOrders.status, n: count() }).from(catalogOrders).where(gte(catalogOrders.updatedAt, month)).groupBy(catalogOrders.status),
     db
       .select({
-        waiting: sql<number>`count(*) filter (where ${catalogPictures.data} is null and not ${catalogPictures.skipped})`.mapWith(Number),
+        waiting: sql<number>`count(*) filter (where ${catalogPictures.data} is null and ${catalogPictures.fileKey} is null and not ${catalogPictures.skipped})`.mapWith(Number),
         lastTaken: sql<string | null>`to_char(max(${catalogPictures.takenAt}) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
       })
       .from(catalogPictures),
+    ...[catalogPictures, storyMedia].map((t) => db.select({ files: count(t.fileKey), bytes: sum(t.fileBytes).mapWith(Number) }).from(t)),
   ]);
   const use = (kind: string) => used.find((u) => u.kind === kind) ?? { month: 0, today: 0 };
   const made = (status: string) => orders.find((o) => o.status === status)?.n ?? 0;
   return {
     database: { bytes: Number(size.rows[0]?.bytes ?? 0), tables: tables.rows.map((t) => ({ name: t.name, bytes: Number(t.bytes) })) },
+    storage: { on: set.storage, files: stored.reduce((n, [s]) => n + (s?.files ?? 0), 0), bytes: stored.reduce((n, [s]) => n + (s?.bytes ?? 0), 0) },
     ai: { ...set.ai, today: use('ai').today, month: use('ai').month },
     chat: { today: use('chat').today, month: use('chat').month },
     perCustomer: set.perCustomer,
