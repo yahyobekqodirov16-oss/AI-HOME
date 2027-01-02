@@ -1083,7 +1083,7 @@ a.button {
   overflow: hidden;
   background: var(--surface);
 }
-div.view3d[role='img'] {
+div.view3d.outside {
   height: min(48vh, 420px);
   touch-action: pan-y;
 }
@@ -1092,6 +1092,78 @@ div.view3d[role='img'] {
   width: 100%;
   height: 100%;
   border: 0;
+}
+.grip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.grip::before {
+  content: '↕';
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--on-brand);
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--on-brand);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: var(--shadow);
+}
+.grip.x::before {
+  content: '↔';
+}
+.grip.y::before {
+  content: '⤢';
+}
+.grip[hidden] {
+  display: none;
+}
+.picks.roofs {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.roofs svg {
+  justify-self: center;
+  width: 56px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.swatch.mix {
+  position: relative;
+  cursor: pointer;
+}
+.swatch.mix[data-on] {
+  border-color: var(--brand);
+}
+.swatch.mix i {
+  background: conic-gradient(#d0564a, #d9a441, #6fa05a, #4a8fa8, #6a62b0, #c25b92, #d0564a);
+}
+.swatch.mix input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.chip.bad {
+  border-color: var(--error);
+  color: var(--error);
 }
 .view3d .center {
   position: absolute;
@@ -2154,7 +2226,7 @@ progress.wide::-moz-progress-bar {
     position: sticky;
     top: calc(16px + var(--head));
   }
-  .side-by-side div.view3d[role='img'] {
+  .side-by-side div.view3d.outside {
     height: max(400px, calc(100vh - 400px));
   }
   .editor.side-by-side svg[role='group'],
@@ -2862,6 +2934,15 @@ progress.wide::-moz-progress-bar {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
+.work .outside-editor > .side-part:first-child {
+  display: contents;
+}
+.work .outside-editor .view3d.outside {
+  position: sticky;
+  top: var(--head);
+  z-index: 2;
+  height: min(38vh, 330px);
+}
 .work .side-by-side > :first-child {
   position: static;
   box-shadow: none;
@@ -3121,6 +3202,34 @@ body:has(:is(.chat-panel, .pdf-view, .scrim)) {
   }
 }
 
+/* The house stays in sight while its roof, walls and colours are changed under it. */
+@media (max-width: 899px) {
+  .outside-editor > .side-part:first-child {
+    display: contents;
+  }
+  .outside-editor .view3d.outside {
+    position: sticky;
+    top: var(--head);
+    z-index: 2;
+    height: min(38vh, 330px);
+  }
+}
+
+/* The outline of the plot while its corner is pulled. */
+.plot-line {
+  fill: var(--brand-soft);
+  fill-opacity: 0.5;
+  stroke: var(--brand);
+  stroke-dasharray: 600 400;
+}
+.plot-line.bad {
+  fill: var(--error-soft);
+  stroke: var(--error);
+}
+
+.self-start {
+  justify-self: start;
+}
 /* A PDF read inside the app. */
 .pdf-view {
   position: fixed;

@@ -2,8 +2,13 @@ import { Plus, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { buildingAmounts, buildingSheet, planOf } from '../../../shared/buildings.js';
-import { metres, placeOnPlot, sizeText } from '../../../shared/drawing.js';
-import { FRONTS, makeHouse, type House, type HouseInput, type YardWish } from '../../../shared/house-maker.js';
+import { metres, sizeText } from '../../../shared/drawing.js';
+import { formatNumber } from '../../../shared/format.js';
+import { FRONTS, makeHouse, plotSotix, type House, type HouseInput, type YardWish } from '../../../shared/house-maker.js';
+import { FENCES, FENCE_COLOURS, FENCE_RANGE, GATES, GATE_COLOURS, GATE_RANGE, GATE_USUAL, fenceWish, withFence, type EntranceWish } from '../../../shared/fence-look.js';
+import { SIDES_BY_NAME } from '../../../shared/outside-look.js';
+import { reshapePlot, withSide, type PlotEdit } from '../../../shared/plot-edit.js';
+import { MOST_CORNERS, PLOT_SHAPES, cornersProblem, edgesOf, settleCorners, shapedPlot, type Corner, type PlotSide } from '../../../shared/plot-shape.js';
 import { plotShapes } from '../../../shared/system-drawings.js';
 import { CAR_BODIES, CAR_COLOURS, CAR_NAMES, CAR_PAINT } from '../../../shared/car-shape.js';
 import { SIZE_STEP, THINGS, THING_KINDS, isBuilding, isExtra, sized, type Building, type ThingKind } from '../../../shared/yard-things.js';
@@ -11,6 +16,8 @@ import { makeYard, yardRules, type Yard } from '../../../shared/yard.js';
 import { Outside3D } from '../../components/House3D.js';
 import { SheetCard, drawShape } from '../../components/SheetSvg.js';
 import { SizeSlider } from '../../components/SizeSlider.js';
+import { Stepper } from '../../components/Stepper.js';
+import { Colours } from './OutsideEditor.js';
 import { Group, NavRow, Notice, Page, Segments } from '../../components/ui.js';
 import { OrderPage } from './CatalogPage.js';
 import { buildingKey } from '../../lib/projects.js';
@@ -43,7 +50,7 @@ export function PlotPage() {
           <p className="muted inset">Barmoq bilan aylantiring, ikki barmoq bilan yaqinlashtiring.</p>
         </>
       ) : (
-        <YardEditor house={house} yard={yard} change={(next) => change({ yard: next })} />
+        <YardEditor house={house} yard={yard} change={(next, plot) => change({ yard: next, ...plotText(plot) })} />
       )}
       <Distances house={house} yard={yard} />
       <Group title="Yer va uy">
@@ -91,11 +98,29 @@ function Distances({ house, yard }: { house: House; yard: Yard }) {
   );
 }
 
-export function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; change: (yard: YardWish | undefined) => void }) {
+/** The sizes of the plot as they are typed. */
+export const plotText = (plot?: Plot) => (plot ? { plotWidth: String(plot.plotWidth).replace('.', ','), plotLength: String(plot.plotLength).replace('.', ',') } : {});
+type Plot = Pick<PlotEdit, 'plotWidth' | 'plotLength'>;
+type Part = 'narsa' | 'shakl' | 'darvoza' | 'devor';
+const PARTS = [
+  ['narsa', 'Hovlida'],
+  ['shakl', 'Yer'],
+  ['darvoza', 'Darvoza'],
+  ['devor', 'Devor'],
+] as const satisfies readonly (readonly [Part, string])[];
+export function YardEditor({ house, yard: now, change }: { house: House; yard: Yard; change: (yard: YardWish | undefined, plot?: Plot) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const [picked, setPicked] = useState<Thing | null>(null);
   const [live, setLive] = useState<YardWish | null>(null);
-  const [past, setPast] = useState<(YardWish | undefined)[]>([]);
+  const [past, setPast] = useState<{ yard: YardWish | undefined; plot: Plot }[]>([]);
+  const [part, setPart] = useState<Part>('narsa');
+  const [side, setSide] = useState<PlotSide | 'hamma'>('hamma');
+  /** The outline while a corner is pulled. */
+  const [pulled, setPulled] = useState<Corner[] | null>(null);
+  const [edge, setEdge] = useState<number | null>(null);
+  const [corner, setCorner] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const pull = useRef<{ kind: 'burchak' | 'darvoza' | 'eshikcha'; index: number; dx: number; dy: number; from: Corner[] } | null>(null);
   const drag = useRef<{ kind: Thing; dx: number; dy: number; moved: boolean } | null>(null);
   const wish = house.input.yard ?? {};
   const shown = useMemo(() => (live ? withYard(house, live) : house), [house, live]);
@@ -104,18 +129,30 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
   const spots = [{ kind: 'uy' as const, ...yard.house }, ...yard.spots];
   const chosen = spots.find((s) => s.kind === picked);
 
-  const commit = (next: YardWish) => {
-    setPast([...past.slice(-30), house.input.yard]);
+  const commit = (next: YardWish, plot?: Plot) => {
+    setPast([...past.slice(-30), { yard: house.input.yard, plot: { plotWidth: house.input.plotWidth, plotLength: house.input.plotLength } }]);
     setLive(null);
-    change(next);
+    setProblem(null);
+    change(next, plot);
   };
+  const reshape = (points: Corner[]) => {
+    setPulled(null);
+    const edit = reshapePlot(house, points);
+    if (typeof edit === 'string') return setProblem(edit);
+    commit(edit.yard, { plotWidth: edit.plotWidth, plotLength: edit.plotLength });
+  };
+  const corners = pulled ?? yard.corners;
+  const entrance = wish.entrance ?? {};
+  const setGate = (more: EntranceWish) => commit({ ...wish, entrance: { ...entrance, ...more } });
+  const setFence = (more: Parameters<typeof withFence>[2]) => commit({ ...wish, fence: withFence(wish.fence, side, more) });
   const setThing = (kind: ThingKind, value: Things[ThingKind]) => commit({ ...wish, things: { ...wish.things, [kind]: value } });
   const garage = yard.sheds.some((s) => s.kind === 'garaj');
   /** A garage stands where the canopy would. */
   const has = (kind: ThingKind) => (kind === 'avto' && garage ? false : wish.things?.[kind] === undefined ? THINGS[kind].auto : wish.things[kind] !== false);
   const own = (kind: ThingKind) => wish.things?.[kind] || {};
 
-  const margin = 1200;
+  // Room around the plot to pull its corners outwards.
+  const margin = part === 'shakl' ? Math.max(4000, W * 0.14) : 1200;
   const view = { x: -margin, y: -margin, w: W + 2 * margin, h: D + yard.street.garden + yard.street.walk + 2 * margin };
   const u = view.w / 360;
   const point = (event: PointerEvent): { x: number; y: number } => {
@@ -128,7 +165,29 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
     drag.current = { kind, dx: p.x - x, dy: p.y - y, moved: false };
     setPicked(kind);
   };
+  const pullFrom = (kind: 'burchak' | 'darvoza' | 'eshikcha', index: number, x: number, y: number, from: Corner[] = yard.corners) => (event: PointerEvent<SVGElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const p = point(event);
+    pull.current = { kind, index, dx: p.x - x, dy: p.y - y, from };
+    if (kind === 'burchak') {
+      setCorner(index);
+      setEdge(null);
+    }
+  };
   const move = (event: PointerEvent) => {
+    const q = pull.current;
+    if (q) {
+      const p = point(event);
+      let [x, y] = [Math.round((p.x - q.dx) / 100) * 100, Math.round((p.y - q.dy) / 100) * 100];
+      if (q.kind !== 'burchak') return setLive({ ...wish, entrance: { ...entrance, [q.kind === 'darvoza' ? 'at' : 'wicketAt']: Math.max(0, x) } });
+      // In line with its neighbours where it is nearly so.
+      const n = q.from.length;
+      for (const k of [q.from[(q.index + 1) % n]!, q.from[(q.index + n - 1) % n]!]) {
+        if (Math.abs(k[0] - x) < 5 * u) x = k[0];
+        if (Math.abs(k[1] - y) < 5 * u) y = k[1];
+      }
+      return setPulled(q.from.map((c, i): Corner => (i === q.index ? [x, y] : c)));
+    }
     const d = drag.current;
     if (!d) return;
     const p = point(event);
@@ -141,6 +200,13 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
     setLive(d.kind === 'uy' ? { ...wish, home: { x, y } } : { ...wish, things: { ...wish.things, [d.kind]: { ...own(d.kind), x, y } } });
   };
   const release = () => {
+    const q = pull.current;
+    pull.current = null;
+    if (q) {
+      if (pulled) reshape(pulled);
+      else if (live) commit(live);
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d?.moved || !live) return;
@@ -158,11 +224,18 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
     setThing(chosen.kind, { ...own(chosen.kind), x: to(chosen.x + (chosen.w - chosen.d) / 2), y: to(chosen.y + (chosen.d - chosen.w) / 2), turn: ((angle + 90) % 360) as 0 | 90 | 180 | 270 });
   };
   const undo = () => {
-    change(past.at(-1));
+    const last = past.at(-1)!;
+    change(last.yard, last.plot);
+    setProblem(null);
+    setCorner(null);
+    setEdge(null);
     setPast(past.slice(0, -1));
   };
-  const side = yard.gates.find((g) => g.kind === 'darvoza');
-  const gateSide = wish.gate ?? (placeOnPlot(house).right >= placeOnPlot(house).x ? 'ong' : 'chap');
+  const gate = yard.gates.find((g) => g.kind === 'darvoza');
+  const wicket = yard.gates.find((g) => g.kind === 'eshikcha')!;
+  const edges = edgesOf(corners);
+  const fence = fenceWish(wish.fence, side === 'hamma' ? 'old' : side);
+  const wrong = pulled ? cornersProblem(settleCorners(pulled).corners) : null;
   const line = (x1: number, y1: number, x2: number, y2: number) =>
     Math.hypot(x2 - x1, y2 - y1) < 300 ? null : (
       <g key={`${x1} ${y1} ${x2} ${y2}`} className="dim on" strokeWidth={u}>
@@ -194,12 +267,12 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
   return (
     <div className="editor side-by-side">
       <div className="editor-paper">
-        <svg ref={svg} className="on-plot" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Hovli rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), setLive(null))}>
+        <svg ref={svg} className="on-plot" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Hovli rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), (pull.current = null), setPulled(null), setLive(null))}>
           <g>{plotShapes(yard).map(drawShape)}</g>
           <text x={W / 2} y={D + yard.street.garden + yard.street.walk * 0.75} fontSize={11 * u} textAnchor="middle">
             Ko‘cha
           </text>
-          {spots.map((s) => {
+          {part === 'narsa' && spots.map((s) => {
             const name = s.kind === 'uy' ? 'Uy' : THINGS[s.kind].name;
             const grow = Math.max(0, (34 * u - Math.min(s.w, s.d)) / 2);
             const size = Math.min(12 * u, s.w / (name.length * 0.62), s.d * 0.7);
@@ -223,15 +296,83 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
               </g>
             );
           })}
-          {chosen && [
+          {part === 'narsa' && chosen && [
             line(200, chosen.y + chosen.d / 2, chosen.x, chosen.y + chosen.d / 2),
             line(chosen.x + chosen.w, chosen.y + chosen.d / 2, W - 200, chosen.y + chosen.d / 2),
             line(chosen.x + chosen.w / 2, 200, chosen.x + chosen.w / 2, chosen.y),
             line(chosen.x + chosen.w / 2, chosen.y + chosen.d, chosen.x + chosen.w / 2, D - 200),
           ]}
+          {(part === 'shakl' || part === 'devor') && (
+            <>
+              {pulled && <path d={`M${corners.join('L')}Z`} className={wrong ? 'plot-line bad' : 'plot-line'} strokeWidth={2.5 * u} />}
+              {edges.map((e) => {
+                const on = part === 'devor' ? side === 'hamma' || side === (e.street ? 'old' : e.side) : edge === e.index;
+                const [mx, my] = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
+                const text = `${metres(e.long, 1)} m`;
+                // The number stands outside the plot.
+                const [tx, ty] = [mx - e.into[0] * 30 * u, my - e.into[1] * 13 * u];
+                return (
+                  <g
+                    key={e.index}
+                    className="handle"
+                    role="button"
+                    aria-label={`${SIDES_BY_NAME[e.street ? 'old' : e.side]} tomon, ${text}`}
+                    aria-pressed={on}
+                    onClick={() => (part === 'devor' ? setSide(e.street ? 'old' : e.side) : (setEdge(e.index), setCorner(null)))}
+                  >
+                    <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="transparent" strokeWidth={26 * u} />
+                    <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="var(--brand)" strokeWidth={(on ? 4 : 1.4) * u} strokeLinecap="round" />
+                    {part === 'shakl' && (
+                      <text className="on-ground" x={tx} y={ty + 4 * u} fontSize={11 * u} fontWeight={600} textAnchor="middle">
+                        {text}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </>
+          )}
+          {part === 'shakl' && (
+            <>
+              {corners.length < MOST_CORNERS && !pulled &&
+                edges.map((e) => {
+                  const p: Corner = [Math.round((e.a[0] + e.b[0]) / 200) * 100, Math.round((e.a[1] + e.b[1]) / 200) * 100];
+                  const more = [...corners.slice(0, e.index + 1), p, ...corners.slice(e.index + 1)];
+                  return e.long < 60 * u ? null : (
+                    <g key={e.index} className="handle" role="button" aria-label={`${e.index + 1}-tomonga burchak qo‘shish`} onPointerDown={pullFrom('burchak', e.index + 1, p[0], p[1], more)}>
+                      <circle cx={p[0]} cy={p[1]} r={17 * u} fill="transparent" />
+                      <circle cx={p[0]} cy={p[1]} r={7 * u} fill="var(--surface)" stroke="var(--brand)" strokeWidth={1.5 * u} />
+                      <path d={`M${p[0] - 3.5 * u} ${p[1]}h${7 * u}M${p[0]} ${p[1] - 3.5 * u}v${7 * u}`} stroke="var(--brand)" strokeWidth={1.5 * u} />
+                    </g>
+                  );
+                })}
+              {corners.map(([x, y], i) => (
+                <g key={i} className="handle" role="button" aria-label={`${i + 1}-burchak`} aria-pressed={corner === i} onPointerDown={pullFrom('burchak', i, x, y)}>
+                  <circle cx={x} cy={y} r={20 * u} fill="transparent" />
+                  <circle cx={x} cy={y} r={(corner === i ? 10 : 8) * u} fill="var(--brand)" stroke="var(--on-brand)" strokeWidth={2 * u} />
+                </g>
+              ))}
+            </>
+          )}
+          {part === 'darvoza' &&
+            [gate, wicket].map(
+              (g) =>
+                g && (
+                  <g key={g.kind} className="handle" role="button" aria-label={g.kind === 'darvoza' ? 'Darvozani surish' : 'Kichik eshikni surish'} onPointerDown={pullFrom(g.kind, 0, g.x, D)}>
+                    <rect x={g.x - Math.max(g.w / 2, 16 * u)} y={D - 22 * u} width={Math.max(g.w, 32 * u)} height={44 * u} fill="transparent" />
+                    <rect x={g.x - g.w / 2} y={D - 5 * u} width={g.w} height={10 * u} rx={3 * u} fill="var(--brand)" stroke="var(--on-brand)" strokeWidth={1.2 * u} />
+                    <text className="on-ground" x={g.x} y={D + (g.kind === 'darvoza' ? -12 : 20) * u} fontSize={11 * u} fontWeight={600} textAnchor="middle">
+                      {g.kind === 'darvoza' ? `Darvoza ${metres(g.w, 1)} m` : 'Eshik'}
+                    </text>
+                  </g>
+                ),
+            )}
         </svg>
       </div>
       <div className="side-part">
+      <Segments label="Nimani o‘zgartirasiz" options={PARTS} value={part} onChange={(p) => (setPart(p), setPicked(null), setEdge(null), setCorner(null), setProblem(null))} />
+      {(problem ?? wrong) && <p className="error">{problem ?? wrong}</p>}
+      {part === 'narsa' && (
       <div className="tool-panel" aria-live="polite">
         {!chosen ? (
           <p className="muted">Uy yoki boshqa narsani barmoq bilan suring. Bossangiz, o‘lchami va masofasi chiqadi.</p>
@@ -263,25 +404,122 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
           </div>
         )}
       </div>
+      )}
       {past.length > 0 && (
         <button type="button" className="chip with-icon undo" onClick={undo}>
           <Undo2 size={18} aria-hidden="true" /> Qaytarish
         </button>
       )}
-      {!house.sideways && (
-        <section className="group">
-          <h2>Mashina darvozasi</h2>
+      {part === 'shakl' && (
+        <>
+          <p className="muted">Burchakni barmoq bilan torting. Kichik plyusni tortsangiz, yangi burchak chiqadi. Tomonni bossangiz, uzunligini yozasiz.</p>
+          <p>
+            <b>Yer: {formatNumber(plotSotix(house.input), 1)} sotix</b>, {corners.length} burchak
+          </p>
+          {edge !== null && edges[edge] && (
+            <div className="card stack">
+              <Stepper name={`${edges[edge].street ? 'Ko‘cha' : SIDES_BY_NAME[edges[edge].side]} tomon uzunligi`} value={Math.round(edges[edge].long)} range={[1000, 100_000]} step={500} digits={2} onChange={(long) => reshape(withSide(yard.corners, edge, long))} />
+            </div>
+          )}
+          {corner !== null && corners.length > 3 && corner < corners.length && (
+            <button type="button" className="chip with-icon self-start" onClick={() => (setCorner(null), reshape(yard.corners.filter((_, i) => i !== corner)))}>
+              <Trash2 size={18} aria-hidden="true" /> {corner + 1}-burchakni olish
+            </button>
+          )}
+          <section className="group">
+            <h2>Tayyor shakllar</h2>
+            <div className="picks roofs">
+              {PLOT_SHAPES.map((s) => (
+                <button key={s.id} type="button" className="style-pick" onClick={() => (setEdge(null), setCorner(null), reshape(shapedPlot(s.id, W, D)))}>
+                  <svg viewBox="-2 -2 44 34" aria-hidden="true">
+                    <path d={`M${s.make(40, 30).join('L')}Z`} />
+                  </svg>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+      {part === 'darvoza' && (
+        <>
+          <p className="muted">Darvoza va eshikni ko‘cha bo‘ylab barmoq bilan suring.</p>
+          {!gate && <Notice title="Darvoza turmagan">Uyning yonida mashinaga joy qolmagan. Darvozani uyning old tomoniga qo‘ysa bo‘ladi, buning uchun uy ko‘chadan kamida 1,5 m ichkarida tursin.</Notice>}
+          {!gate && (
+            <button type="button" className="chip self-start" onClick={() => setGate({ at: Math.round(wish.gate === 'chap' ? yard.front[0] + 3000 : yard.front[1] - 3000) })}>
+              Darvozani old tomonga qo‘yish
+            </button>
+          )}
           <div className="chips">
             {(['chap', 'ong'] as const).map((id) => (
-              <button key={id} type="button" className="chip" aria-pressed={gateSide === id} onClick={() => commit({ ...wish, gate: id })}>
+              <button key={id} type="button" className="chip" aria-pressed={(gate ? gate.x > yard.house.x + yard.house.w / 2 : wish.gate === 'ong') === (id === 'ong')} onClick={() => commit({ ...wish, gate: id, entrance: { ...entrance, at: house.sideways ? (id === 'ong' ? yard.front[1] - 3000 : yard.front[0] + 3000) : undefined } })}>
                 {id === 'chap' ? 'Chapda' : 'O‘ngda'}
               </button>
             ))}
           </div>
-        </section>
+          <section className="group">
+            <h2>Ko‘rinishi</h2>
+            <div className="chips" role="group" aria-label="Darvoza ko‘rinishi">
+              {GATES.map((g) => (
+                <button key={g.id} type="button" className="chip" aria-pressed={(entrance.style ?? 'temir') === g.id} onClick={() => setGate({ style: g.id, colour: undefined })}>
+                  {g.name}
+                </button>
+              ))}
+            </div>
+            <Colours name="Darvoza rangi" list={GATE_COLOURS} value={wicket.colour} onPick={(colour) => setGate({ colour })} />
+          </section>
+          <div className="card stack">
+            <SizeSlider name="Darvoza eni" value={entrance.w ?? GATE_USUAL.w} range={GATE_RANGE.w} onChange={(w) => setGate({ w })} />
+            <SizeSlider name="Darvoza balandligi" value={entrance.h ?? GATE_USUAL.h} range={GATE_RANGE.h} onChange={(h) => setGate({ h })} />
+            <SizeSlider name="Kichik eshik eni" value={entrance.wicketW ?? GATE_USUAL.wicket} range={GATE_RANGE.wicket} digits={2} step={50} onChange={(wicketW) => setGate({ wicketW })} />
+          </div>
+          <div className="chips">
+            <button type="button" className="chip" aria-pressed={entrance.roof ?? true} onClick={() => setGate({ roof: !(entrance.roof ?? true) })}>
+              Darvoza usti tomi
+            </button>
+            <button type="button" className="chip" aria-pressed={entrance.lamps ?? true} onClick={() => setGate({ lamps: !(entrance.lamps ?? true) })}>
+              Ustun chiroqlari
+            </button>
+          </div>
+        </>
       )}
-      {side && <Cars yard={yard} cars={wish.cars ?? [{ body: 'sedan', colour: 'oq' }]} change={(cars) => commit({ ...wish, cars })} />}
-      {!side && <Notice title="Mashina kirishiga joy yo‘q">Uyning yonida kamida 5,1 m kerak. Uyni suring yoki darvozani boshqa tomonga o‘tkazing.</Notice>}
+      {part === 'devor' && (
+        <>
+          <p className="muted">Devorning bir tomonini chizmada bosing yoki hammasini birga o‘zgartiring.</p>
+          <div className="chips" role="group" aria-label="Qaysi tomon">
+            {([['hamma', 'Hammasi'], ['old', 'Ko‘cha'], ['ong', 'O‘ng'], ['orqa', 'Orqa'], ['chap', 'Chap']] as const).map(([id, name]) => (
+              <button key={id} type="button" className="chip" aria-pressed={side === id} onClick={() => setSide(id)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <section className="group">
+            <h2>Devor turi</h2>
+            <div className="chips" role="group" aria-label="Devor turi">
+              {FENCES.map((f) => (
+                <button key={f.id} type="button" className="chip" aria-pressed={fence.kind === f.id} onClick={() => setFence({ kind: f.id })}>
+                  {f.name}
+                </button>
+              ))}
+            </div>
+          </section>
+          {fence.kind !== 'yoq' && (
+            <>
+              <section className="group">
+                <h2>Rangi</h2>
+                <Colours name="Devor rangi" list={FENCE_COLOURS} value={fence.colour} onPick={(colour) => setFence({ colour })} />
+              </section>
+              <div className="card stack">
+                <SizeSlider name="Balandligi" value={fence.height} range={FENCE_RANGE} onChange={(height) => setFence({ height })} />
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {part === 'narsa' && (
+        <>
+      {gate && <Cars yard={yard} cars={wish.cars ?? [{ body: 'sedan', colour: 'oq' }]} change={(cars) => commit({ ...wish, cars })} />}
+      {!gate && <Notice title="Mashina kirishiga joy yo‘q">Uyning yonida kamida 5,1 m kerak. Uyni suring yoki darvozani boshqa tomonga o‘tkazing.</Notice>}
       <section className="group">
         <h2>Hovlida nima bo‘lsin?</h2>
         {chips(THING_KINDS.filter((k) => !isExtra(k)))}
@@ -291,6 +529,8 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
         <h2>Jihozlar</h2>
         {chips(THING_KINDS.filter(isExtra))}
       </section>
+        </>
+      )}
       </div>
     </div>
   );

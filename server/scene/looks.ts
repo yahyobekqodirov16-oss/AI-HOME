@@ -1,5 +1,8 @@
 /** Materials of the catalog pictures. The photos are CC0 from Poly Haven, see render/get_assets.py. */
 import { DOOR_COLORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, frameOf, openingsLook } from '../../shared/house-look.js';
+import { frontLook, wallLook } from '../../shared/drawing.js';
+import { coverOf, type FinishId } from '../../shared/outside-look.js';
+import type { FencePaint } from '../../shared/fence-blocks.js';
 import type { House } from '../../shared/house-maker.js';
 import type { Look } from './stage.js';
 
@@ -118,12 +121,56 @@ const CHOICES: Record<string, Look> = Object.fromEntries<Look>([
   ...RUGS.flatMap((x) => (x.colors ?? []).flatMap((color): [string, Look][] => (color ? [[`gilam-${color.slice(1)}`, { map: 'rough_linen', color, size: 0.4 }]] : []))),
 ]);
 
+/** The finishes of a wall that the customer paints and chooses. The usual brick keeps its own colours. */
+const FINISH: Record<FinishId, (color: string) => Look> = {
+  boyoq: (color) => ({ map: 'plastered_wall', color, size: 2.2 }),
+  gisht: (color) => ({ map: 'red_brick', size: 1.55, ...(color !== '#b4694a' && { color }) }),
+  tosh: (color) => ({ map: 'sandstone_blocks_05', color, size: 2.4 }),
+  yogoch: (color) => ({ map: 'wood_floor', color, size: 1.8, turn: true }),
+};
+const FENCE: Record<FencePaint, (color: string) => Look> = {
+  suvoq: FINISH.boyoq,
+  gisht: FINISH.gisht,
+  tosh: (color) => ({ map: 'sandstone_blocks_05', color, size: 1.5, plain: false }),
+  beton: (color) => ({ map: 'concrete_wall_008', color, size: 2.4 }),
+  metall: (color) => ({ color, rough: 0.4, metal: color === '#c39a55' ? 1 : 0.3 }),
+  yogoch: (color) => wood(color),
+  buta: (color) => ({ map: 'leafy_grass', color, size: 0.9 }),
+  chiroq: (color) => ({ color, rough: 0.9 }),
+  tom: (color) => ({ color, rough: 0.55 }),
+};
+type Shelf = { looks: Record<string, Look> };
+const named = (st: Shelf, name: string, look: Look): string => ((st.looks[name] ??= look), name);
+export const finishLook = (st: Shelf, finish: FinishId, color: string): string => named(st, `pardoz-${finish}-${color.slice(1)}`, FINISH[finish](color));
+export const fenceLook = (st: Shelf, paint: FencePaint, color: string): string => named(st, `tosiq-${paint}-${color.slice(1)}`, FENCE[paint](color));
+
+/** What the customer has chosen over the looks of the style. */
+function chosen(house: House): Record<string, Look> {
+  const own = house.input.outside;
+  const style = FRONT[house.input.front];
+  const all = own?.walls?.hamma;
+  const look = wallLook(house, 0, 'old');
+  const cover = coverOf(house).id;
+  const roof = frontLook(house).roof;
+  const covers = { cherepitsa: { rough: 0.55 }, profnastil: { rough: 0.5 }, falts: { rough: 0.4, metal: 0.3 }, sopol: { rough: 0.85 }, bitum: { rough: 0.95 }, shifer: { map: 'concrete_wall_008', size: 2 } } as const;
+  const plain = (color: string): Look => ({ color, rough: 0.45 });
+  return {
+    ...((all?.finish || all?.colour) && { wall: FINISH[all.finish ?? look.finish](all.colour ?? look.colour) }),
+    ...(own?.trim && { trim: style.trim.map ? { ...style.trim, color: own.trim } : plain(own.trim) }),
+    ...(own?.plinth && { plinth: { ...style.plinth, color: own.plinth } }),
+    ...(own?.frame && { frame: { color: own.frame, rough: 0.4 } }),
+    ...((own?.roof?.colour || own?.roof?.cover) && { roof: { ...covers[cover], color: roof } }),
+    door: own?.door ? plain(own.door) : style.accent,
+  };
+}
+
 export function looks(house: House): Record<string, Look> {
   // A chosen colour, or the white of a room by itself; else the facade's own.
   const frame = house.input.room ? frameOf(house.input) : openingsLook(house.input).frame;
   return {
     ...FRONT[house.input.front],
     ...(frame && { frame: { color: frame.color, rough: 0.4 } }),
+    ...chosen(house),
     ...CHOICES,
     glass: { kind: 'glass', color: '#f1f7f6' },
     steel: { color: '#b9bcbf', rough: 0.28, metal: 1 },

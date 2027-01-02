@@ -1,20 +1,19 @@
-import { ArrowRight, BookOpen, Check, FileText, Maximize2, Search, Undo2 } from 'lucide-react';
+import { ArrowRight, BookOpen, FileText, Maximize2, Search, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PDF_NAMES, wishedHouse, type ChatCard, type ChatList, type HouseWish, type PdfPart } from '../../../shared/chat.js';
-import { frontSheet, sizeText } from '../../../shared/drawing.js';
+import { sizeText } from '../../../shared/drawing.js';
 import { CALCULATORS } from '../../../shared/calculators.js';
 import { styleById } from '../../../shared/domain.js';
 import { missingNames, totalName } from '../../../shared/estimate.js';
 import { formatNumber, formatShort, formatSom } from '../../../shared/format.js';
 import { GUIDES } from '../../../shared/guides.js';
 import { FOR_ENGINEER, quantities } from '../../../shared/house-lists.js';
-import { FRONTS, bedroomCount, makeHouse, plotSotix, type House } from '../../../shared/house-maker.js';
+import { bedroomCount, makeHouse, plotSotix, type House } from '../../../shared/house-maker.js';
 import { BUILDINGS, THINGS } from '../../../shared/yard-things.js';
 import { makeYard } from '../../../shared/yard.js';
 import { api } from '../../api/client.js';
 import { Button, Spinner } from '../../components/Button.js';
 import { Outside3D } from '../../components/House3D.js';
-import { SheetSvg } from '../../components/SheetSvg.js';
 import { StylePhoto } from '../../components/StylePhoto.js';
 import { Stepper } from '../../components/Stepper.js';
 import { Problem, Segments } from '../../components/ui.js';
@@ -26,8 +25,9 @@ import { openPdf } from '../../lib/pdf.js';
 import { ROOM_NAMES } from '../../lib/projects.js';
 import { Designer } from '../design/Designer.js';
 import { OrderState, PARTS, useOrder, type Part } from '../house/CatalogPage.js';
+import { OutsideEditor } from '../house/OutsideEditor.js';
 import { PlanEditor } from '../house/PlanEditor.js';
-import { YardEditor } from '../house/YardPages.js';
+import { YardEditor, plotText } from '../house/YardPages.js';
 import { offersFor, plain } from '../MaterialPages.js';
 import { OfferRow } from '../project/ListPages.js';
 import { Row, Works } from './Works.js';
@@ -177,10 +177,7 @@ function HouseCard({ house, draft, first, open }: { house: House; draft: HouseDr
         <Designer house={house} make={(look) => makeHouse({ ...input, look })} onLook={(look) => take({ look })} />
       )}
       {tab === 'tashqi' && (
-        <>
-          <Outside3D house={house} />
-          <Fronts house={house} onPick={(front) => take({ front })} />
-        </>
+        <OutsideEditor house={house} change={take} />
       )}
       {tab === 'hovli' && <YardTab house={house} take={take} />}
       <Problem text={problem} />
@@ -201,44 +198,15 @@ function HouseCard({ house, draft, first, open }: { house: House; draft: HouseDr
     </div>
   );
 }
-const Tick = ({ on }: { on: boolean }) =>
-  on ? (
-    <span className="tick">
-      <Check size={14} aria-hidden="true" />
-    </span>
-  ) : null;
 
 /** Every style on the customer's own house. */
-function Fronts({ house, onPick }: { house: House; onPick: (front: (typeof FRONTS)[number]['id']) => void }) {
-  const list = useMemo(
-    () =>
-      FRONTS.map(({ id, name }) => {
-        const own = makeHouse({ ...house.input, front: id });
-        return { id, name, sheet: own && frontSheet(own, 'old', true) };
-      }),
-    [house],
-  );
-  return (
-    <div className="picks">
-      {list.map(({ id, name, sheet }) => (
-        <button key={id} type="button" className="style-pick front-pick" aria-pressed={house.input.front === id} disabled={!sheet} onClick={() => onPick(id)}>
-          {sheet && <SheetSvg sheet={sheet} />}
-          {name}
-          {!sheet && <span className="muted">Sig‘maydi</span>}
-          <Tick on={house.input.front === id} />
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function YardTab({ house, take }: { house: House; take: (part: Partial<HouseDraft>) => void }) {
   const [view, setView] = useState<'2d' | '3d'>('2d');
   const yard = useMemo(() => makeYard(house), [house]);
   return (
     <>
       <Segments label="Hovli ko‘rinishi" options={[['2d', 'Chizma'], ['3d', '3D']] as const} value={view} onChange={setView} />
-      {view === '3d' ? <Outside3D house={house} yard="hovli" /> : <YardEditor house={house} yard={yard} change={(next) => take({ yard: next })} />}
+      {view === '3d' ? <Outside3D house={house} yard="hovli" /> : <YardEditor house={house} yard={yard} change={(next, plot) => take({ yard: next, ...plotText(plot) })} />}
     </>
   );
 }

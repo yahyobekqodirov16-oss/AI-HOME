@@ -1,14 +1,13 @@
 import { ArrowRight, Bath, BookOpen, Box, House as HouseIcon, LayoutPanelLeft, ListChecks, MapPinned, Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { frontSheet, planSheet, sectionSheet, sizeText, type Sheet } from '../../../shared/drawing.js';
+import { frontSheet, planSheet, sizeText } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
 import { FOR_ENGINEER, houseAreas, quantities, roomRows } from '../../../shared/house-lists.js';
 import { outline } from '../../../shared/house-shape.js';
-import { FRONTS, PLANS, WALL, bedroomCount, makeHouse, plotSotix, type House, type HouseSpace } from '../../../shared/house-maker.js';
+import { PLANS, WALL, bedroomCount, makeHouse, plotSotix, type House, type HouseSpace } from '../../../shared/house-maker.js';
 import { AdviceList } from '../../components/Advice.js';
 import { Button } from '../../components/Button.js';
-import { Outside3D } from '../../components/House3D.js';
 import { OtherProjects } from '../../components/OtherProjects.js';
 import { SheetCard, SheetSvg } from '../../components/SheetSvg.js';
 import { Chevron, Group, NavRow, Notice, Page, Segments } from '../../components/ui.js';
@@ -18,6 +17,7 @@ import { emptyDraft, saveDraft, savedDraft, sizeText as typed } from '../../lib/
 import { Designer } from '../design/Designer.js';
 import { HOUSE_STEPS, stepsOf, type HouseStep } from '../../lib/steps.js';
 import { Next, Steps, useHouse } from './data.js';
+import { OutsideEditor } from './OutsideEditor.js';
 import { PlanEditor } from './PlanEditor.js';
 
 const IN_MM = 'Zanjirdagi raqamlar millimetrda';
@@ -213,49 +213,12 @@ function MiniPlan({ house }: { house: House }) {
   );
 }
 
-const VIEWS = [
-  ['3d', '3D'],
-  ['old', 'Old'],
-  ['orqa', 'Orqa'],
-  ['ong', 'Yon'],
-  ['kesim', 'Kesim'],
-] as const;
-type View = (typeof VIEWS)[number][0];
 export function HouseFrontPage() {
   const { house, change } = useHouse();
-  const [view, setView] = useState<View>('3d');
-  const sheet: Sheet | null = view === '3d' ? null : view === 'kesim' ? sectionSheet(house) : frontSheet(house, view);
   return (
     <Page title="Tashqi ko‘rinish" action={<Next now="front" />}>
       <Steps now="front" />
-      <div className="side-by-side">
-      <div className="side-part">
-      <Segments label="Ko‘rinish" options={VIEWS} value={view} onChange={setView} />
-      {sheet ? (
-        <SheetCard key={view} sheet={sheet} note={`${IN_MM}, balandlik metrda`} />
-      ) : (
-        <>
-          <Outside3D house={house} />
-          <p className="muted inset">Yonga surib aylantiring.</p>
-        </>
-      )}
-      </div>
-      <section className="group">
-        <h2>Uslub, {FRONTS.length} xil</h2>
-        <div className="picks">
-          {FRONTS.map(({ id, name }) => {
-            const own = makeHouse({ ...house.input, front: id });
-            return (
-              <button key={id} type="button" className="style-pick front-pick" aria-pressed={house.input.front === id} disabled={!own} onClick={() => change({ front: id })}>
-                {own && <SheetSvg sheet={frontSheet(own, 'old', true)} />}
-                {name}
-                {!own && <span className="muted">Bu yerga sig‘maydi</span>}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-      </div>
+      <OutsideEditor house={house} change={change} />
     </Page>
   );
 }

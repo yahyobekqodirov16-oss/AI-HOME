@@ -109,3 +109,146 @@ export const roofTexture = (): Texture =>
       c.fillRect(0, (row * 256) / 3 + 4, 256, 5);
     }
   });
+
+/** One picture for every view of the page: a house that changes under the finger must not paint its bricks again. */
+const kept = new Map<string, Texture>();
+const keep = (name: string, make: () => Texture): Texture => {
+  const known = kept.get(name);
+  if (known) return known;
+  const made = make();
+  made.userData.kept = true;
+  kept.set(name, made);
+  return made;
+};
+const grey = (v: number) => `rgb(${v},${v},${v})`;
+/** Light pictures of a wall finish, to be multiplied by its colour, and the metres one of them covers. */
+export function wallPicture(finish: 'boyoq' | 'gisht' | 'tosh' | 'yogoch', own: boolean): { map: Texture; wide: number; high: number } {
+  if (finish === 'gisht' && own) return { map: keep('brick', brickTexture), wide: 0.52, high: 0.3 };
+  if (finish === 'gisht')
+    return {
+      wide: 0.52,
+      high: 0.3,
+      map: keep('brick-light', () =>
+        canvasTexture('brick', 256, (c) => {
+          c.fillStyle = '#ffffff';
+          c.fillRect(0, 0, 256, 256);
+          const shades = [226, 212, 233, 219];
+          for (let row = 0; row < 4; row++)
+            for (let i = -1; i < 2; i++) {
+              c.fillStyle = grey(shades[(row * 3 + i + 4) % 4]!);
+              c.fillRect(i * 128 + (row % 2 ? 64 : 0) + 3, row * 64 + 5, 123, 56);
+            }
+        }),
+      ),
+    };
+  if (finish === 'tosh')
+    return {
+      wide: 1.2,
+      high: 1.2,
+      map: keep('stone', () =>
+        canvasTexture('stone', 512, (c) => {
+          const next = random(21);
+          for (let row = 0; row < 2; row++)
+            for (let i = -1; i < 2; i++) {
+              const x = i * 256 + (row ? 128 : 0);
+              c.fillStyle = grey(236 + Math.round(((row * 2 + i + 3) % 3) * 8));
+              c.fillRect(x, row * 256, 256, 256);
+            }
+          for (let k = 0; k < 420; k++) {
+            c.fillStyle = `rgba(90,60,30,${(0.02 + next() * 0.07).toFixed(3)})`;
+            c.fillRect(next() * 480, next() * 510, 10 + next() * 60, 1 + next() * 2);
+          }
+          c.fillStyle = 'rgba(60,45,30,.45)';
+          for (const y of [0, 256]) c.fillRect(0, y, 512, 4);
+          c.fillRect(0, 0, 4, 256);
+          c.fillRect(256, 0, 4, 256);
+          c.fillRect(128, 256, 4, 256);
+          c.fillRect(384, 256, 4, 256);
+        }),
+      ),
+    };
+  if (finish === 'yogoch')
+    return {
+      wide: 0.6,
+      high: 2.4,
+      map: keep('planks', () =>
+        canvasTexture('planks', 256, (c) => {
+          const next = random(5);
+          [244, 226, 250, 234].forEach((v, i) => {
+            c.fillStyle = grey(v);
+            c.fillRect(i * 64, 0, 64, 256);
+            for (let k = 0; k < 16; k++) {
+              c.fillStyle = `rgba(60,30,10,${(0.03 + next() * 0.09).toFixed(3)})`;
+              c.fillRect(i * 64 + 4 + next() * 54, 0, 0.6 + next() * 1.6, 256);
+            }
+            c.fillStyle = 'rgba(0,0,0,.55)';
+            c.fillRect(i * 64, 0, 4, 256);
+          });
+        }),
+      ),
+    };
+  return { map: keep('fine', () => grainTexture(0.07, 2600, 1.1, 3)), wide: 1.6, high: 1.6 };
+}
+/** What a roof is covered with, light, to be multiplied by its colour; one picture covers `wide` along the eave and `high` up the slope. */
+export function coverPicture(cover: 'cherepitsa' | 'profnastil' | 'falts' | 'sopol' | 'bitum' | 'shifer'): { map: Texture; wide: number; high: number } {
+  const columns = (c: CanvasRenderingContext2D, light: (t: number) => number) => {
+    for (let x = 0; x < 256; x++) {
+      c.fillStyle = grey(Math.round(light(x / 256)));
+      c.fillRect(x, 0, 1, 256);
+    }
+  };
+  const rows = (c: CanvasRenderingContext2D, n: number) => {
+    for (let row = 0; row < n; row++) {
+      c.fillStyle = 'rgba(0,0,0,.4)';
+      c.fillRect(0, (row * 256) / n, 256, 4);
+      c.fillStyle = 'rgba(255,255,255,.25)';
+      c.fillRect(0, (row * 256) / n + 4, 256, 5);
+    }
+  };
+  if (cover === 'profnastil') return { wide: 1, high: 1, map: keep(cover, () => canvasTexture('roof', 256, (c) => columns(c, (t) => { const k = (t * 5) % 1; return k < 0.5 ? 250 : k < 0.6 ? 150 : k < 0.9 ? 205 : 235; }))) };
+  if (cover === 'falts') return { wide: 1.06, high: 1.06, map: keep(cover, () => canvasTexture('roof', 256, (c) => columns(c, (t) => { const k = (t * 2) % 1; return k < 0.02 ? 255 : k < 0.055 ? 105 : 232; }))) };
+  if (cover === 'shifer') return { wide: 1.05, high: 1.6, map: keep(cover, () => canvasTexture('roof', 256, (c) => { columns(c, (t) => 214 + 40 * Math.cos(t * 7 * 2 * Math.PI)); rows(c, 1); })) };
+  if (cover === 'sopol')
+    return {
+      wide: 0.9,
+      high: 1.02,
+      map: keep(cover, () =>
+        canvasTexture('roof', 256, (c) => {
+          c.fillStyle = grey(200);
+          c.fillRect(0, 0, 256, 256);
+          const next = random(9);
+          for (let row = 0; row < 3; row++)
+            for (let i = 0; i < 4; i++) {
+              const [x, y, h] = [i * 64, (row * 256) / 3, 256 / 3];
+              const tone = 215 + next() * 40;
+              for (let k = 0; k < 64; k++) {
+                c.fillStyle = grey(Math.round(tone * (0.68 + 0.32 * Math.sin((k / 63) * Math.PI))));
+                c.fillRect(x + k, y, 1, h);
+              }
+              c.fillStyle = 'rgba(0,0,0,.45)';
+              c.fillRect(x, y, 64, 6);
+            }
+        }),
+      ),
+    };
+  if (cover === 'bitum')
+    return {
+      wide: 1,
+      high: 0.85,
+      map: keep(cover, () =>
+        canvasTexture('roof', 256, (c) => {
+          const next = random(13);
+          for (let row = 0; row < 4; row++)
+            for (let i = -1; i < 6; i++) {
+              c.fillStyle = grey(Math.round(190 + next() * 60));
+              c.fillRect(i * 51.2 + (row % 2 ? 25.6 : 0), row * 64, 49, 61);
+            }
+          for (let k = 0; k < 2600; k++) {
+            c.fillStyle = next() > 0.5 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.2)';
+            c.fillRect(next() * 256, next() * 256, 1.4, 1.4);
+          }
+        }),
+      ),
+    };
+  return { wide: 1, high: 1.05, map: keep('cherepitsa', roofTexture) };
+}

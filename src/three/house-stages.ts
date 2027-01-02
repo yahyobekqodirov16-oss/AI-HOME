@@ -23,6 +23,8 @@ import {
   TIMBER,
   carriers,
   cores,
+  battenOf,
+  battenWords,
   flatRoof,
   padWidth,
   pitchedRoof,
@@ -447,16 +449,17 @@ function make(b: Builder, house: House, id: StagePicture): Site {
   const main = roof.parts[0]!;
   const middle = (main.y0 + main.y1) / 2;
   const [left, right] = [main.x0 + main.lean, main.x1 - main.lean];
-  const ridge = top + main.height;
+  const ridge = top + (roof.free ? roof.height : main.height);
+  const on = (x: number, y: number) => top + (roof.free ? roof.rise(x, y) : 300) + 200;
   const raised = ([x, y, up]: [number, number, number]): Point => [x, top + half + up, y];
   b.bars(roof.rafters.map((r): [Point, Point] => [raised(r.a), raised(r.b)]), 50, 200, 'wood');
-  for (const kind of ['tizma', 'qirra', 'yondova'] as const)
+  for (const kind of ['tizma', 'qirra', 'siniq', 'yondova'] as const)
     b.bars(roof.lines.filter((l) => l.kind === kind).map((l): [Point, Point] => [raised(l.a), raised(l.b)]), kind === 'tizma' ? 60 : 100, 220, 'wood');
   // Battens on the left part of the front slope.
   const until = house.w * 0.42;
-  const slopeStep = TIMBER.battenStep / Math.hypot(1, roof.slope);
+  const slopeStep = battenOf(house) / Math.hypot(1, roof.slope);
   const battens: [Point, Point][] = [];
-  for (let s = 60; s < main.run - 60; s += slopeStep) {
+  if (!roof.free) for (let s = 60; s < main.run - 60; s += slopeStep) {
     const from = roof.x0 + (main.lean ? (s / main.run) * main.lean : 0);
     if (from < until) battens.push([[from, top + s * roof.slope + 240, roof.y1 - s], [until, top + s * roof.slope + 240, roof.y1 - s]]);
   }
@@ -468,9 +471,8 @@ function make(b: Builder, house: House, id: StagePicture): Site {
       ...chain('x', [roof.x0, roof.x1], roof.y1 + house.porch + 3400, low, roof.y1),
       ...chain('y', [roof.y0, middle, roof.y1], roof.x1 + 1300, low, roof.x1),
       ...chain('y', [roof.y0, roof.y1], roof.x1 + 4100, low, roof.x1),
-      { text: 'Tizma', from: [(left + right) / 2, ridge + 250, middle] },
-      { text: `Obreshetka, har ${TIMBER.battenStep} mm`, from: [house.w * 0.24, top + 500, roof.y1 - main.run * 0.3] },
-      { text: `Stropil, orasi ${TIMBER.step} mm gacha`, from: [house.w * 0.72, top + 500, roof.y1 - main.run * 0.3] },
+      ...(roof.free ? [{ text: 'Eng baland joyi', from: [roof.ridgeAt[0], on(...roof.ridgeAt) + 50, roof.ridgeAt[1]] as Point }] : [{ text: 'Tizma', from: [(left + right) / 2, ridge + 250, middle] as Point }, { text: battenWords(house), from: [house.w * 0.24, top + 500, roof.y1 - main.run * 0.3] as Point }]),
+      { text: `Stropil, orasi ${TIMBER.step} mm gacha`, from: [house.w * 0.72, roof.free ? on(house.w * 0.72, roof.y1 - main.run * 0.3) : top + 500, roof.y1 - main.run * 0.3] },
     ],
     [0.5, 0.62, 1],
   );
