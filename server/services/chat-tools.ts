@@ -403,9 +403,14 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
         if (Object.keys(wish.data).length === 0) return notFound('Nimani o‘zgartirish aytilmagan');
         if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [openSection('uyim', false)] };
         // The customer's own house with everything asked so far: exactly what will be drawn.
-        const all = joinWishes(wished, wish.data);
-        const next = tryWish(asked.house ?? null, all);
-        if (typeof next === 'string') return notFound(next || 'Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
+        let all = joinWishes(wished, wish.data);
+        let next = tryWish(asked.house ?? null, all);
+        // A plot of other sizes is a new start: what was drawn by hand for the old one need not fit.
+        if (typeof next === 'string' && asked.house && !all.rooms && all.plotWidth && all.plotLength) {
+          all = { ...all, fresh: true };
+          next = tryWish(asked.house, all);
+        }
+        if (typeof next === 'string') return notFound(next || `Bu o‘zgarish shu yerga yoki uyga sig‘maydi. ${(all.storeys ?? house?.input.storeys) === 2 ? 'Kamroq xona yoki kattaroq yer' : '2 qavat yoki kamroq xona'} taklif qil`);
         const spots = wish.data.yardAdd && makeYard(next).spots.map((s) => s.kind as string);
         const noPlace = (wish.data.yardAdd ?? []).filter((k) => !NO_SPOT.includes(k) && !spots?.includes(k));
         if (noPlace.length) return notFound(`Hovlida bo‘sh joy yo‘q: ${noPlace.map((k) => THINGS[k].name).join(', ')}. Hech narsa o‘zgarmadi. Boshqa narsani olib tashlashni yoki kamroq qo‘shishni taklif qil`);
@@ -420,6 +425,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
               : asked.auto
                 ? 'Sig‘adi, o‘zgarish bajarildi. Mijoz uni pastdagi kartada ko‘radi va qaytara oladi'
                 : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak',
+            ...(all.fresh && { muhim: 'Eski uy bu yerga sig‘madi, o‘rniga yangi uy tuzildi. Buni mijozga ayt' + (facts.bot ? '' : ', eski uyni “Qaytarish” tugmasi qaytaradi') }),
             yangiUy: aboutHouse(next),
             ...(wish.data.yardAdd && { hovli: yardList(makeYard(next)).map((l) => `${l.name}: ${l.value}`) }),
           },

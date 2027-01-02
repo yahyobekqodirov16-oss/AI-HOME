@@ -180,4 +180,21 @@ describe('AI chat', () => {
     expect(wishedHouse(null, { bedrooms: 4 })).toBeNull();
     expect(wishedHouse(own, { plotWidth: 8, plotLength: 8 })).toBeNull();
   });
+  it('never refuses a count of rooms that the house already has', () => {
+    for (const storeys of [1, 2] as const)
+      for (const bedrooms of [2, 3, 4, 5])
+        for (const bathrooms of [1, 2, 3])
+          for (const [plotWidth, plotLength] of [[20, 20], [20, 40], [25, 40]] as const)
+            expect(wishedHouse(null, { plotWidth, plotLength, storeys, bedrooms, bathrooms }), `${plotWidth} × ${plotLength}, ${storeys}, ${bedrooms}, ${bathrooms}`).not.toBeNull();
+  });
+  it('makes a new house when the old one does not fit the plot that is named', async () => {
+    const old = wishedHouse(null, { plotWidth: 40, plotLength: 40, rooms: [{ do: 'uy', w: 22 }] })!.input;
+    const wide = { ...old, street: 'janub' as const };
+    expect(wishedHouse(wide, { plotWidth: 15, plotLength: 20 })).toBeNull();
+    const fresh = wishedHouse(wide, { plotWidth: 15, plotLength: 20, fresh: true })!;
+    expect(fresh.input).toMatchObject({ plotWidth: 15, plotLength: 20, street: 'janub' });
+    const { chat } = model({ call: ['uyni_ozgartir', { yer_eni: 15, yer_uzunligi: 20, hammom: 1 }] }, { say: 'Yangi uy tuzildi.' });
+    const answer = await chat(asked('3 sotix yerga uy tuz', { house: wide }), facts);
+    expect(answer.actions).toMatchObject([{ kind: 'uy', wish: { fresh: true, plotWidth: 15 } }]);
+  });
 });

@@ -207,7 +207,8 @@ export function setCount(house: House, use: 'bedroom' | 'bathroom', count: numbe
     if (!step || !next) return null;
     [now, edit] = [next, { ...edit, ...step }];
   }
-  return own(now).length === count && now !== house ? edit : null;
+  // As many as there are already is no change, not a failure.
+  return own(now).length === count ? edit : null;
 }
 /** The clear depth of a room: the whole row gets it, and the row over the corridor what is left of the house. */
 export function setDepth(house: House, roomId: string, to: number): HouseEdit | null {
