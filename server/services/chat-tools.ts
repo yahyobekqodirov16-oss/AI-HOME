@@ -26,6 +26,7 @@ import { estimate, isOfferStale, missingNames, packsNeeded, totalName } from '..
 import { formatDate, formatNumber, formatRange, formatShort, formatSom } from '../../shared/format.js';
 import { GUIDES } from '../../shared/guides.js';
 import { adviceFor } from '../../shared/house-advice.js';
+import { HALL_IDS } from '../../shared/hall-plan.js';
 import { FOR_ENGINEER, quantities, roomRows } from '../../shared/house-lists.js';
 import { FREE_NAMES } from '../../shared/free-edit.js';
 import { FREE_SIDES } from '../../shared/free-plan.js';
@@ -336,11 +337,12 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
               items: {
                 type: Type.OBJECT,
                 properties: {
-                  ish: oneOf(ROOM_WORKS, 'qosh: yangi xona (turi, xohlasa xona va tomon: o‘sha xona yoniga); ol: xonani olib tashlash; olcham: xona eni yoki bo‘yi shuncha bo‘lsin; sur: xonaning shu tomondagi devorini metr qadar tashqariga, kichraytirish uchun manfiy; almashtir: ikki xona joyi; birlashtir: ikki xona bitta bo‘ladi; tur: xona vazifasi; uy: butun uyning eni yoki bo‘yi'),
+                  ish: oneOf(ROOM_WORKS, 'qosh: yangi xona (turi, xohlasa xona va tomon: o‘sha xona yoniga); ol: xonani olib tashlash; olcham: xona eni yoki bo‘yi shuncha bo‘lsin; sur: xonaning shu tomondagi devorini metr qadar tashqariga, kichraytirish uchun manfiy; almashtir: ikki xona joyi; birlashtir: ikki xona bitta bo‘ladi; tur: xona vazifasi; uy: butun uyning eni yoki bo‘yi; yolak: yo‘lak butun uyda boshqacha tursin (yolak_turi)'),
                   xona: { type: Type.STRING, description: 'xona nomi' },
                   boshqa: { type: Type.STRING, description: 'ikkinchi xona nomi' },
                   tomon: oneOf(FREE_SIDES, 'old: ko‘cha, orqa: hovli, ong, chap: ko‘chadan qaraganda'),
                   turi: oneOf(ROOM_USES, ROOM_USES.map((u) => `${u}: ${FREE_NAMES[u]}`).join(', ')),
+                  yolak_turi: oneOf(HALL_IDS, 'yolak ishi uchun. kondalang: uy eniga bitta tekis; boyiga: kirishdan hovligacha; burilgan: L shaklida; tarmoqli: T shaklida; kalta: chetki xonalarga yetmaydi; yoq: yo‘laksiz, mehmonxona orqali (faqat 1 qavat)'),
                   qavat: number('1 yoki 2'),
                   eni: number('chapdan o‘ngga, metr'),
                   boyi: number('hovlidan ko‘chaga, metr'),
@@ -378,7 +380,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
         },
       },
       run(args) {
-        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), uy_shakli: z.string(), xonalar: z.array(z.object({ ish: z.string(), xona: z.string().optional(), boshqa: z.string().optional(), tomon: z.string().optional(), turi: z.string().optional(), qavat: z.number().optional(), eni: z.number().optional(), boyi: z.number().optional(), metr: z.number().optional() })), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
+        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), uy_shakli: z.string(), xonalar: z.array(z.object({ ish: z.string(), xona: z.string().optional(), boshqa: z.string().optional(), tomon: z.string().optional(), turi: z.string().optional(), yolak_turi: z.string().optional(), qavat: z.number().optional(), eni: z.number().optional(), boyi: z.number().optional(), metr: z.number().optional() })), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
         const more = z.object({ tom: z.string(), tom_qiyaligi: z.number(), tom_qoplamasi: z.string(), tom_rangi: z.string(), tomga_qosh: z.array(z.string()), devor_pardozi: z.string(), devor_rangi: z.string(), rom_rangi: z.string(), eshik_rangi: z.string(), ayvon: z.boolean(), yer_shakli: z.string(), hovli_devori: z.string(), hovli_devori_rangi: z.string(), hovli_devori_balandligi: z.number(), darvoza: z.string(), darvoza_rangi: z.string(), darvoza_tomi: z.boolean(), darvoza_tomoni: z.string() }).partial().parse(args);
         const look = defined({ roof: more.tom, pitch: more.tom_qiyaligi === undefined ? undefined : Math.round(more.tom_qiyaligi), cover: more.tom_qoplamasi, roofColour: more.tom_rangi, roofAdd: more.tomga_qosh?.length ? more.tomga_qosh : undefined, finish: more.devor_pardozi, wallColour: more.devor_rangi, frameColour: more.rom_rangi, doorColour: more.eshik_rangi, porch: more.ayvon });
         const yardLook = defined({ plotShape: more.yer_shakli, fence: more.hovli_devori, fenceColour: more.hovli_devori_rangi, fenceHeight: more.hovli_devori_balandligi === undefined ? undefined : Math.round(more.hovli_devori_balandligi * 1000), gate: more.darvoza, gateColour: more.darvoza_rangi, gateRoof: more.darvoza_tomi, gateSide: more.darvoza_tomoni });
@@ -388,7 +390,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             bathrooms: given.hammom,
             storeys: given.qavat,
             shape: given.uy_shakli,
-            rooms: given.xonalar?.length ? given.xonalar.map((x) => defined({ do: x.ish, room: x.xona, other: x.boshqa, side: x.tomon, use: x.turi, storey: x.qavat, w: x.eni, d: x.boyi, by: x.metr })) : undefined,
+            rooms: given.xonalar?.length ? given.xonalar.map((x) => defined({ do: x.ish, room: x.xona, other: x.boshqa, side: x.tomon, use: x.turi, hall: x.yolak_turi, storey: x.qavat, w: x.eni, d: x.boyi, by: x.metr })) : undefined,
             front: given.korinish,
             ceiling: given.shift === undefined ? undefined : ceilingOf(given.shift),
             plotWidth: given.yer_eni,

@@ -116,6 +116,50 @@ function largest(ring: [number, number][], grow: number): Rect[] {
   return list.sort((p, q) => q.w * q.d - p.w * p.d);
 }
 
+/** Corners around these cells one after another, the house on the right; null when they are not one piece. */
+function traced(xs: number[], ys: number[], full: boolean[][]): [number, number][] | null {
+  const has = (i: number, j: number) => full[j]?.[i] === true;
+  const steps = new Map<string, [number, number]>();
+  const put = (a: [number, number], b: [number, number]) => void steps.set(a.join(), b);
+  full.forEach((row, j) =>
+    row.forEach((own, i) => {
+      if (!own) return;
+      if (!has(i, j - 1)) put([i, j], [i + 1, j]);
+      if (!has(i + 1, j)) put([i + 1, j], [i + 1, j + 1]);
+      if (!has(i, j + 1)) put([i + 1, j + 1], [i, j + 1]);
+      if (!has(i - 1, j)) put([i, j + 1], [i, j]);
+    }),
+  );
+  const first = [...steps.keys()][0]!.split(',').map(Number) as [number, number];
+  const list: [number, number][] = [];
+  let at = first;
+  do {
+    list.push(at);
+    at = steps.get(at.join())!;
+  } while (at.join() !== first.join() && list.length <= steps.size);
+  if (list.length !== steps.size) return null;
+  const points = list.filter((p, i) => {
+    const [a, b] = [list.at(i - 1)!, list[(i + 1) % list.length]!];
+    return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]));
+  }).map(([i, j]): [number, number] => [xs[i]!, ys[j]!]);
+  const begin = points.reduce((best, p, i) => (p[1] > points[best]![1] || (p[1] === points[best]![1] && p[0] < points[best]![0]) ? i : best), 0);
+  return [...points.slice(begin), ...points.slice(0, begin)];
+}
+/** A step of the walls no deeper than this needs no roof of its own: the eaves go straight over it. */
+const SMALL_STEP = 1250;
+/** The house as its roof sees it: a small step in the outline lies under a straight eave. `over`: the places outside the walls that are covered so. */
+export function roofed(house: Size): { size: Size; over: Rect[] } {
+  if (!house.ring) return { size: house, over: [] };
+  const over = house.notches
+    .map((n): Rect => ({ x: n.x1, y: n.y1 ?? -o, w: n.x2 - n.x1, d: n.y2 - (n.y1 ?? -o) }))
+    .filter((r) => Math.min(r.w, r.d) <= SMALL_STEP && (r.w > r.d ? r.w <= (house.w + 2 * o) / 2 : r.d <= (house.d + 2 * o) / 2));
+  if (!over.length) return { size: house, over };
+  const { xs, ys, full } = net(house.ring, 0);
+  const cells = full.map((row, j) => row.map((own, i) => own || over.some((r) => xs[i]! >= r.x && xs[i + 1]! <= r.x + r.w && ys[j]! >= r.y && ys[j + 1]! <= r.y + r.d)));
+  const ring = traced(xs, ys, cells);
+  return ring ? { size: { w: house.w, d: house.d, ring, notches: freeNotches(ring) }, over } : { size: house, over: [] };
+}
+
 /** Pieces of the row towards the yard, by the outer faces. */
 export function wings({ w, notches, ring }: Size): [number, number][] {
   if (ring) return named(ring).filter((e) => e.side === 'orqa' && e.from[1] === -o).map((e): [number, number] => [e.from[0], e.to[0]]).sort((a, b) => a[0] - b[0]);

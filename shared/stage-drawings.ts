@@ -21,7 +21,7 @@ import {
 } from './drawing.js';
 import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap, type HouseSpace } from './house-maker.js';
 import { cutOf, faces, outerWalls, outline, spansOf, wings } from './house-shape.js';
-import { flightsInto } from './house-lists.js';
+import { flightsInto, turnsOf } from './house-lists.js';
 import { APRON } from './yard-things.js';
 import {
   BASE,
@@ -777,6 +777,12 @@ export function roomWalls(house: House, floor: HouseFloor, room: HouseSpace): Ro
   ];
   if (stairs.length) (list[0] as RoomWall).open = stairs;
   if (room.use === 'stairs') (list[2] as RoomWall).open = [[0, room.w]];
+  // A turn of the passage; walls are drawn as one stands before them.
+  for (const t of turnsOf(floor, room)) {
+    const [k, a, b] = t.side === 'orqa' ? [0, t.from - room.x, t.to - room.x] : t.side === 'ong' ? [1, t.from - room.y, t.to - room.y] : t.side === 'old' ? [2, room.x + room.w - t.to, room.x + room.w - t.from] : [3, room.y + room.d - t.to, room.y + room.d - t.from];
+    const wall = list[k] as RoomWall;
+    wall.open = [...(wall.open ?? []), [a, b]];
+  }
   return list;
 }
 

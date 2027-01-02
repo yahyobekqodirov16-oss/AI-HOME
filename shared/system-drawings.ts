@@ -85,8 +85,10 @@ function ground(yard: Yard, pale: boolean): Shape[] {
   const light = (ink: Ink): Ink => (pale ? 'paper' : ink);
   const shapes: Shape[] = [{ t: 'poly', points: yard.corners, fill: light('#eef3e4') }];
   const order: AreaKind[] = ['yo‘l', 'ariq', 'trotuar', 'ko‘cha-bog‘', 'bog‘', 'maysa', 'ekin', 'gulzor', 'yo‘lak', 'maydon'];
+  /** Pieces of the lawn are one green ground. */
+  const edge = (kind: AreaKind) => (kind === 'maysa' && !pale ? {} : { stroke: '#a9a9a4' as Ink, width: line / 2 });
   for (const kind of order)
-    for (const a of yard.areas.filter((x) => x.kind === kind)) shapes.push(a.poly ? { t: 'poly', points: a.poly, fill: light(LOOK[kind]), stroke: '#a9a9a4', width: line / 2 } : box(a.x, a.y, a.w, a.d, { fill: light(LOOK[kind]), stroke: '#a9a9a4', width: line / 2 }));
+    for (const a of yard.areas.filter((x) => x.kind === kind)) shapes.push(a.poly ? { t: 'poly', points: a.poly, fill: light(LOOK[kind]), ...edge(kind) } : box(a.x, a.y, a.w, a.d, { fill: light(LOOK[kind]), ...edge(kind) }));
   // The street fence has holes where the gates are.
   for (const q of fenceStrips(yard)) shapes.push({ t: 'poly', points: q.points, fill: FENCE_INK[q.kind] ?? 'wall' });
   for (const r of yard.fence.runs) if (r.kind === 'yoq') shapes.push({ t: 'line', x1: r.a[0], y1: r.a[1], x2: r.b[0], y2: r.b[1], ink: 'soft', width: line, dash: true });
@@ -142,8 +144,8 @@ export function plotItems(house: House): { n: number; name: string; size: string
   const fruit = yard.trees.filter((t) => !['atirgul', 'chinor'].includes(t.kind) && t.y < yard.D);
   const first = fruit[0];
   if (first) items.push({ name: 'Mevali daraxtlar', size: `${fruit.length} dona`, x: first.x, y: first.y });
-  items.push({ name: 'Ko‘cha bog‘i', size: `eni ${metres(yard.street.garden, 1)} m`, x: yard.W * 0.62, y: yard.D + yard.street.garden / 2 });
-  items.push({ name: 'Piyoda yo‘lagi va ariq', size: `${metres(yard.street.walk, 1)} va ${metres(yard.street.ditch, 1)} m`, x: yard.W * 0.62, y: yard.D + yard.street.garden + yard.street.walk / 2 });
+  items.push({ name: 'Ko‘cha bog‘i', size: `eni ${metres(yard.street.garden, 1)} m`, x: yard.front[0] + (yard.front[1] - yard.front[0]) * 0.62, y: yard.D + yard.street.garden / 2 });
+  items.push({ name: 'Piyoda yo‘lagi va ariq', size: `${metres(yard.street.walk, 1)} va ${metres(yard.street.ditch, 1)} m`, x: yard.front[0] + (yard.front[1] - yard.front[0]) * 0.62, y: yard.D + yard.street.garden + yard.street.walk / 2 });
   return items.map((x, i) => ({ n: i + 1, ...x }));
 }
 const badge = (x: number, y: number, n: number, size: number): Shape[] => [
@@ -157,7 +159,7 @@ export function gardenSheet(house: House): Sheet {
   const shapes = ground(yard, false);
   shapes.push(text(h.x + h.w / 2, h.y + h.d / 2, 'UY', size * 1.9, { bold: true }), text(h.x + h.w / 2, h.y + h.d / 2 + size * 1.7, sizeText(h.w, h.d), size * 1.05));
   if (house.porch) shapes.push(text(h.x + h.w / 2, h.y + h.d / 2 + size * 3.1, `shundan ayvon ${metres(house.porch)} m`, size * 0.9));
-  shapes.push(text(W / 2, total(yard) - yard.street.road * 0.42, `Ko‘cha (${SIDE_NAME[streetOf(house)]} tomon)`, size * 1.2));
+  shapes.push(text((yard.front[0] + yard.front[1]) / 2, total(yard) - yard.street.road * 0.42, `Ko‘cha (${SIDE_NAME[streetOf(house)]} tomon)`, size * 1.2));
   for (const i of plotItems(house)) shapes.push(...badge(i.x, i.y, i.n, size));
   shapes.push(...chains(yard, size, [0, h.x, h.x + h.w, W], [0, h.y, h.y + h.d, D]));
   shapes.push(...compass(house, W - size * 3.4, total(yard) - size * 3.2, size * 1.5));
@@ -211,7 +213,7 @@ export function pipesSheet(house: House): Sheet {
     shapes.push(...chain([main.y + main.r, h.y].map((p) => p / k), x / k, true, SMALL, k).map((s) => scaled(s, k)));
     shapes.push(...chain([0, main.y - main.r].map((p) => p / k), x / k, true, SMALL, k).map((s) => scaled(s, k)));
   }
-  shapes.push(text(W / 2, total(yard) - yard.street.road * 0.42, 'Ko‘cha', size * 1.2));
+  shapes.push(text((yard.front[0] + yard.front[1]) / 2, total(yard) - yard.street.road * 0.42, 'Ko‘cha', size * 1.2));
   const own = yard.points.find((p) => p.kind === 'suv-hisoblagich');
   shapes.push(...chains(yard, size, [0, h.x, h.x + h.w, W], [0, ...septic.slice(0, 1).map((p) => p.y), h.y, h.y + h.d, own?.y ?? D, D]));
   return sheetOf('Hovlidagi quvurlar', yard, size, shapes);

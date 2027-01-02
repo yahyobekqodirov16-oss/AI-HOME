@@ -30,7 +30,7 @@ import { chimneyTop, columns, frontLook, hasCanopy, houseTop, wallLook, wallTop 
 import { bodies, entryFace, faceOf, parapet, sideOf, solids, type FaceSide } from '../../shared/house-shape.js';
 import { openingsLook } from '../../shared/house-look.js';
 import { coverOf } from '../../shared/outside-look.js';
-import { eavesBoards, heightAt, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
+import { eavesBoards, heightAt, lowEdges, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
 import { archPoints, archRise, frontOf, PLINTH, SLAB, WALL, leavesOf, type House } from '../../shared/house-maker.js';
 
 import { sized, type Building } from '../../shared/yard-things.js';
@@ -219,15 +219,16 @@ export function buildOutside(house: House): Group {
   };
   const cover = coverPicture(coverOf(house).id);
   const covered = new MeshStandardMaterial({ color: look.roof, roughness: coverOf(house).id === 'bitum' || coverOf(house).id === 'sopol' ? 0.95 : 0.6, side: DoubleSide, map: cover.map });
-  const slopes = slopesOf(made);
-  made.pieces.forEach((p, i) => {
+  const all = [...made.pieces, ...made.under];
+  const slopes = [...slopesOf(made), ...slopesOf({ ...made, pieces: made.under })];
+  all.forEach((p, i) => {
     const body = made.bodies[p.body]!;
     part = body.add === undefined ? 'tom' : `tom:${body.add}`;
     const q = slopes[i]!;
     const long = Math.hypot(1, q.slope);
     sheet([p.points.map(([x, y]): Vec => [x, y, heightAt(p, [x, y])])], covered, ([x, y]) => [m((x - q.low[0]) * q.along[0] + (y - q.low[1]) * q.along[1]) / cover.wide, (m((x - q.low[0]) * q.up[0] + (y - q.low[1]) * q.up[1]) * long) / cover.high]);
     // The edge of the roof has a thickness where nothing goes on beside it.
-    const bottom = roofEdges(made, p);
+    const bottom = i < made.pieces.length ? roofEdges(made, p) : lowEdges(p);
     if (bottom.length) sheet(bottom.map(([a, b]): Vec[] => [a, b, [b[0], b[1], b[2] - 150], [a[0], a[1], a[2] - 150]]), paint(look.trim), ([x, y, up]) => [m(x + y) / 1.6, m(up) / 1.6]);
   });
   const last = house.floors.length - 1;
@@ -235,7 +236,7 @@ export function buildOutside(house: House): Group {
     part = w.of === 'dormer' || w.of === 'fronton' ? `tom:${made.bodies.find((b) => b.of === w.of && w.points.every(([x, y]) => x >= b.rect.x - 1 && x <= b.rect.x + b.rect.w + 1 && y >= b.rect.y - 1 && y <= b.rect.y + b.rect.d + 1))?.add ?? 0}` : `devor:${last}:${w.side}`;
     const { material, picture } = wallPaint(last, w.side);
     const flank = w.side === 'ong' || w.side === 'chap';
-    sheet([w.points.map(([x, y, up]): [number, number, number] => [x, y, Math.max(Math.min(up, 0), up - 30)])], w.of === 'dormer' ? paint(look.trim) : material, ([x, y, up]) => [m(flank ? y - house.d / 2 : x - house.w / 2) / picture.wide, m(top + up) / picture.high]);
+    sheet([w.points.map(([x, y, up]): [number, number, number] => [x, y, up < 1 ? -15 : Math.max(0, up - 30)])], w.of === 'dormer' ? paint(look.trim) : material, ([x, y, up]) => [m(flank ? y - house.d / 2 : x - house.w / 2) / picture.wide, m(top + up) / picture.high]);
   }
   // Boards under the overhang.
   part = 'tom';

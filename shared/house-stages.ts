@@ -7,7 +7,7 @@
 import { columns, metres } from './drawing.js';
 import { formatNumber } from './format.js';
 import { PLINTH, SLAB, WALL, type House, type HouseFloor, type HouseGap } from './house-maker.js';
-import { bodies, cutOf, faces, footprint, lostWidth, outerWalls, outline, perimeter, spansOf, wings } from './house-shape.js';
+import { bodies, cutOf, faces, footprint, lostWidth, outerWalls, outline, perimeter, roofed, spansOf, wings } from './house-shape.js';
 import { COVER_NORM, ROOFS, ROOF_ADDS, coverOf } from './outside-look.js';
 import { areaOf, roofShape, slopesOf, type RoofLine, type RoofShape } from './roof-shape.js';
 
@@ -656,8 +656,8 @@ function shaped(house: House): PitchedRoof {
   });
   // Plan areas of one steepness together, each made longer by its slope.
   const groups = new Map<string, number>();
-  made.pieces.forEach((p, i) => {
-    const k = Math.hypot(1, list[i]!.slope).toFixed(4);
+  [...made.pieces, ...made.under].forEach((p) => {
+    const k = Math.hypot(1, p.plane[0], p.plane[1]).toFixed(4);
     groups.set(k, (groups.get(k) ?? 0) + plane(p.points));
   });
   const area = sum([...groups].map(([k, a]) => a * Number(k)));
@@ -668,7 +668,7 @@ function shaped(house: House): PitchedRoof {
   const ends = made.walls;
   return {
     x0, x1, y0, y1,
-    outline: outline(house, e),
+    outline: outline(roofed(house).size, e),
     lines: made.lines,
     ridgeAt: ridge ? [(ridge.a[0] + ridge.b[0]) / 2, (ridge.a[1] + ridge.b[1]) / 2] : [(x0 + x1) / 2, (y0 + y1) / 2],
     run: Math.max(...list.flatMap((f) => f.seen.map((q) => q.to))),

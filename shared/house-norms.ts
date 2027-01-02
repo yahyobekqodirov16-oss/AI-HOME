@@ -24,7 +24,7 @@ export const LIGHT = 10;
 
 /** The windows and doors that belong to a room: they are named after it. */
 export const gapsOf = (floor: HouseFloor, room: HouseSpace): HouseGap[] =>
-  floor.gaps.filter((g) => (room.id.startsWith('yolak') ? g.id.startsWith('yolak-') : g.id.startsWith(`${room.id}-`)));
+  floor.gaps.filter((g) => (room.id.startsWith('yolak') ? g.id.startsWith(`${room.id === 'yolak2' ? 'yolak' : room.id}-`) : g.id.startsWith(`${room.id}-`)));
 
 export interface RoomCheck {
   id: string;
