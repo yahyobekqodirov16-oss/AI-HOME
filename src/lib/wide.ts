@@ -7,6 +7,14 @@ const watch = (changed: () => void) => {
   return () => WIDE.removeEventListener('change', changed);
 };
 export const useWide = () => useSyncExternalStore(watch, () => WIDE.matches);
+/** The work on the house stands beside the talk. */
+const BESIDE = window.matchMedia('(min-width: 1280px)');
+const watchBeside = (changed: () => void) => {
+  BESIDE.addEventListener('change', changed);
+  return () => BESIDE.removeEventListener('change', changed);
+};
+export const isBeside = () => BESIDE.matches;
+export const useBeside = () => useSyncExternalStore(watchBeside, isBeside);
 /** The list of talks fits beside the talk. */
 const TALK = window.matchMedia('(min-width: 1100px)');
 const watchTalk = (changed: () => void) => {

@@ -13,22 +13,18 @@ import { sameHouse, savedHouse, useHouseDraft, type HouseDraft } from '../lib/ho
 import { panelAddress } from '../lib/panel.js';
 import { smallPhoto } from '../lib/photo.js';
 import { keep, kept } from '../lib/web.js';
-import { useWideTalk } from '../lib/wide.js';
-import { Card, type Go, type Open } from './chat/Cards.js';
+import { HOUSE_STEPS } from '../lib/steps.js';
+import { isBeside, useWideTalk } from '../lib/wide.js';
+import { Card, houseAddress, type Go, type Open } from './chat/Cards.js';
 import { Menu } from './chat/Menu.js';
 import { Panel } from './chat/Panel.js';
 
 /** Work that can be started without writing: a card in the talk, without the AI. */
 const QUICK = [
-  ['Uyim', '/house/plan'],
-  ['Ichi 3D', '/house/design'],
-  ['Tashqi', '/house/front'],
-  ['Hovli', '/house/plot'],
   ['Narxlar', '/materials'],
   ['Xona bezash', '/start/interior'],
   ['Hammom', '/catalogs'],
   ['Material', '/house/materials'],
-  ['Katalog', '/house/catalog'],
   ['Bitta bino', '/start/building'],
   ['Kalkulyator', '/tools/calc'],
 ] as const;
@@ -39,7 +35,7 @@ const HERE = 'Marhamat:';
 /** The whole app in one window: the talk, the work in it, and what was made. */
 export function ChatPage() {
   const navigate = useNavigate();
-  const { search: query, state } = useLocation();
+  const { search: query, state, key: turn } = useLocation();
   const over = panelAddress(query);
   // What was open last is what "this" means in the next question.
   const [seen, setSeen] = useState<string | null>(null);
@@ -64,7 +60,9 @@ export function ChatPage() {
   );
   const go = useCallback<Go>(
     (name, to) => {
-      if (!cardOf(to, savedHouse().done)) return open(to);
+      const card = cardOf(to, savedHouse().done);
+      const address = card && houseAddress(card);
+      if (!card || (address && isBeside())) return open(address ?? to);
       // The talk is what one looks at now.
       if (panelAddress(window.location.hash.split('?')[1] ?? '')) navigate('/chat', { replace: true });
       show(name, HERE, [{ kind: 'och', name, to }]);
@@ -87,10 +85,22 @@ export function ChatPage() {
   const wasOver = useRef(over);
   useEffect(() => {
     if (wasOver.current && !over && before.current && house.done && !sameHouse(before.current, house) && liveId !== entries.at(-1)?.id)
-      show(null, before.current.done ? 'O‘zgarish saqlandi.' : 'Uyingiz tayyor.', [{ kind: 'och', name: 'Uyim', to: house.goal === 'hovli' ? '/house/plot' : house.goal === 'tashqi' ? '/house/front' : '/house/plan' }]);
+      show(null, before.current.done ? 'O‘zgarish saqlandi.' : 'Uyingiz tayyor.', [{ kind: 'och', name: 'Uyim', to: HOUSE_STEPS.find((s) => s.id === house.at)?.to ?? '/house/plan' }]);
     if (over) before.current ??= savedHouse();
     wasOver.current = over;
   }, [over]);
+
+  // The house that was just made or changed is shown at once beside the talk.
+  const news = useRef({ talk: id, last: entries.at(-1)?.id, busy });
+  useEffect(() => {
+    const was = news.current;
+    const last = entries.at(-1);
+    news.current = { talk: id, last: last?.id, busy };
+    if (busy || was.talk !== id || !last || last.from !== 'ai' || (last.id === was.last && !was.busy) || !(was.busy || last.steps) || !isBeside()) return;
+    const card = last.actions?.flatMap((a) => (a.kind === 'och' && isWork(a, savedHouse().done) ? (cardOf(a.to, savedHouse().done) ?? []) : []))[0];
+    const address = card && houseAddress(card);
+    if (address) open(address);
+  }, [id, entries, busy]);
 
   // The newest is at the bottom, and a long card is shown from its top. After the jump to the top that every new screen starts with.
   const newest = useRef<HTMLDivElement>(null);
@@ -141,6 +151,12 @@ export function ChatPage() {
     }
   }
 
+  /** Steps are gone through in place: only the first one puts the house into the talk. */
+  function step({ to, name }: { to: string; name: string }) {
+    const address = house.done ? to : '/house/new';
+    if (isBeside()) open(address);
+    else show(name, HERE, [{ kind: 'och', name, to: address }]);
+  }
   const empty = entries.length === 0 && !waits;
   return (
     <div className="chat-page">
@@ -243,6 +259,11 @@ export function ChatPage() {
               </span>
             )}
             <div className="chips line quick" role="group" aria-label="Tez ochish">
+              {HOUSE_STEPS.map((s, i) => (
+                <button key={s.id} type="button" className="chip house-step" disabled={busy || (!house.done && i > 0)} onClick={() => step(s)}>
+                  {i + 1}. {s.name}
+                </button>
+              ))}
               {QUICK.map(([name, to]) => (
                 <button key={to} type="button" className="chip" disabled={busy} onClick={() => go(name, to)}>
                   {name}
@@ -286,17 +307,19 @@ export function ChatPage() {
           </form>
         </div>
       </div>
-      {over && <Panel to={over} onClose={close} />}
+      {over && <Panel to={over} turn={turn} onClose={close} onPlace={setSeen} />}
     </div>
   );
 }
 
 /** Work on the house is shown once, where the talk is now; what was above becomes a button. */
-const isWork = (action: ChatAction, hasHouse: boolean) => action.kind === 'och' && ['uy', 'boshlash'].includes(cardOf(action.to, hasHouse)?.card ?? '');
+const isWork = (action: ChatAction, hasHouse: boolean) => action.kind === 'och' && ['uy', 'boshlash', 'buyurtma'].includes(cardOf(action.to, hasHouse)?.card ?? '');
 
 function Entry({ entry, live, open, go }: { entry: ChatEntry; live: boolean; open: Open; go: Go }) {
   const hasHouse = useHouseDraft().done;
-  const work = live ? entry.actions?.find((a) => isWork(a, hasHouse)) : undefined;
+  // An empty start would stand in the way of the house that is offered right above it.
+  const offered = !hasHouse && entry.actions?.some((a) => a.kind === 'uy');
+  const work = live && !offered ? entry.actions?.find((a) => isWork(a, hasHouse)) : undefined;
   return (
     <div className={`chat-entry ${entry.from}`}>
       {entry.steps && (

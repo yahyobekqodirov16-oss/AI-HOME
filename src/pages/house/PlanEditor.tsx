@@ -46,7 +46,7 @@ const TOOLS = [
 type Tool = (typeof TOOLS)[number][0];
 const HINT: Record<Tool, string> = {
   room: 'Xonani bosing: o‘lchami, turi, joyi va derazasi chiqadi. Yangi xona uchun + ni bosing.',
-  wall: 'To‘q sariq devorni suring. Xonani bo‘lish uchun ichiga bosing.',
+  wall: 'Ajratilgan devorni suring. Xonani bo‘lish uchun ichiga bosing.',
   door: 'Eshikni devor bo‘ylab suring yoki bosib enini tanlang.',
   window: 'Derazani suring yoki bosing. Yana bitta qo‘shish uchun xonaga bosing.',
   remove: 'Qizil belgilanganini bosing. Xato bo‘lsa, qaytarish mumkin.',

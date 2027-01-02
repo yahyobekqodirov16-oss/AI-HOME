@@ -10,12 +10,8 @@ export const HOUSE_STEPS = [
 ] as const;
 export type HouseStep = (typeof HOUSE_STEPS)[number]['id'];
 
-/** Who came for one side of the house is led through that side only. */
-export const stepsOf = (goal: HouseDraft['goal']) =>
-  HOUSE_STEPS.filter(({ id }) => (goal === 'tashqi' ? id !== 'rooms' && id !== 'plot' : goal === 'hovli' ? id !== 'rooms' && id !== 'front' : true));
-
-export const nextStep = (goal: HouseDraft['goal'], now: HouseStep) => {
-  // A screen outside the customer's own way still leads on.
-  const at = HOUSE_STEPS.findIndex((s) => s.id === now);
-  return stepsOf(goal).find((s) => HOUSE_STEPS.indexOf(s) > at);
-};
+/** The same five steps in the same order for everyone. Who came for one side of a new house is taken to it after the sizes. */
+export function nextStep(now: HouseStep, goal: HouseDraft['goal'] = 'uy') {
+  const wanted = now === 'size' ? { tashqi: 'front', hovli: 'plot', uy: null, ichki: null }[goal] : null;
+  return wanted ? HOUSE_STEPS.find((s) => s.id === wanted) : HOUSE_STEPS[HOUSE_STEPS.findIndex((s) => s.id === now) + 1];
+}

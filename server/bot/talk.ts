@@ -105,6 +105,7 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
   function buttonOf(action: ChatAction, hasHouse: boolean): Button {
     if (action.kind !== 'och') return { name: action.name, act: action };
     const card = cardOf(action.to, hasHouse);
+    if (card?.card === 'uy' && card.tab === 'olcham') return { name: action.name, url: section(action.to, '&uy=bot') };
     if (card?.card === 'uy' && card.tab === 'ichi') return { name: 'Ichini 3D ko‘rish', url: section('/house/design', '&uy=bot') };
     if (card?.card === 'buyurtma') return { name: 'PDF katalogni olish', act: action };
     if ((card && card.card !== 'royxat' && card.card !== 'pdf') || /^\/projects\/[0-9a-f-]{36}$/.test(action.to)) return { name: action.name, act: action };
@@ -278,7 +279,7 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
       if (card.card === 'miqdor') return sendMaterials(ctx, house);
       if (card.card === 'buyurtma') return sendHousePdf(ctx, house);
       if (card.card !== 'uy') return void (await ctx.reply('Bu ilovada ochiladi.', { reply_markup: new InlineKeyboard().webApp('Ilovada ochish', section(act.to)) }));
-      const view = card.tab === 'ichi' ? 'reja' : card.tab;
+      const view = card.tab === 'ichi' || card.tab === 'olcham' ? 'reja' : card.tab;
       await showHouse(ctx, house, view);
       const key = view === 'hovli' ? `\n\n${plotItems(house).map((i) => `${i.n}. ${i.name}: ${i.size}`).join('\n')}` : '';
       await say(ctx, `${about(house)}${key}\n\nO‘zgartirish uchun shunchaki yozing, masalan: “milliy ko‘rinish qil” yoki “yana bitta yotoqxona qo‘sh”.`, await keyboardOf(userId, houseButtons(view)));
