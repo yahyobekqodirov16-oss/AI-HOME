@@ -1,4 +1,4 @@
-import type { Content, GenerateContentParameters, GoogleGenAI } from '@google/genai';
+import { ApiError, type Content, type GenerateContentParameters, type GoogleGenAI } from '@google/genai';
 import { describe, expect, it } from 'vitest';
 import { NOT_DONE, NO_SUM, claimsWork, geminiChat, inventedSums } from '../server/services/chat.js';
 import { chatTools, type ChatFacts } from '../server/services/chat-tools.js';
@@ -21,7 +21,7 @@ const house: HouseInput = { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms:
 const asked = (text: string, more: Partial<ChatRequest> = {}) => chatInput.parse({ messages: [{ from: 'men', text }], city: 'Qo‘qon', consent: true, ...more });
 const plain = (x: unknown) => JSON.stringify(x).replace(/\u00a0/g, ' ');
 
-type Say = { call: [string, object] } | { say: string };
+type Say = { call: [string, object] } | { say: string } | { fail: number };
 /** A model that says what is written here, one thing a request. */
 function model(...script: Say[]) {
   const requests: GenerateContentParameters[] = [];
@@ -30,6 +30,7 @@ function model(...script: Say[]) {
       generateContent: async (request: GenerateContentParameters) => {
         requests.push({ ...request, contents: [...(request.contents as Content[])] });
         const next = script.shift()!;
+        if ('fail' in next) throw new ApiError({ message: 'x', status: next.fail });
         const part = 'say' in next ? { text: next.say } : { functionCall: { id: '1', name: next.call[0], args: next.call[1] }, thoughtSignature: 'imzo' };
         return { candidates: [{ content: { role: 'model', parts: [part] } }], functionCalls: 'say' in next ? undefined : [part.functionCall] };
       },
@@ -132,6 +133,38 @@ describe('AI chat', () => {
     const second = model(lazy, { call: ['uyni_ozgartir', { hovliga_qosh: ['tandir'] }] }, lazy);
     expect((await second.chat(asked('garaj qo‘sh', { auto: true, house }), facts)).actions).toMatchObject([{ kind: 'uy', goal: 'hovli' }]);
     expect(await model(lazy, lazy).chat(asked('garaj qo‘sh', { auto: true, house }), facts)).toMatchObject({ text: NOT_DONE, actions: [] });
+  });
+  it('looks at the photo alone when it does not go through with the functions', async () => {
+    const withPhoto: ChatFacts = { ...facts, bot: true, photos: { list: ['AA=='], before: false } };
+    const talk = (...script: Say[]) => {
+      const { chat, requests } = model(...script);
+      return { requests, answer: chat(asked('Shu uyni bitmagan rasmi', { house }), withPhoto) };
+    };
+    for (const first of [{ fail: 400 }, { say: '' }]) {
+      const { requests, answer } = talk(first, { say: 'Bitmagan g‘isht uy ko‘rinyapti.' }, { say: 'Bu bitmagan uy. Tomdan boshlaymizmi?' });
+      expect((await answer).text).toBe('Bu bitmagan uy. Tomdan boshlaymizmi?');
+      expect(requests[1]!.config?.tools).toBeUndefined();
+      expect(plain(requests[1]!.contents)).toContain('"data":"AA=="');
+      expect(plain(requests[2]!.contents)).toMatch(/Bitmagan g‘isht uy.*Shu uyni bitmagan rasmi/);
+      expect(plain(requests[2]!.contents)).not.toContain('inlineData');
+    }
+    // The talk itself does not work either: what was seen is the answer.
+    expect((await talk({ fail: 400 }, { say: 'Bitmagan uy.' }, { fail: 400 }).answer).text).toBe('Bitmagan uy.');
+    // Nothing helps, and a used up key goes on to the next key.
+    await expect(talk({ fail: 400 }, { fail: 400 }).answer).rejects.toMatchObject({ status: 400 });
+    const used = talk({ fail: 429 });
+    await expect(used.answer).rejects.toMatchObject({ status: 429 });
+    expect(used.requests).toHaveLength(1);
+  });
+  it('asks once more when Google itself fails', async () => {
+    const { chat, requests } = model({ fail: 503 }, { say: 'Salom.' });
+    expect((await chat(asked('Salom'), facts)).text).toBe('Salom.');
+    expect(requests).toHaveLength(2);
+  });
+  it('shows no addresses of buttons', async () => {
+    const said = async (say: string) => (await model({ say }).chat(asked('hovli'), facts)).text;
+    expect(await said('Hovli tayyor.\n\n[Hovlini ko‘rish](bolim://yangi-loyiha)')).toBe('Hovli tayyor.');
+    expect(await said('Avval [hovlini](bolim://hovli) ko‘ring.')).toBe('Avval hovlini ko‘ring.');
   });
   it('puts things into the yard and takes them out', () => {
     const own: HouseInput = { ...house, yard: { things: { tandir: { x: 1000, y: 2000 }, hovuz: {} } } };

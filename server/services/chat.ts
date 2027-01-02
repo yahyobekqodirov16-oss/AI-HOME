@@ -2,12 +2,12 @@
  * The AI chat. Gemini talks and decides what to look up; every number comes from the program itself (chat-tools.ts).
  * A sum of money that the program did not give is never shown to the customer.
  */
-import { FunctionCallingConfigMode, type Content } from '@google/genai';
+import { ApiError, FunctionCallingConfigMode, type Content, type GenerateContentResponse } from '@google/genai';
 import { CALCULATORS } from '../../shared/calculators.js';
 import { openSection, placeName, sectionsIn, type ChatAction, type ChatAnswer, type ChatInput } from '../../shared/chat.js';
 import { formatDate } from '../../shared/format.js';
 import { chatTools, type ChatFacts } from './chat-tools.js';
-import type { AskGemini } from './gemini.js';
+import { isKeyProblem, steady, type AskGemini } from './gemini.js';
 
 export type Chat = (asked: ChatInput, facts: ChatFacts) => Promise<Omit<ChatAnswer, 'left'>>;
 
@@ -17,6 +17,8 @@ const ROUNDS_AT_ONCE = 7;
 const MOST_ACTIONS = 3;
 /** One time limit for all keys and rounds together: the function itself may run for 60 seconds. */
 const TIME = 45_000;
+/** What the model thinks counts too: with a photo a small limit could end before the first word. */
+const MOST_TOKENS = 8000;
 
 const RULES = `Sen AI HOME ilovasining yordamchisisan. Ilova O'zbekistondagi oilalarga uyni noldan loyihalash, xonalarni bezash, hammom ta'miri, material narxi va miqdorini hisoblashda yordam beradi.
 
@@ -61,6 +63,7 @@ const AT_ONCE = `Kim bajaradi:
 const IN_BOT = `Sen Telegram botda yozishyapsan, hamma ish shu suhbatning o'zida:
 - Yangi uy yoki uyni o'zgartirish so'ralsa, uyni_ozgartir ni chaqir. Sig'sa, dastur uni darhol bajaradi va reja bilan old ko'rinish rasmini shu yerga yuboradi. Nima qilinganini ayt, tugma bosishni so'rama.
 - Uy rejasi, tashqi ko'rinish, hovli chizmasi, material miqdori, PDF katalog yoki hammom katalogi kerak bo'lsa, mos funksiyani chaqir (bolim, uyim, hammom_hisobi, loyihalarim). Javob tagida tugma chiqadi, bosilsa natija shu suhbatga keladi. "Pastdagi tugma" de, "karta" yoki "bo'limga o'ting" dema.
+- Faqat hovli so'ralsa, maqsad: hovli ber, uyning qavati va xonalarini o'zing tanlama. Javobda hovlini ayt, uy qo'shilgan bo'lsa, u joyni ko'rsatish uchun ekanini ayt.
 - Uy ichi 3D va xona bezash ilovada ochiladi, unga ham tugma chiqadi.
 - Uy loyihasida yo'l: yer o'lchami, xonalar, tashqi ko'rinish, hovli, PDF katalog. Bir qadam bitgach, keyingisini bir gapda taklif qil.
 - Tugma faqat shu savolda funksiya chaqirsang chiqadi: avval funksiyani chaqir, keyin tugmani tilga ol. Tugma manzilini matnga yozma.`;
@@ -128,8 +131,13 @@ const CLAIMS = /(o'zgartir|qo'sh|tuz|bajar|qil|olib tashla|olib qo'y|ber)(dim|di
 export const claimsWork = (text: string): boolean => CLAIMS.test(text.replace(/[‘’ʻʼ`]/g, "'"));
 export const NOT_DONE = 'Buni bajara olmadim, hech narsa o‘zgarmadi. Nimani o‘zgartirishni aniqroq yozing, masalan: “2 qavat qil” yoki “hovliga garaj qo‘sh”.';
 
+/** A button's address is for the program: a line with nothing else goes, in a sentence only its words stay. A call written as text is no answer. */
 const clean = (text: string) =>
   text
+    .replace(/<call:[^]*?(\/>|<\/call[^>]*>|$)/g, '')
+    .replace(/^[ \t]*(?:[-*•][ \t]+)?!?\[[^\]\n]*\]\((?!https?:)[^)\n]*\)[ \t.]*$/gm, '')
+    .replace(/!?\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/\(?\bbolim:\/\/[^\s)]*\)?/g, '')
     .replace(/\*\*|__|`/g, '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*[*•]\s+/gm, '- ')
@@ -147,6 +155,18 @@ function best(actions: ChatAction[]): ChatAction[] {
 
 export const NO_SUM = 'Bu summani ilova hisobidan topa olmadim, taxminiy raqam aytib sizni adashtirmayman. Material nomini yoki o‘lchamni aniqroq yozing, yoki pastdagi “Narxlarni ko‘rish”ni bosing.';
 
+const PHOTO_ONLY = `Hozir faqat rasmga qarab javob ber: funksiyalar yo'q, tugma chiqmaydi. Narx, miqdor va o'lcham aytma, biror ishni bajardim dema. Nima ko'rinayotganini, 2-4 ta taklif va bitta savolni yoz.`;
+
+/** Why there is no answer goes into the name, because only the name is logged. */
+export class NoAnswer extends Error {
+  constructor(response: GenerateContentResponse) {
+    super('No answer from the model');
+    this.name = `NoAnswer ${response.promptFeedback?.blockReason ?? response.candidates?.[0]?.finishReason ?? 'no candidate'}`;
+  }
+}
+const wordsOf = (response: GenerateContentResponse) =>
+  clean((response.candidates?.[0]?.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join(''));
+
 export function geminiChat(gemini: AskGemini, model: string): Chat {
   return async (asked, facts) => {
     const systemInstruction = systemText(asked, facts);
@@ -156,7 +176,29 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
       const tools = chatTools(asked, facts);
       const contents: Content[] = asked.messages.map((m) => ({ role: m.from === 'men' ? 'user' : 'model', parts: [{ text: m.text }] }));
       const photos = [...(facts.photos?.list ?? []), ...(asked.photo ? [asked.photo.slice(asked.photo.indexOf(',') + 1)] : [])];
-      contents.at(-1)?.parts?.unshift(...photos.map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })));
+      const question = contents.at(-1)!;
+      const pictures = photos.map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } }));
+      question.parts!.unshift(...pictures);
+      /** What the AI saw when the photo had to be looked at on its own. */
+      let seen = '';
+      let unseen = pictures.length > 0;
+      /** The photo did not go through with the whole talk and the functions: it is looked at alone, and the talk goes on with what was seen. */
+      const lookAlone = async (why: string) => {
+        console.warn('AI chat: the photo is looked at alone:', why);
+        unseen = false;
+        const text = asked.messages.at(-1)!.text;
+        const response = await steady(() =>
+          ai.models.generateContent({
+            model,
+            contents: [{ role: 'user', parts: [...pictures, { text }] }],
+            config: { systemInstruction: `${RULES}\n\n${PHOTO_ONLY}`, maxOutputTokens: MOST_TOKENS, abortSignal },
+          }),
+        );
+        seen = wordsOf(response);
+        if (!seen) throw new NoAnswer(response);
+        question.parts = [{ text: `[Mijoz rasm yubordi. Rasmga qarab yozilgan izoh: ${seen}]\n${text}` }];
+      };
+      const onlySeen = () => seen !== '' && inventedSums(seen, known).length === 0 && !claimsWork(seen);
       let known = asked.messages.map((m) => m.text).join('\n');
       const actions: ChatAction[] = [];
       const steps: string[] = [];
@@ -167,19 +209,34 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
       let pointed = false;
       let claimed = false;
       let mustCall = false;
+      let empty: Error = new Error('No answer from the model');
       for (let round = 0; round <= rounds; round++) {
         const last = round === rounds;
-        const response = await ai.models.generateContent({
-          model,
-          contents,
-          config: {
-            systemInstruction,
-            tools: [{ functionDeclarations: [...tools.values()].map((t) => t.about) }],
-            ...((last || mustCall) && { toolConfig: { functionCallingConfig: { mode: last ? FunctionCallingConfigMode.NONE : FunctionCallingConfigMode.ANY } } }),
-            maxOutputTokens: 2000,
-            abortSignal,
-          },
-        });
+        let response: GenerateContentResponse;
+        try {
+          response = await steady(() =>
+            ai.models.generateContent({
+              model,
+              contents,
+              config: {
+                systemInstruction,
+                tools: [{ functionDeclarations: [...tools.values()].map((t) => t.about) }],
+                ...((last || mustCall) && { toolConfig: { functionCallingConfig: { mode: last ? FunctionCallingConfigMode.NONE : FunctionCallingConfigMode.ANY } } }),
+                maxOutputTokens: MOST_TOKENS,
+                abortSignal,
+              },
+            }),
+          );
+        } catch (error) {
+          // Another key or no time left: looking at the photo alone would not help.
+          if (abortSignal.aborted || isKeyProblem(error)) throw error;
+          if (unseen) {
+            await lookAlone(error instanceof ApiError ? String(error.status) : 'unknown');
+            continue;
+          }
+          if (onlySeen()) return done(seen, best(actions));
+          throw error;
+        }
         mustCall = false;
         const said = response.candidates?.[0]?.content;
         const calls = last ? [] : (response.functionCalls ?? []);
@@ -196,8 +253,10 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
           });
           continue;
         }
-        const text = clean((said?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join(''));
+        const text = wordsOf(response);
         if (!text) {
+          empty = new NoAnswer(response);
+          if (unseen) await lookAlone(empty.name);
           if (last) break;
           continue;
         }
@@ -226,7 +285,8 @@ export function geminiChat(gemini: AskGemini, model: string): Chat {
           parts: [{ text: 'Dastur tekshiruvi: javobingdagi pul summasi funksiyalardan olinmagan. Kerakli funksiyani chaqir yoki summasiz javob yoz. Bu tekshiruv haqida mijozga aytma.' }],
         });
       }
-      throw new Error('No answer from the model');
+      if (onlySeen()) return done(seen, best(actions));
+      throw empty;
     });
   };
 }

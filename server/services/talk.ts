@@ -39,7 +39,7 @@ export function chatAnswers(db: Database, chat: Chat | null, limit: number): Ans
       console.error('AI chat failed:', error instanceof Error ? error.name : 'unknown', error instanceof GeminiError ? error.status : '');
       throw error instanceof GeminiError && error.status === 429
         ? new ApiError(503, 'ai_busy', 'AI’ning bugungi bepul limiti tugadi. Birozdan keyin yoki ertaga urinib ko‘ring.')
-        : new ApiError(502, 'ai_failed', 'AI javob bermadi. Birozdan keyin qayta yuboring.');
+        : new ApiError(502, 'ai_failed', `AI javob bermadi${error instanceof GeminiError ? ` (kod ${error.status})` : ''}. Birozdan keyin qayta yuboring.`);
     }
   };
 }

@@ -4,9 +4,20 @@ import { ApiError, GoogleGenAI } from '@google/genai';
 export type AskGemini = <T>(ask: (ai: GoogleGenAI) => Promise<T>) => Promise<T>;
 
 /** The limit of this key is used up, or Google does not accept the key. Anything else would fail with every key. */
-function isKeyProblem(error: unknown): boolean {
+export function isKeyProblem(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
   return [401, 403, 429].includes(error.status) || (error.status === 400 && /api[ _]key/i.test(error.message));
+}
+
+/** Google is overloaded now and then and answers a moment later, so its own failures (5xx) get one more try. */
+export async function steady<T>(ask: () => Promise<T>, wait = 800): Promise<T> {
+  try {
+    return await ask();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status < 500) throw error;
+    await new Promise((done) => setTimeout(done, wait));
+    return ask();
+  }
 }
 
 /**
