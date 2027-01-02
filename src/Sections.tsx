@@ -12,6 +12,7 @@ import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/S
 import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
 import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
 import { RoomPage } from './pages/design/RoomPage.js';
+import { WorksPage } from './pages/chat/Works.js';
 import { HouseCatalogPage } from './pages/house/CatalogPage.js';
 import { HouseData } from './pages/house/data.js';
 import { HouseFrontPage, HouseDesignPage, HouseListsPage, HouseMaterialsPage, HousePage, HouseSchemePage } from './pages/house/HousePages.js';
@@ -22,6 +23,7 @@ import { WizardPage } from './pages/WizardPage.js';
 /** Every section of the customer. The app shows them as screens, and the chat opens the same ones over the talk. */
 export const SECTIONS = (
   <>
+    <Route path="/ishlar" element={<WorksPage />} />
     <Route path="/start" element={<StartPage />} />
     <Route path="/start/interior" element={<InteriorPage />} />
     <Route path="/start/building" element={<BuildingsPage />} />

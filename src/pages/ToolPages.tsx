@@ -6,7 +6,7 @@ import { StylePhoto } from '../components/StylePhoto.js';
 import { Empty, Group, NavRow, Page } from '../components/ui.js';
 import { onWeb } from '../lib/web.js';
 import { api } from '../api/client.js';
-import { clearChat } from '../lib/chat.js';
+import { clearAllTalks } from '../lib/chat.js';
 import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft } from '../lib/sizes.js';
 
@@ -44,7 +44,7 @@ export function ToolsPage() {
               // The next person in this browser should not read the talk.
               if (!guest) {
                 api.signOut();
-                clearChat();
+                clearAllTalks();
               }
               else return void api.signInNow().then(() => window.location.reload(), () => undefined);
               window.location.reload();

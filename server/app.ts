@@ -73,7 +73,7 @@ import {
   setStoryStatus,
 } from './services/stories.js';
 import { makeHouse, type House } from '../shared/house-maker.js';
-import { cancelOrder, createOrder, finishOrder, lastOrder, listOrders, nextJob, repeatOrder, savePicture, skipPicture } from './services/orders.js';
+import { cancelOrder, createOrder, finishOrder, lastOrder, orderFile, ownOrders, listOrders, nextJob, repeatOrder, savePicture, skipPicture } from './services/orders.js';
 import { adminLimits, customerPage, listCustomers } from './services/customers.js';
 import { takeQuota } from './services/usage.js';
 import { findUser, upsertUser, type UserRow } from './services/users.js';
@@ -94,6 +94,7 @@ type Bindings = { Variables: { userId: number } };
 /** On the web nothing signs the customer in again by itself, so that session lasts longer. */
 const WEB_SESSION_SECONDS = 30 * 86_400;
 const RECALCULATIONS_PER_DAY = 30;
+const PDF_HEADERS = { 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
 const LEADS_PER_DAY = 3;
 const PICTURE_NAME = /^[\p{L}\d_-]{1,40}$/u;
 /** Safari plays a video only in ranges, and a function may not answer with more than 4.5 MB at once. */
@@ -314,6 +315,45 @@ export function createApp({ env, db, bot, design = null, answer, defer }: AppDep
     defer(bot.notifyAdmins(wrong).catch((error: unknown) => console.error('Check notice failed:', error)));
     throw new ApiError(422, 'catalog_mistake', MISTAKE_TEXT);
   };
+  const pdfAnswer = (pdf: Uint8Array) =>
+    // A stream may be larger than the 4.5 MB of a plain answer.
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(out) {
+          for (let i = 0; i < pdf.length; i += 65_536) out.enqueue(pdf.subarray(i, i + 65_536));
+          out.close();
+        },
+      }),
+      { headers: PDF_HEADERS },
+    );
+  const pdfQuota = async (userId: number) => {
+    if (!(await takeQuota(db, userId, 'pdf', PDFS_PER_DAY))) throw new ApiError(429, 'daily_limit', 'Bugun juda ko‘p PDF ochildi. Ertaga davom eting.');
+  };
+  /** The same PDFs inside the app, for reading without leaving it. */
+  app.post('/houses/drawings', auth, check('json', houseCatalogInput), async (c) => {
+    const { house: answers, part } = c.req.valid('json');
+    const house = makeHouse(answers);
+    if (!house) throw ApiError.badRequest('does_not_fit', 'Bunday uy bu yerga sig‘maydi');
+    await refuseMistakes(house);
+    await pdfQuota(c.get('userId'));
+    const { renderHousePdf } = await import('./pdf/house.js');
+    return pdfAnswer(await renderHousePdf(house, {}, part));
+  });
+  app.get('/projects/:id/file', auth, check('param', idParam), async (c) => {
+    const row = await findProject(db, c.req.valid('param').id, c.get('userId'));
+    if (!row) throw ApiError.notFound('Bunday loyiha topilmadi');
+    await pdfQuota(c.get('userId'));
+    const { renderCatalogPdf } = await import('./pdf/catalog.js');
+    return pdfAnswer(await renderCatalogPdf(toProject(row)));
+  });
+  app.get('/houses/orders', auth, async (c) => c.json(await ownOrders(db, c.get('userId'))));
+  app.get('/houses/orders/:id/file', auth, check('param', idParam), async (c) => {
+    const fileId = await orderFile(db, c.get('userId'), c.req.valid('param').id);
+    if (!fileId) throw ApiError.notFound('Bu PDF ilovada ochilmaydi, uni botdan oching');
+    const file = await bot.openFile(fileId).catch(() => null);
+    if (!file?.ok || !file.body) throw new ApiError(502, 'file_unavailable', 'PDF hozir ochilmadi. U botda ham turibdi.');
+    return new Response(file.body, { headers: PDF_HEADERS });
+  });
   /** Only the drawings, at once. */
   app.post('/houses/pdf', auth, check('json', houseCatalogInput), async (c) => {
     const { house: answers, part } = c.req.valid('json');

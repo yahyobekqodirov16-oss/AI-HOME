@@ -272,7 +272,7 @@ function Render({ pictures, name, width, height }: { pictures: HousePictures; na
       ),
   );
 }
-const ACCENT = '#c2562b';
+const ACCENT = '#0b6e7f';
 const has = (pictures: HousePictures, name: string) => Boolean(pictures.files?.[name]);
 /** A render on a page of its own. */
 const full = (pictures: HousePictures, name: string, height = FULL) => h(Render, { pictures, name, width: WIDE, height });
@@ -539,7 +539,7 @@ function sitePages(house: House, pictures: HousePictures): CatalogPage[] {
       { style: { marginTop: 8 } },
       ids.map((id) => h(Link, { key: id, src: SOURCES[id].url, style: { fontSize: 7.5, color: muted } }, `Manba: ${SOURCES[id].name}`)),
     );
-  const mark = () => h(View, { style: { width: 9, height: 9, borderWidth: 0.8, borderColor: '#1b1a18', marginRight: 6, marginTop: 1 } });
+  const mark = () => h(View, { style: { width: 9, height: 9, borderWidth: 0.8, borderColor: '#12282d', marginRight: 6, marginTop: 1 } });
   const names = new Map(stages(house).map((x) => [x.id, x.name]));
   const half = (list: typeof SITE_CHECKS, from: number) =>
     h(
@@ -1674,7 +1674,7 @@ function Cover({ house, pictures, scope }: { house: House; pictures: HousePictur
     ),
     h(
       View,
-      { style: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#0a0a0a', color: '#ffffff', paddingHorizontal: 36, paddingTop: 14, paddingBottom: 10 } },
+      { style: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: ACCENT, color: '#ffffff', paddingHorizontal: 36, paddingTop: 14, paddingBottom: 10 } },
       h(
         View,
         { style: { flexDirection: 'row', gap: 14 } },

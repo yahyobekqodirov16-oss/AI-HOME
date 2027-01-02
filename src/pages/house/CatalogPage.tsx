@@ -5,6 +5,7 @@ import { Button } from '../../components/Button.js';
 import { Group, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useSession } from '../../lib/session.js';
+import { openPdf } from '../../lib/pdf.js';
 import { openChat } from '../../lib/web.js';
 import { Steps, useHouse } from './data.js';
 
@@ -54,10 +55,17 @@ export const isOpen = (order: CatalogOrder | null): order is CatalogOrder => ord
 export function OrderState({ order }: { order: CatalogOrder }) {
   if (order.status === 'xato')
     return <Notice title="Katalogni yubora olmadik">Botni ochib /start bosing, keyin qayta buyurtma bering.</Notice>;
-  if (order.status === 'yuborildi') return <Notice kind="info" title="Oxirgi katalog chatga yuborilgan">Uni usta yoki arxitektorga ko‘rsatsangiz bo‘ladi.</Notice>;
+  if (order.status === 'yuborildi')
+    return order.file ? (
+      <Button mode="soft" onClick={() => openPdf({ kind: 'buyurtma', name: 'Rasmli katalog', id: order.id })}>
+        Oxirgi katalogni ochish
+      </Button>
+    ) : (
+      <Notice kind="info" title="Oxirgi katalog botga yuborilgan">Uni usta yoki arxitektorga ko‘rsatsangiz bo‘ladi.</Notice>
+    );
   return (
     <Notice kind="info" title={order.status === 'navbatda' ? 'Buyurtmangiz navbatda' : 'Rasmlar chizilyapti'}>
-      {order.drawn} / {order.pictures} rasm tayyor. Bir kun ichida PDF chatga keladi, ilovani yopsangiz ham bo‘ladi.
+      {order.drawn} / {order.pictures} rasm tayyor. PDF bir kun ichida tayyor bo‘ladi, shu yerda va botda chiqadi, ilovani yopsangiz ham bo‘ladi.
       <progress className="wide" max={order.pictures} value={order.drawn} aria-label="Tayyor rasmlar" />
     </Notice>
   );
@@ -66,8 +74,7 @@ export function OrderState({ order }: { order: CatalogOrder }) {
 /** Ordering and the state of the last order, for the screen and for the card in the chat. */
 export function useOrder(wanted: HouseCatalogInput) {
   const last = useAsync(api.lastOrder, 'last-order');
-  const [busy, setBusy] = useState<'order' | 'drawings' | 'cancel' | null>(null);
-  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState<'order' | 'cancel' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const waits = isOpen(last.data);
 
@@ -77,7 +84,6 @@ export function useOrder(wanted: HouseCatalogInput) {
     setBusy(what);
     try {
       await work();
-      setSent(what === 'drawings');
     } catch (e) {
       setProblem(errorText(e));
     } finally {
@@ -89,10 +95,9 @@ export function useOrder(wanted: HouseCatalogInput) {
     last,
     waits,
     busy,
-    sent,
     problem: problem ?? last.error,
     order: () => act('order', () => api.orderCatalog(wanted)),
-    drawings: () => act('drawings', () => api.sendDrawings(wanted)),
+    drawings: () => openPdf({ kind: 'chizma', name: 'Chizmalar', wanted }),
     cancel: () => act('cancel', () => api.cancelOrder((last.data as CatalogOrder).id)),
   };
 }
@@ -100,7 +105,7 @@ export function useOrder(wanted: HouseCatalogInput) {
 /** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
 export function OrderPage({ title, about, wanted, top, children, after }: { title: string; top?: ReactNode; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
   const { config } = useSession();
-  const { last, waits, busy, sent, problem, order, drawings, cancel } = useOrder(wanted);
+  const { last, waits, busy, problem, order, drawings, cancel } = useOrder(wanted);
   return (
     <Page
       title={title}
@@ -126,13 +131,9 @@ export function OrderPage({ title, about, wanted, top, children, after }: { titl
         </Button>
       )}
       {children}
-      {sent ? (
-        <Notice kind="info" title="Chizmalar chatga yuborildi">Rasmli to‘liq katalog uchun buyurtma bering.</Notice>
-      ) : (
-        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={drawings}>
-          Hozir faqat chizmalarni olish
-        </Button>
-      )}
+      <Button mode="soft" onClick={drawings}>
+        Chizmalarni hozir ko‘rish
+      </Button>
       {after}
     </Page>
   );
@@ -144,7 +145,7 @@ export function HouseCatalogPage() {
   return (
     <OrderPage
       title="Katalog"
-      about="Rasmli to‘liq loyiha bitta PDF bo‘lib Telegramga keladi."
+      about="Rasmli to‘liq loyiha bitta PDF bo‘lib shu yerda va botda chiqadi."
       top={<Steps now="catalog" />}
       wanted={{ house: house.input, part }}
       after={<Notice>Bu eskiz loyiha. Poydevor, armatura va tomni tuproq tekshirilgach muhandis hisoblab tasdiqlashi shart.</Notice>}

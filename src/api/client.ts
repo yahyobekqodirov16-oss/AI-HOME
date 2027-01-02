@@ -56,7 +56,7 @@ function keepToken(value: string | null): void {
 const own = <T>(path: string, nothing: T): Promise<T> => (askSignIn && !token ? Promise.resolve(nothing) : request<T>('GET', path));
 const OPEN = /^\/(auth|config|home|materials|me)\b/;
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, file = false): Promise<T> {
   if (askSignIn && !token && !OPEN.test(path)) await askSignIn();
   const headers = new Headers();
   if (body !== undefined) headers.set('Content-Type', 'application/json');
@@ -68,12 +68,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiClientError(0, 'offline', 'Internet bilan aloqa yo‘q. Qayta urinib ko‘ring.');
   }
   if (res.status === 204) return undefined as T;
+  if (res.ok && file) {
+    return (await res.blob().catch(() => {
+      throw new ApiClientError(0, 'offline', 'Fayl oxirigacha yuklanmadi. Qayta urinib ko‘ring.');
+    })) as T;
+  }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     // The web session ran out: sign in and go on with the same thing.
     if (res.status === 401 && askSignIn && token) {
       keepToken(null);
-      if (!OPEN.test(path)) return request<T>(method, path, body);
+      if (!OPEN.test(path)) return request<T>(method, path, body, file);
     }
     const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
     throw new ApiClientError(res.status, err?.code ?? 'error', err?.message ?? 'Xatolik yuz berdi. Qayta urinib ko‘ring.');
@@ -117,6 +122,10 @@ export const api = {
   sendPdf: (id: string, picture?: string) => request<void>('POST', `/projects/${id}/pdf`, { picture }),
   sendDrawings: (house: HouseCatalogInput) => request<void>('POST', '/houses/pdf', house),
   orderCatalog: (house: HouseCatalogInput) => request<CatalogOrder>('POST', '/houses/orders', house),
+  drawingsFile: (house: HouseCatalogInput) => request<Blob>('POST', '/houses/drawings', house, true),
+  orderFile: (id: string) => request<Blob>('GET', `/houses/orders/${id}/file`, undefined, true),
+  projectFile: (id: string) => request<Blob>('GET', `/projects/${id}/file`, undefined, true),
+  orders: () => own<CatalogOrder[]>('/houses/orders', []),
   lastOrder: () => own<CatalogOrder | null>('/houses/orders/last', null),
   cancelOrder: (id: string) => request<void>('DELETE', `/houses/orders/${id}`),
   home: () => request<HomeData>('GET', '/home'),

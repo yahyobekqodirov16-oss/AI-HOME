@@ -19,12 +19,12 @@ AI rasmi ishlatilmaydi. Uy javoblari telefonda saqlanadi, bazaga faqat buyurtma 
 
 ## Bo'limlar
 
-- **Bosh sahifa**: "Boshlash", mijozlar uylari va fikrlari, nechta odam foydalangani (bazadan sanaladi, adminlar kirmaydi).
+- **AI chat** (`/chat`): mijozning yagona oynasi. Ilova shu yerda ochiladi, qolgan hamma bo'lim uning ichida: pastda.
+- **Tayyor ishlar** (`/ishlar`): saqlangan uy, xona, bino, hammom kataloglari, buyurtmalar va PDF lar.
 - **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer, faqat hovli, bitta bino yoki bitta bo'lim.
 - **Loyiham** (`/house`): uy loyihasi 5 qadamda (o'lcham, xonalar, tashqi, hovli, katalog). Alohida xona, bino va hammom kataloglari ham shu yerdan ochiladi.
 - **O'zim tuzaman**: 3 savol, keyin 3D ustaxona. Jihoz joyi, eshik, ranglar va har bir jihozning darajasi tanlanadi, narx darhol o'zgaradi.
 - **AI tuzib bersin**: o'lcham, istak va byudjet. AI faqat tanlaydi, miqdor va narxni kod hisoblaydi. Rozilik yoki Gemini kaliti bo'lmasa, oddiy qoidalar tanlaydi (`server/services/design.ts`).
-- **AI chat** (`/chat`): mijoz savol yozadi yoki rasm yuboradi, AI o'zbekcha javob beradi. Boshqa bo'limlar bilan ulangan: pastda.
 - **Narxlar** (narx, do'kon, maslahat), **Kalkulyatorlar** (`shared/calculators.ts`), **Uslublar**, **Maslahatlar**, **Yordam**.
 - **Boshqaruv**: katalog buyurtmalari, mijozlar, limitlar (Neon, Gemini, Vercel), eskirgan narxlar, arizalar, mijozlar fikri, do'konlar, narxi yo'q materiallar, ish haqi, statistika.
 
@@ -36,13 +36,15 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 
 - Gemini faqat gapiradi va nimani qidirishni hal qiladi. Har raqam ilovadan keladi: narx, kalkulyator, hammom hisobi, mijozning uyi, kataloglari, maslahatlar (`server/services/chat-tools.ts`).
 - Javobda ilova bermagan pul summasi bo'lsa, u mijozga chiqmaydi (`inventedSums`, `server/services/chat.ts`).
-- Javob tagidagi tugmalarni server yasaydi: bo'limni ochish, hammom katalogini boshlash, uyni o'zgartirish. Uy faqat mijoz tugmani bosganda o'zgaradi va "Qaytarish" bilan qaytadi.
+- **AI ishni o'zi bajaradi** (menyuda "O'zi qiladi", so'rovda `auto`): uyni va hovlini o'zgartiradi, PDF tayyorlaydi, rasmli katalogni buyurtma qiladi. Serverning o'zi hech narsani o'zgartirmaydi: u nima qilishni va bosqichlarni qaytaradi, ishni ilova bajaradi (`doWork`, `src/lib/chat.ts`). Har o'zgarish kartada qaytariladi. "Avval so'raydi" tanlansa, har ish tugma bo'lib chiqadi. Hammom katalogi doim tugma bilan tuziladi.
+- AI bajarmagan ishini "qildim" desa, server uni funksiya chaqirishga majburlaydi, bo'lmasa "bajara olmadim" deb yozadi (`claimsWork`).
 - AI matnda tugmani tilga olib, uni qo‘ymagan bo‘lsa, server AI dan yana bir marta so‘raydi. Shunda ham bo‘lmasa, bo‘limni suhbatdagi so‘zlardan o‘zi tanlaydi (`sectionsIn`, `shared/chat.ts`). Uyi yo‘q mijozga bo‘sh ekran emas, loyihani boshlash ochiladi.
-- **Hamma ish chatning ichida.** Javobdagi manzil karta bo'lib chiqadi (`cardOf`, `shared/chat.ts`; `src/pages/chat/Cards.tsx`): uy (reja, ichi 3D, tashqi, hovli, o'sha tahrirlagichlarning o'zi), material miqdori, narx, katalog buyurtmasi. Qolgan bo'limlar chat ustida ochiladi (`/chat?och=...`, `src/pages/chat/Panel.tsx`), 1280 px dan keng oynada chat yonida. Bo'limlar ro'yxati bitta: `src/Sections.tsx`.
+- **Hamma ish chatning ichida.** Javobdagi manzil karta bo'lib chiqadi (`cardOf`, `shared/chat.ts`; `src/pages/chat/Cards.tsx`): uy (reja, ichi 3D, tashqi, hovli, o'sha tahrirlagichlarning o'zi), material miqdori, narxlar, hammom katalogi, tanlov ro'yxatlari, tayyor ishlar, katalog buyurtmasi. Katta tahrirlagichlar chat ustida ochiladi (`/chat?och=...`, `src/pages/chat/Panel.tsx`), 1280 px dan keng oynada chat yonida. Bo'limlar ro'yxati bitta: `src/Sections.tsx`. Boshqa har qanday manzil (`#/house/plan`) ham chatning ichida ochiladi (`src/App.tsx`).
+- **PDF ilovada o'qiladi** (`src/components/PdfView.tsx`, pdf.js): chizmalar va hammom katalogi shu zahoti yasaladi, rasmli katalog Telegram'dan olinadi (buyurtmada uning `file_id` si turadi, 20 MB gacha). Kattarog'i faqat botda.
+- Suhbatlar telefonda 15 tagacha saqlanadi.
 - Maydon ustidagi tez tugmalar AI ni chaqirmaydi va kunlik savol sonini kamaytirmaydi.
-- Chat va unda ochilgan narsa ko'k-oq ko'rinishda (`data-look="kok"`, `src/lib/look.ts`), qolgan ekranlar eski rangda.
-- Har ekrandagi "AI chat" tugmasi qaysi sahifadan kelganini aytadi (`?dan=`). Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
-- Birinchi kirishda rozilik so'raladi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
+- Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
+- Rozilik birinchi savol yuborilayotganda so'raladi, AI'siz kartalar rozilik talab qilmaydi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
 
 ## Telegram bot
 
@@ -61,7 +63,7 @@ Bitta ilova ikkala joyda ishlaydi, farqi `src/lib/web.ts` da (`onWeb`):
 - **Brauzer**: avval tanishtiruv sahifasi (`/sayt`, `src/pages/LandingPage.tsx`), keyin ilova. Kirmasdan ham loyiha tuzsa bo'ladi. Katalog olish yoki saqlashda Telegram orqali kirish so'raladi (`src/components/SignIn.tsx`): sayt raqam ko'rsatadi, bot shu raqamni tanlashni so'raydi, keyin boshlangan ish o'zi davom etadi. Kod 10 daqiqa yashaydi (`server/services/web-login.ts`). Sessiya 30 kun, adminniki 12 soat.
 - **Telegram**: tanishtiruvsiz, darhol ilova ochiladi.
 - **To'liq ekran** (`src/lib/fullscreen.ts`): Telegram 8.0 va yangisida hamda brauzerda. iPhone brauzeri buni qo'llamaydi, u yerda tugma chiqmaydi.
-- 900 px dan keng oynada tepada menyu turadi, chizma va sozlamalar yonma-yon chiqadi.
+- 1100 px dan keng oynada suhbatlar menyusi chapda turadi. 900 px dan chizma va sozlamalar yonma-yon chiqadi.
 
 ## Tuzilishi
 
@@ -121,7 +123,7 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 - O'zi tuzadigan mijoz yo'li: 3 savol (o'lcham, dush yoki vanna, uslub), 3D ustaxona, keyin natija. Smeta darajasi natijada, narx yonida tanlanadi.
 - Batafsil ro'yxatlar alohida ekranda. Yangi bo'lim qo'shsangiz, uni `NavRow` qatori qilib qo'shing, natija ekranini uzaytirmang.
 - Namuna narx, topilmagan narx, Toshkent narxi va eskirgan sana haqidagi ogohlantirishlarni olib tashlamang.
-- Ko'rinish: iliq oq fon, oq kartalar, bitta to'q sariq rang (`src/styles.css` boshida). Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
+- Ko'rinish brandbook bo'yicha: chinni fon, oq kartalar, bitta ishqor rang (`#0B6E7F`), terrakota faqat bezakka, shrift Onest, ikonkalar Lucide (`src/styles.css` boshida). Rangni faqat o'sha yerdagi nomlar bilan yozing. Telegram'dan faqat yorug' yoki qorong'i rejim olinadi.
 - AI chizgan rasm katta ko'rinsa, ustida shu yozilgan bo'lsin. Umumiy qismlar `src/components/ui.tsx` da.
 
 ## 3D ko'rinish

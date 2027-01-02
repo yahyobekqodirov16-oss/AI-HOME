@@ -29,7 +29,7 @@ export interface TalkDeps {
   answer: AnswerChat;
   fetchPhoto: (fileId: string) => Promise<Photo>;
   sendCatalog: (chatId: number, project: Project) => Promise<void>;
-  sendHouse: (chatId: number, house: House, pdf: Buffer) => Promise<void>;
+  sendHouse: (chatId: number, house: House, pdf: Buffer) => Promise<unknown>;
   notifyAdmins: (text: string) => Promise<void>;
   /** After photos were put into a bathroom catalog. */
   photosAdded: (ctx: Context, project: Project, total: number) => Promise<void>;
@@ -107,7 +107,7 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
     const card = cardOf(action.to, hasHouse);
     if (card?.card === 'uy' && card.tab === 'ichi') return { name: 'Ichini 3D ko‘rish', url: section('/house/design', '&uy=bot') };
     if (card?.card === 'buyurtma') return { name: 'PDF katalogni olish', act: action };
-    if (card || /^\/projects\/[0-9a-f-]{36}$/.test(action.to)) return { name: action.name, act: action };
+    if ((card && card.card !== 'royxat' && card.card !== 'pdf') || /^\/projects\/[0-9a-f-]{36}$/.test(action.to)) return { name: action.name, act: action };
     return { name: action.name, url: section(action.to) };
   }
   const houseButtons = (seen: HouseView, before?: HouseInput | null): Button[] => [
@@ -163,7 +163,7 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
           if (last?.from === m.from) last.text += `\n${line}`;
           else if (last || m.from === 'men') before.push({ from: m.from, text: line });
         }
-        return answer(userId, { messages: [...before, { from: 'men', text }], city: projects[0]?.input.city ?? '', place: '', house: input, parts: [], photo: null, consent: true }, { bot: true, ...(photos && { photos }) });
+        return answer(userId, { messages: [...before, { from: 'men', text }], city: projects[0]?.input.city ?? '', place: '', house: input, parts: [], photo: null, auto: false, consent: true }, { bot: true, ...(photos && { photos }) });
       });
 
       // A change is done at once: the drawings show it, and one button takes it back.
@@ -260,6 +260,9 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
       for (const photo of act.photos.filter((x) => !project.photoFileIds.includes(x))) total = (await addPhoto(db, project.id, photo)) ?? total;
       if (total === null) await ctx.reply(project.photoFileIds.length >= MAX_PHOTOS ? `Bu katalogda ${MAX_PHOTOS} ta rasm bor, bu yetarli.` : 'Bu rasm katalogda bor.');
       else await photosAdded(ctx, toProject(project), total);
+    } else if (act.kind === 'pdf') {
+      if (!house) return void (await ctx.reply(ASK_PLOT));
+      await sendHousePdf(ctx, house);
     } else {
       const bath = /^\/projects\/([0-9a-f-]{36})$/.exec(act.to)?.[1];
       if (bath) {
@@ -270,14 +273,27 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
       }
       const card = cardOf(act.to, Boolean(house));
       if (card?.card === 'narx') return sendPrice(ctx, card.id);
+      if (card?.card === 'ishlar') return mine(ctx);
       if (!house || !card || card.card === 'boshlash') return void (await ctx.reply(ASK_PLOT));
       if (card.card === 'miqdor') return sendMaterials(ctx, house);
       if (card.card === 'buyurtma') return sendHousePdf(ctx, house);
+      if (card.card !== 'uy') return void (await ctx.reply('Bu ilovada ochiladi.', { reply_markup: new InlineKeyboard().webApp('Ilovada ochish', section(act.to)) }));
       const view = card.tab === 'ichi' ? 'reja' : card.tab;
       await showHouse(ctx, house, view);
       const key = view === 'hovli' ? `\n\n${plotItems(house).map((i) => `${i.n}. ${i.name}: ${i.size}`).join('\n')}` : '';
       await say(ctx, `${about(house)}${key}\n\nO‘zgartirish uchun shunchaki yozing, masalan: “milliy ko‘rinish qil” yoki “yana bitta yotoqxona qo‘sh”.`, await keyboardOf(userId, houseButtons(view)));
     }
+  }
+
+  /** The house and the finished catalogs of the customer. */
+  async function mine(ctx: Context): Promise<void> {
+    const userId = idOf(ctx);
+    const input = await houseNow(userId, (await readTalk(db, userId)).house);
+    const house = input && makeHouse(input);
+    const projects = (await listProjects(db, userId)).slice(0, 5);
+    if (!house && projects.length === 0) return void (await ctx.reply(`Hali ishingiz yo‘q. ${ASK_PLOT}`));
+    const baths = projects.map((p) => open(`Hammom ${formatNumber(p.input.length, 2)} × ${formatNumber(p.input.width, 2)} m, PDF`, `/projects/${p.id}`));
+    await say(ctx, `Ishlaringiz${house ? `\n\nUy: ${about(house)}` : ''}${projects.length ? `\n\nHammom kataloglari: ${projects.length} ta` : ''}`, await keyboardOf(userId, [...(house ? [open('Xonalar rejasi', '/house/plan'), ...houseButtons('reja')] : []), ...baths]));
   }
 
   const askConsent = (ctx: Context) => ctx.reply(CONSENT, { reply_markup: new InlineKeyboard().text('Roziman', 'suhbat:ha').text('Yo‘q', 'suhbat:yoq') });
@@ -308,16 +324,7 @@ export function botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse, n
       if (!act) return void (await ctx.reply('Bu tugma eskirgan. Kerakli narsani yozib so‘rang.'));
       await carryOut(ctx, act).catch((error: unknown) => explain(ctx, error));
     },
-    /** The house and the finished catalogs of the customer. */
-    async mine(ctx: Context): Promise<void> {
-      const userId = idOf(ctx);
-      const input = await houseNow(userId, (await readTalk(db, userId)).house);
-      const house = input && makeHouse(input);
-      const projects = (await listProjects(db, userId)).slice(0, 5);
-      if (!house && projects.length === 0) return void (await ctx.reply(`Hali ishingiz yo‘q. ${ASK_PLOT}`));
-      const baths = projects.map((p) => open(`Hammom ${formatNumber(p.input.length, 2)} × ${formatNumber(p.input.width, 2)} m, PDF`, `/projects/${p.id}`));
-      await say(ctx, `Ishlaringiz${house ? `\n\nUy: ${about(house)}` : ''}${projects.length ? `\n\nHammom kataloglari: ${projects.length} ta` : ''}`, await keyboardOf(userId, [...(house ? [open('Xonalar rejasi', '/house/plan'), ...houseButtons('reja')] : []), ...baths]));
-    },
+    mine,
     async fresh(ctx: Context): Promise<void> {
       await forget(db, idOf(ctx));
       await ctx.reply('Yangi suhbat boshlandi, oldingi xabarlar o‘chirildi. Uyingiz va kataloglaringiz joyida. Nima qilamiz?');

@@ -1,33 +1,45 @@
-import { ArrowRight, BookOpen, Check, Maximize2, Undo2 } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, FileText, Maximize2, Search, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { wishedHouse, type ChatCard, type HouseWish } from '../../../shared/chat.js';
+import { PDF_NAMES, wishedHouse, type ChatCard, type ChatList, type HouseWish, type PdfPart } from '../../../shared/chat.js';
 import { frontSheet, sizeText } from '../../../shared/drawing.js';
-import { formatNumber } from '../../../shared/format.js';
+import { CALCULATORS } from '../../../shared/calculators.js';
+import { styleById } from '../../../shared/domain.js';
+import { missingNames, totalName } from '../../../shared/estimate.js';
+import { formatNumber, formatShort, formatSom } from '../../../shared/format.js';
+import { GUIDES } from '../../../shared/guides.js';
 import { FOR_ENGINEER, quantities } from '../../../shared/house-lists.js';
 import { FRONTS, bedroomCount, makeHouse, plotSotix, type House } from '../../../shared/house-maker.js';
+import { BUILDINGS, THINGS } from '../../../shared/yard-things.js';
 import { makeYard } from '../../../shared/yard.js';
 import { api } from '../../api/client.js';
 import { Button, Spinner } from '../../components/Button.js';
 import { Outside3D } from '../../components/House3D.js';
 import { SheetSvg } from '../../components/SheetSvg.js';
+import { StylePhoto } from '../../components/StylePhoto.js';
 import { Stepper } from '../../components/Stepper.js';
 import { Problem, Segments } from '../../components/ui.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { show } from '../../lib/chat.js';
 import { useCity } from '../../lib/city.js';
 import { EMPTY_HOUSE, canUndoHouse, changeHouse, draftWith, houseOf, savedHouse, undoHouse, useHouseDraft, type HouseDraft } from '../../lib/house.js';
+import { openPdf } from '../../lib/pdf.js';
+import { ROOM_NAMES } from '../../lib/projects.js';
 import { Designer } from '../design/Designer.js';
 import { OrderState, PARTS, useOrder, type Part } from '../house/CatalogPage.js';
 import { PlanEditor } from '../house/PlanEditor.js';
 import { YardEditor } from '../house/YardPages.js';
-import { offersFor } from '../MaterialPages.js';
+import { offersFor, plain } from '../MaterialPages.js';
 import { OfferRow } from '../project/ListPages.js';
+import { Row, Works } from './Works.js';
 
+/** Opens an address over the talk. */
 export type Open = (to: string) => void;
+/** Goes on in the talk: a card where there is one, otherwise over it. */
+export type Go = (name: string, to: string) => void;
 type HouseTab = Extract<ChatCard, { card: 'uy' }>['tab'];
 
 /** One piece of work inside the talk. */
-export function Card({ card, open }: { card: ChatCard; open: Open }) {
+export function Card({ card, open, go }: { card: ChatCard; open: Open; go: Go }) {
   const top = useRef<HTMLDivElement>(null);
   const draft = useHouseDraft();
   const house = useMemo(() => (draft.done ? houseOf(draft) : null), [draft]);
@@ -44,7 +56,17 @@ export function Card({ card, open }: { card: ChatCard; open: Open }) {
   );
   function inside() {
   if (card.card === 'narx') return <PriceCard id={card.id} open={open} />;
+  if (card.card === 'royxat') return <ListCard list={card.list} go={go} />;
+  if (card.card === 'hammom') return <BathCard id={card.id} open={open} />;
+  if (card.card === 'ishlar')
+    return (
+      <Framed>
+        <h2>Tayyor ishlar</h2>
+        <Works go={go} />
+      </Framed>
+    );
   if (card.card === 'boshlash' || !house) return house ? <HouseCard house={house} draft={draft} first={card.card === 'boshlash' ? tabOf(card.goal) : 'reja'} open={open} /> : <StartCard goal={card.card === 'boshlash' ? card.goal : 'uy'} />;
+  if (card.card === 'pdf') return <PdfCard house={house} name={draft.name} part={card.part} />;
   if (card.card === 'miqdor') return <AmountsCard house={house} open={open} />;
   if (card.card === 'buyurtma') return <OrderCard house={house} goal={draft.goal} open={open} />;
   return <HouseCard house={house} draft={draft} first={card.tab} open={open} />;
@@ -290,7 +312,7 @@ const Framed = ({ children }: { children: ReactNode }) => <div className="card s
 const LOOK_AGAIN = 60_000;
 function OrderCard({ house, goal, open }: { house: House; goal: HouseDraft['goal']; open: Open }) {
   const [part, setPart] = useState<Part>(goal === 'tashqi' ? 'eksteryer' : goal === 'hovli' ? 'hovli' : 'uy');
-  const { last, waits, busy, sent, problem, order, drawings, cancel } = useOrder({ house: house.input, part });
+  const { last, waits, busy, problem, order, drawings, cancel } = useOrder({ house: house.input, part });
   // The pictures are drawn one by one, and the talk stays open meanwhile.
   useEffect(() => {
     if (!waits) return;
@@ -308,25 +330,172 @@ function OrderCard({ house, goal, open }: { house: House; goal: HouseDraft['goal
       ) : (
         <>
           <Segments label="Qaysi katalog" options={PARTS} value={part} onChange={setPart} />
-          <p className="muted">Rasmli PDF odatda bir kun ichida Telegramdagi botga keladi. Hozir bepul.</p>
+          <p className="muted">Rasmli PDF odatda bir kun ichida tayyor bo‘ladi: “Tayyor ishlar”da ochiladi va botga ham keladi. Hozir bepul.</p>
           <Button loading={busy === 'order'} disabled={busy !== null} onClick={order}>
             Buyurtma berish
           </Button>
         </>
       )}
       <Problem text={problem} />
-      {sent ? (
-        <p className="muted">Chizmalar Telegramdagi botga yuborildi.</p>
-      ) : (
-        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={drawings}>
-          Hozir faqat chizmalarni olish
-        </Button>
-      )}
+      <Button mode="soft" onClick={drawings}>
+        Chizmalarni hozir ko‘rish
+      </Button>
       <div className="work-foot">
         <button type="button" className="chip" onClick={() => open('/house/catalog')}>
           Ichida nima bor
         </button>
       </div>
+    </Framed>
+  );
+}
+
+function PdfCard({ house, name, part }: { house: House; name: string; part: PdfPart }) {
+  return (
+    <Framed>
+      <div className="between">
+        <span className="row-text">
+          <b>Chizmalar: {PDF_NAMES[part]}</b>
+          <span className="muted">{name}, hozirgi holati, o‘lchamlari bilan</span>
+        </span>
+        <FileText size={28} className="brand" aria-hidden="true" />
+      </div>
+      <Button onClick={() => openPdf({ kind: 'chizma', name: `${name}, ${PDF_NAMES[part]}`, wanted: { house: house.input, part } })}>PDF ni ochish</Button>
+      <p className="muted">Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.</p>
+    </Framed>
+  );
+}
+
+/** A bathroom catalog in the talk: what it costs, and its PDF. */
+function BathCard({ id, open }: { id: string; open: Open }) {
+  const { data, error, reload } = useAsync(() => api.project(id), id);
+  if (error)
+    return (
+      <Framed>
+        <Problem text={error} />
+        <button type="button" className="chip" onClick={reload}>
+          Qayta urinish
+        </button>
+      </Framed>
+    );
+  if (!data) return <Framed><Spinner /></Framed>;
+  const { input, result } = data;
+  const level = result.levels[input.level];
+  const missing = missingNames(level);
+  const name = `Hammom ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m`;
+  return (
+    <Framed>
+      <StylePhoto style={input.style} />
+      <div>
+        <b>
+          {name}, {styleById(input.style).name}
+        </b>
+        <p className="muted">{totalName(level)}</p>
+        <p className="total">{formatShort(level.total)}</p>
+      </div>
+      {missing.length > 0 && <p className="muted">Narxi topilmagani {missing.length} ta: {missing.slice(0, 3).join(', ')}. Haqiqiy jami bundan baland bo‘ladi.</p>}
+      {result.isDemo ? <p className="error">Bu narxlar namuna, haqiqiy emas.</p> : result.labourIsDemo && <p className="muted">Ish haqi namuna raqam, ustadan so‘rang.</p>}
+      <Button onClick={() => openPdf({ kind: 'hammom', name, id })}>PDF ni ochish</Button>
+      <div className="work-foot">
+        <button type="button" className="chip with-icon" onClick={() => open(`/projects/${id}`)}>
+          <Maximize2 size={16} aria-hidden="true" /> 3D, material va xarid
+        </button>
+        <button type="button" className="chip" onClick={() => open(`/projects/${id}/edit`)}>
+          O‘zgartirish
+        </button>
+      </div>
+    </Framed>
+  );
+}
+
+/** What can be chosen from, as rows of one card. */
+function ListCard({ list, go }: { list: ChatList; go: Go }) {
+  if (list === 'narxlar') return <PricesCard />;
+  const [title, rows] = CHOICES[list];
+  return (
+    <Framed>
+      <h2>{title}</h2>
+      <div className="rows">
+        {rows.map(([name, about, to]) => (
+          <Row key={to} title={name} about={about} onClick={() => go(name, to)} />
+        ))}
+      </div>
+    </Framed>
+  );
+}
+const ROOM_ABOUT = 'O‘lchami, devor, pol va mebel 3D da';
+const CHOICES: Record<Exclude<ChatList, 'narxlar'>, readonly [string, readonly (readonly [string, string, string])[]]> = {
+  yangi: [
+    'Sizga nima kerak?',
+    [
+      ['Butun uy', 'Yer, reja, tashqi ko‘rinish va xonalar', '/start?goal=uy'],
+      ['Faqat tashqi ko‘rinish', 'Uyning fasadi', '/start?goal=tashqi'],
+      ['Faqat hovli', 'Darvoza, garaj, bog‘, hovuz', '/start?goal=hovli'],
+      ['Bitta xona', 'Mehmonxona, yotoqxona, oshxona', '/start/interior'],
+      ['Hammom', 'Ko‘rinish, material, narx', '/catalogs'],
+      ['Bitta bino', 'Garaj, molxona, tandir', '/start/building'],
+    ],
+  ],
+  xona: [
+    'Qaysi xona?',
+    [...Object.entries(ROOM_NAMES).map(([kind, name]) => [name, ROOM_ABOUT, `/room/${kind}`] as const), ['Hammom', 'Ko‘rinish, material, narx va PDF', '/catalogs']],
+  ],
+  bino: ['Qaysi bino?', BUILDINGS.map((kind) => [THINGS[kind].name, THINGS[kind].about, `/building/${kind}`] as const)],
+  hammom: [
+    'Hammom',
+    [
+      ['AI tuzib bersin', 'O‘lcham va xohishni yozasiz', '/ai'],
+      ['O‘zim tuzaman', 'O‘lcham, jihoz, uslub', '/new'],
+      ['Uslubdan boshlash', 'Tayyor ko‘rinishlar', '/tools/styles'],
+      ['Kataloglarim', 'Oldin tuzilganlari', '/ishlar'],
+    ],
+  ],
+  hisob: ['Nimani hisoblaymiz?', CALCULATORS.map((c) => [c.name, c.about, `/tools/calc/${c.id}`] as const)],
+  maslahat: ['Maslahatlar', GUIDES.map((g) => [g.title, g.about, `/tools/guides/${g.id}`] as const)],
+};
+
+const FOUND = 6;
+function PricesCard() {
+  const [city] = useCity();
+  const [text, setText] = useState('');
+  const { data, error, reload } = useAsync(() => api.materials(city), city);
+  const found = useMemo(() => {
+    if (!data) return [];
+    const priced = new Set(data.offers.map((o) => o.materialId));
+    return data.materials.filter((m) => plain(m.name).includes(plain(text.trim()))).sort((a, b) => Number(priced.has(b.id)) - Number(priced.has(a.id)));
+  }, [data, text]);
+  return (
+    <Framed>
+      <h2>Material narxlari</h2>
+      <label className="search">
+        <Search size={20} aria-hidden="true" />
+        <input type="search" value={text} placeholder="Masalan: sement" aria-label="Material qidirish" onChange={(e) => setText(e.target.value)} />
+      </label>
+      {error && (
+        <>
+          <Problem text={error} />
+          <button type="button" className="chip" onClick={reload}>
+            Qayta urinish
+          </button>
+        </>
+      )}
+      {!data && !error && <Spinner />}
+      {data && (
+        <div className="rows">
+          {found.slice(0, FOUND).map((m) => {
+            const cheapest = offersFor(data, m.id)[0];
+            return (
+              <Row
+                key={m.id}
+                title={m.name}
+                about={cheapest ? `${m.packName}: ${formatSom(cheapest.price)} dan` : `${m.packName}: narxi topilmagan`}
+                onClick={() => show(`${m.name} narxi`, 'Topilgan takliflar:', [{ kind: 'och', name: m.name, to: `/materials/${m.id}` }])}
+              />
+            );
+          })}
+        </div>
+      )}
+      {data && found.length === 0 && <p className="muted">Topilmadi. Boshqacha yozib ko‘ring.</p>}
+      {found.length > FOUND && <p className="muted">Yana {found.length - FOUND} ta bor, nomini yozib toping.</p>}
     </Framed>
   );
 }

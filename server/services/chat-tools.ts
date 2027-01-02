@@ -4,16 +4,21 @@ import { z } from 'zod';
 import { CALCULATORS, calculateWith } from '../../shared/calculators.js';
 import {
   CHAT_SECTIONS,
+  PDF_NAMES,
+  PDF_PARTS,
+  bathProject,
   bathWish,
   ceilingOf,
   openSection,
   houseWish,
+  joinWishes,
   wishText,
   wishedHouse,
   type BathWish,
   type ChatAction,
   type ChatInput,
   type ChatSection,
+  type HouseWish,
 } from '../../shared/chat.js';
 import { LEVELS, LEVEL_NAMES, STYLES, projectInput, styleById, type LevelEstimate, type MaterialsData, type Project } from '../../shared/domain.js';
 import { sizeText } from '../../shared/drawing.js';
@@ -24,6 +29,7 @@ import { adviceFor } from '../../shared/house-advice.js';
 import { FOR_ENGINEER, quantities, roomRows } from '../../shared/house-lists.js';
 import { FRONTS, bedroomCount, frontOf, livingArea, makeHouse, plotSotix, type House } from '../../shared/house-maker.js';
 import { materialInfo } from '../../shared/raw-materials.js';
+import { THINGS, THING_KINDS } from '../../shared/yard-things.js';
 import { makeYard, yardList } from '../../shared/yard.js';
 
 export interface ChatFacts {
@@ -38,7 +44,8 @@ export interface ChatFacts {
   /** The talk is in the Telegram bot: it has buttons, no cards, and makes the house itself. */
   bot?: boolean;
 }
-type Found = { answer: unknown; actions?: ChatAction[] };
+/** `step`: what was done, in words for the customer. */
+type Found = { answer: unknown; actions?: ChatAction[]; step?: string };
 interface Tool {
   about: FunctionDeclaration;
   run: (args: unknown) => Found;
@@ -61,9 +68,15 @@ const sums = (level: LevelEstimate) => ({
   narxiTopilmagan: missingNames(level),
 });
 
-export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: ChatFacts): Map<string, Tool> {
+/** Too small to have a place of their own in the list of the yard. */
+const NO_SPOT = ['avtojoy', 'bog', 'gul'];
+
+export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: boolean }, facts: ChatFacts): Map<string, Tool> {
   const { data, city, projects, now } = facts;
-  const house = asked.house && makeHouse(asked.house);
+  let house = asked.house && makeHouse(asked.house);
+  /** Everything the customer wished for in this one question. */
+  let wished: HouseWish = {};
+  let goal: string | undefined;
   const offersOf = (id: string) => data.offers.filter((o) => o.materialId === id).sort((a, b) => a.price - b.price);
   const samples = { ...(data.offers.some((o) => o.isDemo) && { diqqat: 'Narxlar NAMUNA, haqiqiy emas. Buni mijozga ayt.' }) };
   const labourNote = data.labour.some((l) => l.isDemo) ? 'Ish haqi namuna raqam, ustadan so‘rash kerak. Buni mijozga ayt.' : undefined;
@@ -132,6 +145,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             ...samples,
           },
           actions,
+          step: `Narxni ko‘rdim: ${materiallar.flatMap(({ id }) => data.materials.find((m) => m.id === id)?.name.split(',')[0] ?? []).join(', ')}`,
         };
       },
     },
@@ -180,6 +194,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             ...samples,
           },
           actions: [open(`${calculator.name} kalkulyatori`, `/tools/calc/${calculator.id}?${query}`)],
+          step: `Hisobladim: ${calculator.name.toLowerCase()}`,
         };
       },
     },
@@ -217,6 +232,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             ...samples,
           },
           actions: [{ kind: 'hammom', name: 'Shu hammomga katalog tuzish', bath }],
+          step: `Hammomni hisobladim: ${shown(bath.length)} × ${shown(bath.width)} m`,
         };
       },
     },
@@ -252,7 +268,9 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
           actions: [
             ...last.slice(0, 2).map((p) => open(`Hammom ${shown(p.input.length)} × ${shown(p.input.width)} m`, `/projects/${p.id}`)),
             ...asked.parts.slice(0, 2).map((p) => open(p.name, p.to)),
+            open('Tayyor ishlarim', '/ishlar'),
           ],
+          step: 'Saqlangan ishlaringizni ko‘rdim',
         };
       },
     },
@@ -276,19 +294,21 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
           return {
             answer: roomRows(house).map((r) => ({ xona: r.name, olcham: r.size, pol: `${shown(r.floor)} m², ${r.floorFinish}`, devor: `${shown(r.walls)} m², ${r.wallFinish}` })),
             actions: [open('Xonalar rejasi', '/house/plan')],
+            step: 'Xonalarni o‘lchadim',
           };
         if (qism === 'materiallar')
           return {
             answer: { bolimlar: quantities(house).map((g) => ({ nomi: g.name, kerak: g.lines.map((l) => `${l.name}: ${formatNumber(l.value, l.digits)} ${l.unit}${l.packs ? ` (${l.packs})` : ''}`) })), eslatma: FOR_ENGINEER },
             actions: [open('Uyim materiallari', '/house/materials')],
+            step: 'Uyga ketadigan materialni hisobladim',
           };
         if (qism === 'maslahat') {
           const list = adviceFor(house).slice(0, 10);
-          return { answer: list.length ? list.map((a) => ({ nima: a.text, nega: a.why, tuzatish: a.fix?.name })) : 'Dastur kamchilik topmadi', actions: [open('Xonalar rejasida tuzatish', '/house/plan')] };
+          return { answer: list.length ? list.map((a) => ({ nima: a.text, nega: a.why, tuzatish: a.fix?.name })) : 'Dastur kamchilik topmadi', actions: [open('Xonalar rejasida tuzatish', '/house/plan')], step: 'Uyni me’yor bilan solishtirdim' };
         }
         if (qism === 'hovli')
-          return { answer: yardList(makeYard(house)).map((l) => `${l.name}: ${l.value}`), actions: [open('Hovlini ochish', '/house/plot')] };
-        return { answer: aboutHouse(house), actions: [open('Uyimni ochish', '/house')] };
+          return { answer: yardList(makeYard(house)).map((l) => `${l.name}: ${l.value}`), actions: [open('Hovlini ochish', '/house/plot')], step: 'Hovlini ko‘rdim' };
+        return { answer: aboutHouse(house), actions: [open('Uyimni ochish', '/house')], step: 'Uyingizni ko‘rdim' };
       },
     },
 
@@ -296,7 +316,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       about: {
         name: 'uyni_ozgartir',
         description:
-          'Mijoz uyini o‘zgartirishni, yangi uy tuzishni yoki yer o‘lchamini aytib uy, fasad yoki hovli dizaynini so‘rasa chaqir. Sig‘ish-sig‘masligini tekshiradi va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi. Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.',
+          `Mijoz uyini yoki hovlisini o‘zgartirishni, yangi uy tuzishni yoki yer o‘lchamini aytib uy, fasad yoki hovli dizaynini so‘rasa chaqir. Hamma o‘zgarishni bitta chaqiruvda ber. Sig‘ish-sig‘masligini tekshiradi${asked.auto || facts.bot ? ' va o‘zgarishni darhol bajaradi.' : ' va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi.'} Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.`,
         parameters: {
           type: Type.OBJECT,
           properties: {
@@ -307,12 +327,14 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             shift: number('balandligi, metr, 2.7 dan 3.3 gacha'),
             yer_eni: number('ko‘cha bo‘ylab, metr'),
             yer_uzunligi: number('ichkariga, metr'),
+            hovliga_qosh: { type: Type.ARRAY, items: oneOf(THING_KINDS, 'hovlidagi narsa'), description: THING_KINDS.map((k) => `${k}: ${THINGS[k].name}`).join(', ') },
+            hovlidan_ol: { type: Type.ARRAY, items: oneOf(THING_KINDS, 'hovlidagi narsa'), description: 'keraksiz narsalar' },
             maqsad: oneOf(['uy', 'tashqi', 'hovli'], 'mijozga nima kerak: butun uy, faqat tashqi ko‘rinish yoki faqat hovli'),
           },
         },
       },
       run(args) {
-        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string() }).partial().parse(args);
+        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
         const wish = houseWish.safeParse(
           defined({
             bedrooms: given.yotoqxona,
@@ -322,16 +344,59 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
             ceiling: given.shift === undefined ? undefined : ceilingOf(given.shift),
             plotWidth: given.yer_eni,
             plotLength: given.yer_uzunligi,
+            yardAdd: given.hovliga_qosh?.length ? given.hovliga_qosh : undefined,
+            yardRemove: given.hovlidan_ol?.length ? given.hovlidan_ol : undefined,
           }),
         );
-        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom');
+        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom, hovliga faqat ro‘yxatdagi narsalar');
         if (Object.keys(wish.data).length === 0) return notFound('Nimani o‘zgartirish aytilmagan');
         if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [openSection('uyim', false)] };
         const next = wishedHouse(house ? house.input : null, wish.data);
         if (!next) return notFound('Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
+        const spots = wish.data.yardAdd && makeYard(next).spots.map((s) => s.kind as string);
+        const noPlace = (wish.data.yardAdd ?? []).filter((k) => !NO_SPOT.includes(k) && !spots?.includes(k));
+        if (noPlace.length) return notFound(`Hovlida bo‘sh joy yo‘q: ${noPlace.map((k) => THINGS[k].name).join(', ')}. Hech narsa o‘zgarmadi. Boshqa narsani olib tashlashni yoki kamroq qo‘shishni taklif qil`);
+        wished = joinWishes(wished, wish.data);
+        goal = given.maqsad ?? goal ?? (Object.keys(wished).every((k) => k.startsWith('yard')) ? 'hovli' : undefined);
+        // What is looked up next is looked up in the new house.
+        house = next;
         return {
-          answer: { holat: facts.bot ? 'Sig‘di. Dastur bajardi, chizmalarini mijozga yuboradi' : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak', yangiUy: aboutHouse(next) },
-          actions: [{ kind: 'uy', name: house ? `O‘zgartirish: ${wishText(wish.data)}` : `Uy tuzish: ${wishText(wish.data)}`, wish: wish.data, ...((given.maqsad === 'tashqi' || given.maqsad === 'hovli') && { goal: given.maqsad }) }],
+          answer: {
+            holat: facts.bot
+              ? 'Sig‘di. Dastur bajardi, chizmalarini mijozga yuboradi'
+              : asked.auto
+                ? 'Sig‘adi, o‘zgarish bajarildi. Mijoz uni pastdagi kartada ko‘radi va qaytara oladi'
+                : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak',
+            yangiUy: aboutHouse(next),
+            ...(wish.data.yardAdd && { hovli: yardList(makeYard(next)).map((l) => `${l.name}: ${l.value}`) }),
+          },
+          actions: [{ kind: 'uy', name: asked.house ? `O‘zgartirish: ${wishText(wished)}` : `Uy tuzish: ${wishText(wished)}`, wish: wished, ...((goal === 'tashqi' || goal === 'hovli') && { goal }) }],
+          step: 'Yerga va me’yorga sig‘ishini tekshirdim',
+        };
+      },
+    },
+
+    pdf_katalog: {
+      about: {
+        name: 'pdf_katalog',
+        description: `Uyning PDF fayli. Faqat mijoz PDF, chizma yoki katalogni o‘zi so‘rasa chaqir. chizma: o‘lchamli chizmalar, shu zahoti tayyor. rasmli: rasmli to‘liq katalog, odatda bir kun ichida tayyor bo‘ladi. ${asked.auto ? 'Chaqirsang, ish darhol boshlanadi.' : 'Chaqirsang, mijozga tugma chiqadi.'}`,
+        parameters: {
+          type: Type.OBJECT,
+          properties: {
+            turi: oneOf(['chizma', 'rasmli'], 'aytilmasa chizma'),
+            qism: oneOf(PDF_PARTS, PDF_PARTS.map((p) => `${p}: ${PDF_NAMES[p]}`).join(', ')),
+          },
+          required: ['turi'],
+        },
+      },
+      run(args) {
+        if (!house) return { ...notFound('Mijozda hali uy yo‘q. Avval uyni tuz'), actions: [openSection('uyim', false)] };
+        const { turi, qism = 'uy' } = z.object({ turi: z.enum(['chizma', 'rasmli']), qism: z.enum(PDF_PARTS).optional() }).parse(args);
+        const waits = turi === 'rasmli' && facts.order && /^(Navbatda|Chizilmoqda)/.test(facts.order);
+        if (waits) return { ...notFound(`Oldingi buyurtma hali tayyorlanmoqda: ${facts.order}. Ikkinchisi u tugagach beriladi`), actions: [open('Katalog buyurtmasi', '/house/catalog')] };
+        return {
+          answer: turi === 'chizma' ? 'PDF pastdagi kartada ochiladi' : asked.auto ? 'Buyurtma beriladi. Tayyor bo‘lgach shu chatdagi “Tayyor ishlar”da va botda chiqadi' : 'Tugma qo‘yildi, buyurtmani mijoz tugma bilan beradi',
+          actions: [{ kind: 'pdf', name: `${turi === 'chizma' ? 'Chizmalar PDF' : 'Rasmli katalog buyurtmasi'}: ${PDF_NAMES[qism]}`, what: turi, part: qism }],
         };
       },
     },
@@ -345,7 +410,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       run(args) {
         const guide = GUIDES.find((g) => g.id === (args as { id?: unknown } | undefined)?.id);
         if (!guide) return notFound('Bunday qo‘llanma yo‘q');
-        return { answer: guide.parts, actions: [open(guide.title, `/tools/guides/${guide.id}`)] };
+        return { answer: guide.parts, actions: [open(guide.title, `/tools/guides/${guide.id}`)], step: `Qo‘llanmani o‘qidim: ${guide.title}` };
       },
     },
 
@@ -362,12 +427,13 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       },
     },
   };
-  return new Map(Object.entries(tools));
+  // The bot gives its PDFs with buttons of its own.
+  return new Map(Object.entries(tools).filter(([name]) => !(facts.bot && name === 'pdf_katalog')));
 }
 
 /** A bathroom from what the customer has said; the rest is usual. */
 export const bathRoom = (bath: BathWish, city: string) =>
-  projectInput.safeParse({ city, level: 'ortacha', style: 'oq-minimal', wet: 'dush', height: 2.7, doorWidth: 0.7, doorHeight: 2, ...defined(bath) });
+  projectInput.safeParse(bathProject(city, bath));
 
 /** Without the keys nobody filled in, so that they do not cover the usual values. */
 function defined<T extends object>(value: T): Partial<T> {

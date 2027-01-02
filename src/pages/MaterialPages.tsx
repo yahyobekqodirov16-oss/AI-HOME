@@ -14,7 +14,7 @@ import { OfferRow, telLink } from './project/ListPages.js';
 export const offersFor = (data: MaterialsData, id: string): Offer[] =>
   data.offers.filter((o) => o.materialId === id).sort((a, b) => a.price - b.price);
 /** So that "gisht", "g'isht" and "g‘isht" find the same thing. */
-const plain = (text: string) => text.toLowerCase().replace(/[‘’'`ʻʼ]/g, '');
+export const plain = (text: string) => text.toLowerCase().replace(/[‘’'`ʻʼ]/g, '');
 
 export function RawMaterialsPage() {
   const [city, setCity] = useCity();

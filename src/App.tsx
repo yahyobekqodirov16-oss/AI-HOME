@@ -12,6 +12,8 @@ import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
 import { keep, kept, onWeb } from './lib/web.js';
 import { paintWindow } from './lib/look.js';
+import { useOpenPdf } from './lib/pdf.js';
+import { PdfView } from './components/PdfView.js';
 import { useInnerBack } from './lib/panel.js';
 import { useWide } from './lib/wide.js';
 import { LandingPage } from './pages/LandingPage.js';
@@ -30,13 +32,14 @@ import { UnpricedPage } from './pages/admin/UnpricedPage.js';
 import { ShopFormPage, ShopPage, ShopsPage } from './pages/admin/ShopPages.js';
 import { StatsPage } from './pages/admin/StatsPage.js';
 import { SECTIONS } from './Sections.js';
-import { HomePage } from './pages/HomePage.js';
 import { ChatPage } from './pages/ChatPage.js';
 import { BuyingPage, LabourLinesPage, MaterialsPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
 import { LeadProjectData } from './pages/project/data.js';
 import { ProjectPage } from './pages/project/ProjectPage.js';
 
-const MAIN_SCREENS = ['/', '/house', '/chat', '/materials', '/tools'];
+/** Everything the customer does happens in the chat: another address opens over the talk. */
+const OWN_SCREENS = /^\/(chat|admin|sayt)(\/|$)/;
+const MAIN_SCREENS = ['/', '/chat'];
 
 const trail = new Trail();
 let shown: string | null = null;
@@ -94,7 +97,7 @@ function Screens() {
 
 function Inside() {
   const web = onWeb();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const wide = useWide();
   const { data, error, reload } = useAsync(async () => {
     if (!web) {
@@ -126,15 +129,16 @@ function Inside() {
   }, [web]);
 
   const back = useBack();
+  const pdf = useOpenPdf();
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!session) return <Loading />;
+  if (!OWN_SCREENS.test(pathname)) return <Navigate to={pathname === '/' ? '/chat' : `/chat?och=${encodeURIComponent(pathname + search)}`} replace />;
   // The admin's wide screens have their own menu.
-  const bar = (web || wide) && !(wide && /^\/admin(\/|$)/.test(pathname) && session.user.isAdmin);
+  const bar = (web || wide) && /^\/admin(\/|$)/.test(pathname) && !(wide && /^\/admin(\/|$)/.test(pathname) && session.user.isAdmin);
   return (
     <SessionContext.Provider value={session}>
       {bar && (
         <TopBar
-          pathname={pathname}
           onBack={web ? back : null}
           // Everything on the screen may look different for this customer, so it is loaded again.
           onSignIn={() => setAsking({ done: () => window.location.reload(), stop: () => undefined })}
@@ -153,8 +157,9 @@ function Inside() {
           }}
         />
       )}
+      {pdf && <PdfView key={JSON.stringify(pdf)} source={pdf} />}
       <Routes>
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={<Navigate to="/chat" replace />} />
         <Route path="/chat" element={<ChatPage />} />
         {SECTIONS}
         {session.user.isAdmin && (

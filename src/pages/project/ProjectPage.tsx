@@ -10,6 +10,7 @@ import { RoomDrawing } from '../../components/RoomDrawing.js';
 import { Lazy3D } from '../../components/Lazy3D.js';
 import { Chevron, Group, NavRow, Notice, Page, Problem, Segments } from '../../components/ui.js';
 import { useSession } from '../../lib/session.js';
+import { openPdf } from '../../lib/pdf.js';
 import { openChat } from '../../lib/web.js';
 import { useProject } from './data.js';
 
@@ -44,6 +45,14 @@ export function ProjectPage() {
       setPdf('idle');
     }
   }
+  async function openHere() {
+    try {
+      await saveLevel();
+      openPdf({ kind: 'hammom', name: 'Hammom katalogi', id });
+    } catch (e) {
+      setProblem(errorText(e));
+    }
+  }
   async function update() {
     setUpdating(true);
     setProblem(null);
@@ -73,16 +82,19 @@ export function ProjectPage() {
             <Problem text={problem} />
             {pdf === 'sent' && (
               <p className="saved centered" role="status">
-                PDF katalog bot chatiga yuborildi
+                PDF katalog botga yuborildi
               </p>
             )}
             {pdf === 'sent' ? (
-              <Button onClick={() => openChat(config.botUsername)}>Chatda ochish</Button>
+              <Button mode="text" onClick={() => openChat(config.botUsername)}>
+                Botni ochish
+              </Button>
             ) : (
-              <Button loading={pdf === 'busy'} onClick={sendPdf}>
-                PDF ni chatga yuborish
+              <Button mode="text" loading={pdf === 'busy'} onClick={sendPdf}>
+                Botga yuborish
               </Button>
             )}
+            <Button onClick={openHere}>PDF ni ochish</Button>
           </>
         )
       }

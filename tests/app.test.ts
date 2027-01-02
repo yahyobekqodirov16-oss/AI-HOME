@@ -114,7 +114,7 @@ describe.skipIf(!url)('app with Postgres', () => {
     configure: (b) =>
       b.api.config.use(async (_prev, method, payload) => {
         calls.push({ method, payload: payload as Record<string, unknown> });
-        return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1 } }) as never;
+        return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1, ...(method === 'sendDocument' && { document: { file_id: 'pdf-1', file_size: 5 } }) } }) as never;
       }),
   });
   const app = createApp({ env, db, bot, design: (x) => design(x), answer, defer: (p) => void work.push(p) });
@@ -241,7 +241,7 @@ describe.skipIf(!url)('app with Postgres', () => {
   });
   it('shows prices and customers’ homes before anybody signs in, and nothing personal', async () => {
     for (const path of ['/config', '/home', '/materials']) expect((await call('GET', path)).status, path).toBe(200);
-    for (const path of ['/me', '/projects', '/stories/mine', '/houses/orders/last', '/admin/stats']) expect((await call('GET', path)).status, path).toBe(401);
+    for (const path of ['/me', '/projects', '/stories/mine', '/houses/orders/last', '/houses/orders', '/admin/stats']) expect((await call('GET', path)).status, path).toBe(401);
   });
 
   it('creates, reads, recalculates and deletes a catalog', async () => {
@@ -821,7 +821,17 @@ describe.skipIf(!url)('app with Postgres', () => {
     }
     expect(drawn).toBe(order.pictures);
     expect(calls.find((c) => c.method === 'sendDocument')?.payload.chat_id).toBe(78);
-    expect(await (await call('GET', '/houses/orders/last', token)).json()).toMatchObject({ status: 'yuborildi' });
+    expect(await (await call('GET', '/houses/orders/last', token)).json()).toMatchObject({ status: 'yuborildi', file: true });
+    // The finished PDF opens in the app, for its owner only.
+    expect(await (await call('GET', '/houses/orders', token)).json()).toMatchObject([{ id: order.id, file: true }]);
+    const file = await call('GET', `/houses/orders/${order.id}/file`, token);
+    expect([file.headers.get('Content-Type'), await file.text()]).toEqual(['application/pdf', 'video']);
+    const stranger = await signIn(79);
+    expect((await call('GET', `/houses/orders/${order.id}/file`, stranger)).status).toBe(404);
+    expect(await (await call('GET', '/houses/orders', stranger)).json()).toEqual([]);
+    const sent = calls.length;
+    const drawings = Buffer.from(await (await call('POST', '/houses/drawings', token, wanted)).arrayBuffer());
+    expect([drawings.subarray(0, 5).toString(), drawings.subarray(-8).toString().includes('EOF'), calls.length]).toEqual(['%PDF-', true, sent]);
     expect(await db.select().from(schema.catalogPictures)).toHaveLength(0);
     expect(await next()).toBeNull();
     // A new one can be cancelled.
