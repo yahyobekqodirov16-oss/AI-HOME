@@ -10,7 +10,7 @@ import { SizeSlider } from '../../components/SizeSlider.js';
 import { StepBar } from '../../components/StepBar.js';
 import { Stepper } from '../../components/Stepper.js';
 import { Notice, Page } from '../../components/ui.js';
-import { BY_HAND, EMPTY_HOUSE, readHouse, saveHouse, savedHouse, type HouseDraft } from '../../lib/house.js';
+import { BY_HAND, EMPTY_HOUSE, changeHouse, readHouse, useHouseDraft, type HouseDraft } from '../../lib/house.js';
 import { nextStep } from '../../lib/steps.js';
 import { Counts } from './PlanEditor.js';
 import { PlotPlan, Sided } from './PlotPlan.js';
@@ -36,17 +36,16 @@ export function HouseQuestionsPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [search] = useSearchParams();
-  const [draft, setDraft] = useState(savedHouse);
+  const draft = useHouseDraft();
   const [said, setSaid] = useState<string | null>(null);
   const input = readHouse(draft);
   const house = useMemo(() => (input.success ? makeHouse(input.data) : null), [draft]);
   const step = Number(search.get('step') ?? 1) >= 2 ? 2 : 1;
-  const after = nextStep(draft.goal, 'size');
+  const after = nextStep('size', draft.done ? 'uy' : draft.goal);
   const set = (part: Partial<HouseDraft>) => {
     const next = { ...draft, ...part };
     setSaid(null);
-    setDraft(next);
-    saveHouse(next);
+    changeHouse(next);
   };
   const plot = { w: input.success ? input.data.plotWidth * 1000 : 20_000, d: input.success ? input.data.plotLength * 1000 : 30_000 };
 
@@ -110,6 +109,11 @@ export function HouseQuestionsPage() {
               </div>
               <p className="muted">Quyosh qaysi xonaga tushishi shundan chiqadi. Telefondagi kompasdan qarasa bo‘ladi.</p>
             </section>
+            {draft.done && (
+              <Button mode="text" onClick={() => navigate('/start?goal=uy')}>
+                Boshqa, yangi uy boshlash
+              </Button>
+            )}
             </div>
           </div>
         ) : house ? (

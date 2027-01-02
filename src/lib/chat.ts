@@ -154,7 +154,7 @@ export async function doWork(action: Exclude<ChatAction, { kind: 'och' }>, city:
     const house = wishedHouse(now?.success ? now.data : null, action.wish);
     // The house may have been changed since the answer.
     if (!house) throw new ApiClientError(0, 'not_possible', 'Uyingiz keyin o‘zgargan, bu endi sig‘maydi. Qayta so‘rab ko‘ring.');
-    changeHouse(draftWith(draft, house, action.goal));
+    changeHouse(draftWith(draft, house));
     const keys = Object.keys(action.wish);
     const to = action.goal === 'hovli' ? '/house/plot' : action.goal === 'tashqi' || (keys.length === 1 && keys[0] === 'front') ? '/house/front' : '/house/plan';
     return {

@@ -2835,58 +2835,133 @@ progress.wide::-moz-progress-bar {
 :is(.work-top, .work, .chat-turn) {
   scroll-margin-top: calc(12px + var(--head));
 }
-.work > .picks {
-  display: flex;
-  margin: 0 -16px;
-  padding: 2px 16px 8px;
-  overflow-x: auto;
-}
-.work > .picks .style-pick {
-  flex: 0 0 164px;
-  width: auto;
-}
 /* A mouse has nothing to push a row with. */
 @media (hover: hover) and (pointer: fine) {
   .quick {
     flex-wrap: wrap;
   }
-  .work > .picks {
-    flex-wrap: wrap;
-    max-height: 330px;
-    overflow: hidden auto;
-  }
 }
-/* The editors of the house fit into a card: one column, and one way to take a step back. */
-.work .side-by-side {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+/* The screens of the house inside the talk: no frame of their own, and nothing of them leaves the card. */
+
+.in-talk {
+  --bg: var(--surface);
+  position: relative;
+  isolation: isolate;
+  padding: 12px;
 }
-.work .side-by-side > :first-child {
+.in-talk-top {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.in-talk-top > * {
+  pointer-events: auto;
+}
+.in-talk-top > .talk-back {
+  margin-right: auto;
+}
+.in-talk-top .undo-house {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.in-talk-top .undo-house span {
+  display: none;
+}
+.in-talk .page {
+  display: block;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+}
+.in-talk .content {
+  padding: 0;
+}
+.in-talk .action {
   position: static;
-  box-shadow: none;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
   background: none;
 }
-.work .undo {
+.app .in-talk h1 {
+  font-size: 22px;
+}
+.in-talk .title {
+  padding: 0;
+}
+.in-talk .title .between {
+  min-height: 44px;
+  padding-right: 104px;
+}
+.in-talk:has(.talk-back) .title .between {
+  padding-left: 54px;
+}
+:is(.in-talk, .chat-panel) .title .fullscreen {
+  display: none;
+}
+.in-talk :is(.stage, .studio-top) {
+  box-shadow: -12px 0 var(--bg), 12px 0 var(--bg);
+}
+.in-talk .chips.line {
+  margin: 0 -12px;
+  padding: 0 12px;
+}
+.in-talk .studio-top {
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+}
+/* The whole drawing is in sight, above the field or the button at the bottom. */
+.in-talk div.view3d[role='img'] {
+  height: min(38vh, 420px);
+}
+.app .chat-panel h1 {
+  font-size: 24px;
+}
+@media (min-width: 900px) {
+  .chat-panel .side-by-side :is(div.view3d[role='img'], .stage .view3d) {
+    height: max(280px, calc(100vh - 400px));
+  }
+  .chat-panel :is(.editor.side-by-side svg[role='group'], .side-by-side .plot-plan) {
+    max-height: max(280px, calc(100vh - 450px));
+  }
+  .chat-panel .editor.side-by-side svg.on-plot {
+    max-height: max(280px, calc(100vh - 385px));
+  }
+  .chat-panel .side-by-side > .studio-top :is(.room3d, .plan) {
+    height: max(280px, calc(100vh - 380px));
+  }
+}
+.work.in-talk .rows {
+  margin: 0;
+}
+.chat-panel-top .undo-house {
+  margin-left: auto;
+}
+.chat-return {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .chat-panel-top .undo-house {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .chat-panel-top .undo-house span {
+    display: none;
+  }
+}
+/* One button takes every change back. */
+:is(.in-talk, .chat-panel) .undo {
   display: none;
 }
 .work .segments {
   grid-auto-columns: auto;
-}
-.work .style-pick {
-  position: relative;
-}
-.tick {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--brand);
-  color: var(--on-brand);
 }
 .work-foot {
   display: flex;
@@ -3114,6 +3189,10 @@ body:has(:is(.chat-panel, .pdf-view, .scrim)) {
   }
   body:has(.chat-panel):not(:has(:is(.pdf-view, .scrim))) {
     overflow: auto;
+  }
+  /* The open work has its own bar of steps. */
+  .chat-page:has(.chat-panel) .house-step {
+    display: none;
   }
   .chat-page:has(.chat-panel) > :is(.page, .chat-top) {
     width: 460px;

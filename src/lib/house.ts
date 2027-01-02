@@ -101,22 +101,31 @@ export function houseOf(draft: HouseDraft): House | null {
 
 const typed = (value: number) => String(value).replace('.', ',');
 /** The draft with a house in it that the program has made, for example from a wish in the chat. */
-export function draftWith(draft: HouseDraft, house: House, goal?: HouseDraft['goal']): HouseDraft {
+export function draftWith(draft: HouseDraft, house: House): HouseDraft {
   const { plotLength, plotWidth, street, ...input } = house.input;
-  const base = draft.done ? draft : { ...EMPTY_HOUSE, goal: goal ?? ('uy' as const) };
+  const base = draft.done ? draft : EMPTY_HOUSE;
   return { name: base.name, goal: base.goal, at: base.at, done: true, ...input, street: street ?? null, plotLength: typed(plotLength), plotWidth: typed(plotWidth) };
 }
 
 /** Which step was open last says nothing about the house itself. */
 export const sameHouse = (a: HouseDraft, b: HouseDraft): boolean => JSON.stringify({ ...a, at: null }) === JSON.stringify({ ...b, at: null });
-/** Changes made in the chat can be taken back one by one. */
-const past: { before: HouseDraft; after: HouseDraft }[] = [];
+/** Changes can be taken back one by one. */
+const past: { before: HouseDraft; after: HouseDraft; at: number }[] = [];
+const PAST = 60;
+/** Presses that follow each other at once, as on a slider, are one change. */
+const ONE_CHANGE = 500;
 export function changeHouse(after: HouseDraft): void {
-  past.push({ before: savedHouse(), after });
+  const before = savedHouse();
+  const last = past.at(-1);
+  if (!sameHouse(before, after)) {
+    if (last && Date.now() - last.at < ONE_CHANGE && sameHouse(last.after, before)) Object.assign(last, { after, at: Date.now() });
+    else past.push({ before, after, at: Date.now() });
+    if (past.length > PAST) past.shift();
+  }
   saveHouse(after);
 }
 /** Only while nothing else has changed the house since, so that work in an editor is never lost. */
 export const canUndoHouse = (): boolean => past.length > 0 && sameHouse(past.at(-1)!.after, savedHouse());
 export function undoHouse(): void {
-  if (canUndoHouse()) saveHouse(past.pop()!.before);
+  if (canUndoHouse()) saveHouse({ ...past.pop()!.before, at: savedHouse().at });
 }

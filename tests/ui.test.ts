@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formatShort } from '../shared/format.js';
 import { readFileSync } from 'node:fs';
 import { Trail, parentOf } from '../src/lib/back.js';
 import { usualCity } from '../src/lib/city.js';
 import { panelAddress } from '../src/lib/panel.js';
 import { toMetres } from '../src/lib/sizes.js';
-import { nextStep, stepsOf } from '../src/lib/steps.js';
+import { HOUSE_STEPS, nextStep } from '../src/lib/steps.js';
 
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 
@@ -60,12 +60,28 @@ describe('app helpers', () => {
     trail.restart();
     expect(trail.cameFrom('/materials')).toBeUndefined();
   });
-  it('leads through the steps the customer came for', () => {
-    expect(stepsOf('uy').map((s) => s.id)).toEqual(['size', 'rooms', 'front', 'plot', 'catalog']);
-    expect(stepsOf('tashqi').map((s) => s.id)).toEqual(['size', 'front', 'catalog']);
-    expect(nextStep('hovli', 'size')?.id).toBe('plot');
-    expect(nextStep('tashqi', 'rooms')?.id).toBe('front');
-    expect(nextStep('uy', 'catalog')).toBeUndefined();
+  it('takes changes of the house back one by one', async () => {
+    const { EMPTY_HOUSE, canUndoHouse, changeHouse, savedHouse, undoHouse } = await import('../src/lib/house.js');
+    const clock = vi.spyOn(Date, 'now');
+    clock.mockReturnValue(1000);
+    changeHouse({ ...EMPTY_HOUSE, bedrooms: 4 });
+    // At once after the first, as on a slider: the same change.
+    clock.mockReturnValue(1200);
+    changeHouse({ ...EMPTY_HOUSE, bedrooms: 2 });
+    clock.mockReturnValue(9000);
+    changeHouse({ ...EMPTY_HOUSE, bedrooms: 2, front: 'milliy', at: 'plot' });
+    clock.mockRestore();
+    undoHouse();
+    expect(savedHouse()).toMatchObject({ bedrooms: 2, front: 'zamonaviy', at: 'plot' });
+    undoHouse();
+    expect(savedHouse().bedrooms).toBe(3);
+    expect(canUndoHouse()).toBe(false);
+  });
+  it('leads through the same five steps, and first to what the customer came for', () => {
+    expect(HOUSE_STEPS.map((s) => s.id)).toEqual(['size', 'rooms', 'front', 'plot', 'catalog']);
+    expect(nextStep('size', 'hovli')?.id).toBe('plot');
+    expect(nextStep('rooms')?.id).toBe('front');
+    expect(nextStep('catalog')).toBeUndefined();
   });
   it('goes one screen back, and one question back inside the questions', () => {
     expect(parentOf('/new')).toBe('/catalogs');

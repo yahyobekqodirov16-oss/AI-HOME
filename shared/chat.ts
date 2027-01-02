@@ -216,7 +216,7 @@ export function sectionsIn(text: string): ChatSection[] {
 
 /** What opens inside the talk itself. Everything else opens over it, and the talk stays. */
 export type ChatCard =
-  | { card: 'uy'; tab: 'reja' | 'ichi' | 'tashqi' | 'hovli' }
+  | { card: 'uy'; tab: 'olcham' | 'reja' | 'ichi' | 'tashqi' | 'hovli' }
   | { card: 'boshlash'; goal: 'uy' | 'tashqi' | 'hovli' }
   | { card: 'miqdor' }
   /** Drawings of the house, ready to read. */
@@ -229,7 +229,7 @@ export type ChatCard =
 /** Lists to choose from, shown in the talk as they are. */
 const LISTS = { '/start': 'yangi', '/start/interior': 'xona', '/start/building': 'bino', '/catalogs': 'hammom', '/materials': 'narxlar', '/tools/calc': 'hisob', '/tools/guides': 'maslahat' } as const;
 export type ChatList = (typeof LISTS)[keyof typeof LISTS];
-const HOUSE_TABS = { '/house': 'tashqi', '/house/plan': 'reja', '/house/design': 'ichi', '/house/front': 'tashqi', '/house/plot': 'hovli' } as const;
+const HOUSE_TABS = { '/house': 'tashqi', '/house/edit': 'olcham', '/house/new': 'olcham', '/house/plan': 'reja', '/house/design': 'ichi', '/house/front': 'tashqi', '/house/plot': 'hovli' } as const;
 export function cardOf(to: string, hasHouse: boolean): ChatCard | null {
   const [path = '', query] = to.split('?');
   const goal = new URLSearchParams(query).get('goal');
