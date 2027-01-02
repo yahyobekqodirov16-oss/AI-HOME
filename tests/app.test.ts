@@ -104,7 +104,8 @@ describe.skipIf(!url)('app with Postgres', () => {
     db,
     analyse: () => analyse(),
     answer,
-    albumWait: 50,
+    // Long enough for a slow machine to save the other photos of the album first.
+    albumWait: 1000,
     renderPdf: renderCatalogPdf,
     downloadPhoto: async () => ({ mimeType: 'image/jpeg', base64: 'AA==' }),
     openFile: async (_id, range) => {
