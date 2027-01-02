@@ -133,6 +133,15 @@ Boshqa loyihalardan olingan kod: [THIRD_PARTY.md](THIRD_PARTY.md).
 - Tom qoplamasining eng kam qiyaligi: SP 17.13330.2017, 4.1-jadval. Boshqa o'lchamlar odatiy qiymat, muhandis tasdiqlaydi.
 - Bosib tanlash va tortib o'zgartirish g'oyasi Pascal Editor (MIT) dasturidan olingan, kodi olinmagan.
 
+## Uy shakli va xonalarni erkin o'zgartirish
+
+Uy beshta tayyor shakldan boshlanadi, keyin mijoz har bir devorni surib istalgan to'g'ri burchakli shaklni beradi.
+
+- Erkin uy `free.rooms` da turadi: har xona devor o'qlari bo'yicha to'rtburchak. Tashqi devor, eshik, deraza, yuk ko'taruvchi devor, poydevor va tom shulardan kelib chiqadi (`shared/free-plan.ts`, `freeBuilt` `shared/house-maker.ts` da). Mijoz birinchi marta tahrirlaganda tayyor reja o'sha joyida erkin rejaga aylanadi (`toFree`).
+- Amallar `shared/free-edit.ts` da: devorni surish, xona qo'shish, bo'lish, birlashtirish, almashtirish, o'chirish, eshik yoki derazani boshqa devorga o'tkazish, qavat qo'shish. Uyni qurib bo'lmaydigan o'zgarish qabul qilinmaydi, sababi mijozga aytiladi (`whyNot`, `stoppedBy`).
+- Ekran: `src/pages/house/PlanEditor.tsx`. So'z bilan: `uyni_ozgartir` dagi `xonalar` va `uy_shakli` (`shared/room-wish.ts`).
+- Xonaning kichik tomoni 5,2 m dan oshmaydi: undan keng xonaga ichki devor yoki to'sin kerak. Chegaralar odatiy qiymat, muhandis tasdiqlaydi.
+
 ## 3D ko'rinish
 
 3D ustaxona va katalog sahifasi xonani [three.js](https://threejs.org) bilan chizadi (`src/three`). U faqat kerak bo'lganda yuklanadi. Uy katalogining rasmlari telefonda emas, buyurtma navbatida chiziladi; hammom katalogining rasmini telefon chizadi.

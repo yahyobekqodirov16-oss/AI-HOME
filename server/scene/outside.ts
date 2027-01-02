@@ -1,7 +1,7 @@
 /** The house from outside for the catalog pictures: the same walls, openings, veranda and roof as on the drawings, with the small parts that make it look real. */
 import { ExtrudeGeometry, Matrix4, Shape, Vector2 } from 'three';
 import { chimneyTop, columns, hasCanopy, wallLook, wallTop } from '../../shared/drawing.js';
-import { bodies, faceOf, outline, parapet, ring, sideOf, solids, wings } from '../../shared/house-shape.js';
+import { bodies, entryFace, faceOf, faces, outline, parapet, ring, sideOf, solids, wings } from '../../shared/house-shape.js';
 import { pitchedRoof, roofFaces } from '../../shared/house-stages.js';
 import { archPoints, archRise, frontOf, ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
 import { coverOf, wallWish, type CoverId, type RoofSide } from '../../shared/outside-look.js';
@@ -35,7 +35,6 @@ export function wallPieces(gaps: HouseGap[], from: number, to: number, high: num
 
 /** A window or a door seen from outside and from inside: `along` from its middle, `deep` from the outer face inwards. */
 export function openingParts(st: Stage, house: House, g: HouseGap, base: number, curtains: boolean, glass = true): void {
-  const { d } = house;
   const { at: face, out: outward } = faceOf(house, g.wall);
   const half = g.width / 2;
   const bottom = base + g.sill;
@@ -104,8 +103,8 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
     if (!house.porch)
       for (let s = 0; s < ENTRY_STEPS.count; s++) {
         const [x, up, wide, deep] = [g.x - half - 250 - s * 150, base - 150 * (s + 1), g.width + 500 + s * 300, 700 + s * 300];
-        st.box('concrete', x, up, d + o, wide, 124, deep);
-        st.box('marble', x - 15, up + 124, d + o, wide + 30, 26, deep + 15, 6);
+        st.box('concrete', x, up, entryFace(house), wide, 124, deep);
+        st.box('marble', x - 15, up + 124, entryFace(house), wide + 30, 26, deep + 15, 6);
       }
     if (hasCanopy(house)) {
       // A canopy over the door.
@@ -197,7 +196,7 @@ function roof(st: Stage, house: House): void {
     for (const q of bodies(house, -190)) st.box('gravel', q.x, top, q.y, q.w, 90, q.d);
     return;
   }
-  if (house.input.outside?.roof || (r.kind !== 'hip' && r.kind !== 'gable')) return freeRoof(st, house);
+  if (r.free || house.input.outside?.roof || (r.kind !== 'hip' && r.kind !== 'gable')) return freeRoof(st, house);
   if (house.notches.length) return valleyRoof(st, house);
   const e = r.eaves;
   const [cx, cy] = [w / 2, d / 2];
@@ -394,7 +393,13 @@ function freeRoof(st: Stage, house: House): void {
     const off = g + 14;
     st.rod('paintedSteel', [a[0] + out[0] * off, low + a[2] - 42, a[1] + out[1] * off], [b[0] + out[0] * off, low + b[2] - 42, b[1] + out[1] * off], g, g, 12);
     if (long < 4000) continue;
-    for (const t of [(e + 120) / long, 1 - (e + 120) / long]) {
+    // A pipe goes down beside a window, never over it.
+    const holes = house.floors.flatMap((f) => f.gaps).filter((h) => h.kind !== 'door' && Math.abs((h.x - mid[0]) * out[0] + (h.y - mid[1]) * out[1] + e) < o + 60)
+      .map((h) => [((h.x - a[0]) * (b[0] - a[0]) + (h.y - a[1]) * (b[1] - a[1])) / long, h.width / 2 + 170] as const);
+    const clear = (at: number) => holes.find(([h, half]) => Math.abs(h - at) < half);
+    for (const first of [e + 120, long - e - 120]) {
+      const hit = clear(first);
+      const t = (hit ? [hit[0] - hit[1], hit[0] + hit[1]].filter((q) => q > 100 && q < long - 100 && !clear(q)).sort((p, q) => Math.abs(p - first) - Math.abs(q - first))[0] ?? first : first) / long;
       const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       const up = low + a[2];
       const wall: [number, number] = [x - out[0] * (e - 60), y - out[1] * (e - 60)];
@@ -523,17 +528,18 @@ export function outside(st: Stage, house: House): void {
   });
   if (!house.input.outside?.walls && (front === 'zamonaviy' || front === 'hitek' || front === 'skandinav')) {
     // Wooden cladding between the windows of the front.
-    const windows = house.floors.flatMap((f, i) => f.gaps.filter((g) => g.wall === 'janub' && g.kind === 'window' && g.height > 1000).map((g) => ({ g, i })));
+    const windows = house.floors.flatMap((f, i) => f.gaps.filter((g) => g.wall === (house.ring ? 'old1' : 'janub') && g.kind === 'window' && g.height > 1000).map((g) => ({ g, i })));
     const first = windows.at(-1);
     if (first) {
       const right = first.g.x + first.g.width / 2;
-      for (let x = right + 60; x < Math.min(w + o - 60, right + 1500); x += 95) st.box('accent', x, first.i * (ceiling + SLAB) + first.g.sill - 20, d + o, 70, first.g.height + 40, 32, 5);
+      for (let x = right + 60; x < Math.min(faceOf(house, house.ring ? 'old1' : 'janub').to - 60, right + 1500); x += 95) st.box('accent', x, first.i * (ceiling + SLAB) + first.g.sill - 20, d + o, 70, first.g.height + 40, 32, 5);
     }
   }
   if (frames === 'boy') {
     const top = wallTop(house);
+    const ends = (side: 'old' | 'orqa', at: number) => faces(house).filter((f) => f.side === side && f.at === at).flatMap((f) => [f.from - 50, f.to - 250]);
     for (const [k, y] of [d + o, -o - 50].entries())
-      for (const x of k ? [rows[0]![0] - 50, rows.at(-1)![1] - 250] : [-o - 50, w + o - 250]) {
+      for (const x of house.ring ? ends(k ? 'orqa' : 'old', k ? -o : d + o) : k ? [rows[0]![0] - 50, rows.at(-1)![1] - 250] : [-o - 50, w + o - 250]) {
         const deep = 50;
         st.box('trim', x, 0, y, 300, top - 60, deep, 6);
         st.box('trim', x - 40, top - 260, y - 20, 380, 90, deep + 40, 10);

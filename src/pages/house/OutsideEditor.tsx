@@ -198,7 +198,7 @@ export function OutsideEditor({ house, change }: { house: House; change: (part: 
     } else if (roofOpen) list.push({ id: 'parapet', name: 'Parapet balandligi', x: shown.w / 2, y: shown.d + WALL.outer, up: top + shown.roof.height, along: 'up', step: 50 });
     if (rules) {
       const at = { x: rules.gap.x, y: rules.gap.y, up: (shown.tall.ceiling + SLAB) * (shown.floors.findIndex((f) => f.gaps.some((g) => g.id === rules.gap.id))) + rules.gap.sill + rules.gap.height / 2 };
-      list.push({ ...at, id: 'deraza', name: 'Derazani yonga surish', along: 'x' });
+      list.push({ ...at, id: 'deraza', name: 'Derazani yonga surish', along: rules.gap.vertical ? 'y' : 'x' });
     }
     if (picked === 'ayvon' && shown.porch) list.push({ id: 'ayvon', name: 'Ayvon chuqurligi', x: shown.w / 2, y: shown.d + WALL.outer + shown.porch, up: 400, along: 'y' });
     return list;

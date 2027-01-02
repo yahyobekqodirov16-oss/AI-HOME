@@ -73,7 +73,7 @@ function movedOff(house: House, id: string): HouseEdit | null {
       const next: House | null = edit && makeHouse({ ...now.input, ...edit });
       if (!next) break;
       now = next;
-      if (!overHeads(now).some((x) => x.bath.id === id)) return { rooms: now.input.rooms, wide: now.input.wide };
+      if (!overHeads(now).some((x) => x.bath.id === id)) return now.input.free ? { free: now.input.free, gaps: now.input.gaps } : { rooms: now.input.rooms, wide: now.input.wide };
     }
   }
   return null;

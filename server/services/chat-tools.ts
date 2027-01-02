@@ -13,7 +13,7 @@ import {
   houseWish,
   joinWishes,
   wishText,
-  wishedHouse,
+  tryWish,
   type BathWish,
   type ChatAction,
   type ChatInput,
@@ -27,7 +27,10 @@ import { formatDate, formatNumber, formatRange, formatShort, formatSom } from '.
 import { GUIDES } from '../../shared/guides.js';
 import { adviceFor } from '../../shared/house-advice.js';
 import { FOR_ENGINEER, quantities, roomRows } from '../../shared/house-lists.js';
-import { FRONTS, bedroomCount, frontOf, livingArea, makeHouse, plotSotix, type House } from '../../shared/house-maker.js';
+import { FREE_NAMES } from '../../shared/free-edit.js';
+import { FREE_SIDES } from '../../shared/free-plan.js';
+import { ROOM_USES, ROOM_WORKS } from '../../shared/room-wish.js';
+import { FRONTS, SHAPES, bedroomCount, frontOf, livingArea, makeHouse, plotSotix, type House } from '../../shared/house-maker.js';
 import { materialInfo } from '../../shared/raw-materials.js';
 import { THINGS, THING_KINDS } from '../../shared/yard-things.js';
 import { FENCES, GATES } from '../../shared/fence-look.js';
@@ -326,6 +329,26 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             yotoqxona: number('soni'),
             hammom: number('soni'),
             qavat: number('1 yoki 2'),
+            uy_shakli: oneOf(SHAPES.map((s) => s.id), SHAPES.map((s) => `${s.id}: ${s.name}`).join(', ') + '. Tayyor shakl, qo‘lda chizilgani o‘chadi'),
+            xonalar: {
+              type: Type.ARRAY,
+              description: 'Uy shakli va xonalarni erkin o‘zgartirish, aytilgan tartibda. Devorni chiqarsa uy shakli ham o‘zgaradi. Xona nomini uyim (xonalar) dan ol.',
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  ish: oneOf(ROOM_WORKS, 'qosh: yangi xona (turi, xohlasa xona va tomon: o‘sha xona yoniga); ol: xonani olib tashlash; olcham: xona eni yoki bo‘yi shuncha bo‘lsin; sur: xonaning shu tomondagi devorini metr qadar tashqariga, kichraytirish uchun manfiy; almashtir: ikki xona joyi; birlashtir: ikki xona bitta bo‘ladi; tur: xona vazifasi; uy: butun uyning eni yoki bo‘yi'),
+                  xona: { type: Type.STRING, description: 'xona nomi' },
+                  boshqa: { type: Type.STRING, description: 'ikkinchi xona nomi' },
+                  tomon: oneOf(FREE_SIDES, 'old: ko‘cha, orqa: hovli, ong, chap: ko‘chadan qaraganda'),
+                  turi: oneOf(ROOM_USES, ROOM_USES.map((u) => `${u}: ${FREE_NAMES[u]}`).join(', ')),
+                  qavat: number('1 yoki 2'),
+                  eni: number('chapdan o‘ngga, metr'),
+                  boyi: number('hovlidan ko‘chaga, metr'),
+                  metr: number('sur uchun'),
+                },
+                required: ['ish'],
+              },
+            },
             korinish: oneOf(FRONTS.map((f) => f.id), FRONTS.map((f) => `${f.id}: ${f.name}`).join(', ')),
             shift: number('balandligi, metr, 2.7 dan 3.3 gacha'),
             yer_eni: number('ko‘cha bo‘ylab, metr'),
@@ -355,7 +378,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
         },
       },
       run(args) {
-        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
+        const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), uy_shakli: z.string(), xonalar: z.array(z.object({ ish: z.string(), xona: z.string().optional(), boshqa: z.string().optional(), tomon: z.string().optional(), turi: z.string().optional(), qavat: z.number().optional(), eni: z.number().optional(), boyi: z.number().optional(), metr: z.number().optional() })), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
         const more = z.object({ tom: z.string(), tom_qiyaligi: z.number(), tom_qoplamasi: z.string(), tom_rangi: z.string(), tomga_qosh: z.array(z.string()), devor_pardozi: z.string(), devor_rangi: z.string(), rom_rangi: z.string(), eshik_rangi: z.string(), ayvon: z.boolean(), yer_shakli: z.string(), hovli_devori: z.string(), hovli_devori_rangi: z.string(), hovli_devori_balandligi: z.number(), darvoza: z.string(), darvoza_rangi: z.string(), darvoza_tomi: z.boolean(), darvoza_tomoni: z.string() }).partial().parse(args);
         const look = defined({ roof: more.tom, pitch: more.tom_qiyaligi === undefined ? undefined : Math.round(more.tom_qiyaligi), cover: more.tom_qoplamasi, roofColour: more.tom_rangi, roofAdd: more.tomga_qosh?.length ? more.tomga_qosh : undefined, finish: more.devor_pardozi, wallColour: more.devor_rangi, frameColour: more.rom_rangi, doorColour: more.eshik_rangi, porch: more.ayvon });
         const yardLook = defined({ plotShape: more.yer_shakli, fence: more.hovli_devori, fenceColour: more.hovli_devori_rangi, fenceHeight: more.hovli_devori_balandligi === undefined ? undefined : Math.round(more.hovli_devori_balandligi * 1000), gate: more.darvoza, gateColour: more.darvoza_rangi, gateRoof: more.darvoza_tomi, gateSide: more.darvoza_tomoni });
@@ -364,6 +387,8 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             bedrooms: given.yotoqxona,
             bathrooms: given.hammom,
             storeys: given.qavat,
+            shape: given.uy_shakli,
+            rooms: given.xonalar?.length ? given.xonalar.map((x) => defined({ do: x.ish, room: x.xona, other: x.boshqa, side: x.tomon, use: x.turi, storey: x.qavat, w: x.eni, d: x.boyi, by: x.metr })) : undefined,
             front: given.korinish,
             ceiling: given.shift === undefined ? undefined : ceilingOf(given.shift),
             plotWidth: given.yer_eni,
@@ -374,15 +399,17 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             yardLook: Object.keys(yardLook).length ? yardLook : undefined,
           }),
         );
-        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom, hovliga faqat ro‘yxatdagi narsalar, tom, qoplama, pardoz, rang, hovli devori va darvoza faqat ro‘yxatdagi nom bilan, hovli devori 0,6–3 m');
+        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom, hovliga faqat ro‘yxatdagi narsalar, tom, qoplama, pardoz, rang, hovli devori va darvoza faqat ro‘yxatdagi nom bilan, hovli devori 0,6–3 m, xonalarda ish, tomon va turi faqat ro‘yxatdagidek');
         if (Object.keys(wish.data).length === 0) return notFound('Nimani o‘zgartirish aytilmagan');
         if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [openSection('uyim', false)] };
-        const next = wishedHouse(house ? house.input : null, wish.data);
-        if (!next) return notFound('Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
+        // The customer's own house with everything asked so far: exactly what will be drawn.
+        const all = joinWishes(wished, wish.data);
+        const next = tryWish(asked.house ?? null, all);
+        if (typeof next === 'string') return notFound(next || 'Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
         const spots = wish.data.yardAdd && makeYard(next).spots.map((s) => s.kind as string);
         const noPlace = (wish.data.yardAdd ?? []).filter((k) => !NO_SPOT.includes(k) && !spots?.includes(k));
         if (noPlace.length) return notFound(`Hovlida bo‘sh joy yo‘q: ${noPlace.map((k) => THINGS[k].name).join(', ')}. Hech narsa o‘zgarmadi. Boshqa narsani olib tashlashni yoki kamroq qo‘shishni taklif qil`);
-        wished = joinWishes(wished, wish.data);
+        wished = all;
         goal = given.maqsad ?? goal ?? (Object.keys(wished).every((k) => k.startsWith('yard')) ? 'hovli' : Object.keys(wished).every((k) => k === 'look' || k === 'front') ? 'tashqi' : undefined);
         // What is looked up next is looked up in the new house.
         house = next;

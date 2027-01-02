@@ -72,8 +72,12 @@ function doorAt(st: Stage, house: House, g: HouseGap, thickness: number, high: n
   if (high < ceiling) {
     // Seen from above: the leaf stands open, on the side that the plan shows.
     const [t, h, leaf] = [thickness, Math.min(high, g.height), g.width - 70];
-    const way = g.into === 'up' ? -1 : 1;
-    if (g.vertical) return;
+    const way = g.into === 'up' || g.into === 'left' ? -1 : 1;
+    if (g.vertical) {
+      for (const a of [-g.width / 2, g.width / 2 - 35]) st.box('white', g.x - t / 2 - 12, 0, g.y + a, t + 24, h, 35);
+      st.box(paint, way > 0 ? g.x + t / 2 : g.x - t / 2 - leaf, 8, g.y - g.width / 2 + 35, leaf, h - 8, 42, 3);
+      return st.box('brass', way > 0 ? g.x + t / 2 + leaf - 130 : g.x - t / 2 - leaf + 20, 1000, g.y - g.width / 2 + 77, 110, 20, 45, 6);
+    }
     for (const a of [-g.width / 2, g.width / 2 - 35]) st.box('white', g.x + a, 0, g.y - t / 2 - 12, 35, h, t + 24);
     st.box(paint, g.x - g.width / 2 + 35, 8, way > 0 ? g.y + t / 2 : g.y - t / 2 - leaf, 42, h - 8, leaf, 3);
     return st.box('brass', g.x - g.width / 2 + 77, 1000, way > 0 ? g.y + t / 2 + leaf - 130 : g.y - t / 2 - leaf + 20, 45, 20, 110, 6);

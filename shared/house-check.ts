@@ -3,8 +3,8 @@
  * plans are laid beside facades, parts beside the whole. A mistake here is ours, so such a catalog must not be sent.
  * Norms are only compared: what does not fit is said openly. Strength is never checked, `forEngineer` lists what a person must do.
  */
-import { footprint, isOuter, sideOf, wingsWidth } from './house-shape.js';
-import { SIDE_NAMES, frontSheet, metres, openingTypes, type Side } from './drawing.js';
+import { footprint, isOuter, wingsWidth } from './house-shape.js';
+import { SIDE_NAMES, frontSheet, metres, openingTypes, seenFrom, type Side } from './drawing.js';
 import { formatNumber } from './format.js';
 import { WALL, type House, type HouseFloor } from './house-maker.js';
 import { homeRules, roomChecks } from './house-norms.js';
@@ -64,6 +64,10 @@ const common = (a: Rect, b: Rect) =>
 export function floorParts(house: House, floor: HouseFloor) {
   const length = (w: HouseFloor['walls'][number]) => Math.abs(w.x2 - w.x1) + Math.abs(w.y2 - w.y1);
   const rooms = sum(floor.rooms.map((r) => r.w * r.d)) / 1e6;
+  if (house.ring) {
+    const walls = sum(floor.walls.map((w) => length(w) * w.thickness)) / 1e6;
+    return { rooms, walls, open: (sum(floor.rooms.filter((r) => r.use === 'stairs').map((r) => r.w)) * WALL.middle) / 1e6, whole: footprint(house) / 1e6 };
+  }
   const walls = sum(floor.walls.map((w) => length(w) * w.thickness)) / 1e6;
   const inner = (y: number) => sum(floor.walls.filter((w) => w.thickness === WALL.middle && w.y1 === y).map(length));
   const lines = [...new Set(floor.walls.filter((w) => w.thickness === WALL.middle).map((w) => w.y1))];
@@ -76,6 +80,7 @@ export function floorParts(house: House, floor: HouseFloor) {
 /** Sizes of the windows and doors on a facade as they are drawn there, beside the same wall of the plans. */
 function facadeWrong(house: House, side: Side): string[] {
   const { ceiling } = house.tall;
+  const seen = new Set(seenFrom(house, side).map((f) => f.id));
   const drawn = frontSheet(house, side, true).shapes.flatMap((s) => {
     if (s.t !== 'poly' || (s.fill !== 'glass' && s.fill !== '#5b4636')) return [];
     const [xs, ys] = [s.points.map((p) => p[0]), s.points.map((p) => p[1])];
@@ -83,7 +88,7 @@ function facadeWrong(house: House, side: Side): string[] {
   });
   const planned = house.floors.flatMap((f, i) =>
     f.gaps
-      .filter((g) => isOuter(f, g) && sideOf(g.wall) === side)
+      .filter((g) => isOuter(f, g) && seen.has(g.wall))
       .map((g) => {
         const middle = side === 'ong' ? house.d + WALL.outer - g.y : side === 'orqa' ? house.w + WALL.outer - g.x : g.x + WALL.outer;
         return [middle - g.width / 2, i * (ceiling + 300) + g.sill, g.width, g.height];
@@ -106,7 +111,7 @@ export function checkHouse(house: House): Check[] {
 
   const crossing = house.floors.flatMap((f) =>
     f.rooms.flatMap((a, i) => [
-      ...(Math.abs(common(a, outline) - a.w * a.d) > 1 || house.notches.some((n) => common(a, { x: n.x1, y: -WALL.outer, w: n.x2 - n.x1, d: n.y2 + WALL.outer }) > 1) ? [`${a.name} uydan chiqib ketgan`] : []),
+      ...(Math.abs(common(a, outline) - a.w * a.d) > 1 || house.notches.some((n) => common(a, { x: n.x1, y: n.y1 ?? -WALL.outer, w: n.x2 - n.x1, d: n.y2 - (n.y1 ?? -WALL.outer) }) > 1) ? [`${a.name} uydan chiqib ketgan`] : []),
       ...f.rooms.slice(i + 1).flatMap((b) => (common(a, b) > 1 ? [`${a.name} va ${b.name} ustma-ust`] : [])),
     ]),
   );

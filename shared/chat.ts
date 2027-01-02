@@ -1,10 +1,12 @@
 /** The AI chat: what goes to the server, what comes back, and the changes a customer can take over with one tap. */
 import { z } from 'zod';
 import { STYLES, photo, type ProjectInput } from './domain.js';
+import { setFreeStoreys } from './free-edit.js';
 import { setCount } from './house-edit.js';
-import { CEILINGS, FRONTS, bedroomCount, houseInput, makeHouse, type House, type HouseInput } from './house-maker.js';
+import { CEILINGS, FRONTS, SHAPES, bedroomCount, houseInput, makeHouse, type House, type HouseInput } from './house-maker.js';
 import { FENCES, FENCE_RANGE, GATES, withFence } from './fence-look.js';
 import { COLOUR_NAMES, COLOUR_WORDS, COVERS, FINISHES, ROOFS, ROOF_ADDS, ROOF_KINDS, MOST_ADDS, clampTo, withOutside, withRoof, withWall, type RoofAddKind } from './outside-look.js';
+import { roomWish, roomWishText, roomsWished } from './room-wish.js';
 import { PLOT_SHAPES, isRect, shapedPlot } from './plot-shape.js';
 import { THINGS, THING_KINDS } from './yard-things.js';
 
@@ -53,6 +55,10 @@ export const houseWish = z.object({
   storeys: z.union([z.literal(1), z.literal(2)]).optional(),
   bedrooms: z.number().int().min(1).max(8).optional(),
   bathrooms: z.number().int().min(1).max(4).optional(),
+  /** A ready outline to begin from; what was drawn by hand goes. */
+  shape: z.enum(SHAPES.map((s) => s.id)).optional(),
+  /** Edits of single rooms and of the outline, in the order they were asked for. */
+  rooms: z.array(roomWish).min(1).max(20).optional(),
   front: z.enum(FRONTS.map((f) => f.id)).optional(),
   /** Millimetres. */
   ceiling: houseInput.shape.ceiling,
@@ -64,7 +70,7 @@ export const houseWish = z.object({
 export type HouseWish = z.infer<typeof houseWish>;
 
 /** What was set by hand on one plan means nothing on another one. */
-const AFRESH = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, back: undefined, notchAt: undefined, size: undefined };
+const AFRESH = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, free: undefined, back: undefined, notchAt: undefined, size: undefined };
 
 function dressed(input: HouseInput, look: LookWish): HouseInput {
   let own = input.outside;
@@ -104,27 +110,43 @@ function fenced(input: HouseInput, look: YardLookWish): HouseInput {
 
 /** The same house with the wish in it, or null when that does not fit. `base` is null when there is no house yet. */
 export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | null {
-  const { bedrooms, bathrooms, yardAdd = [], yardRemove = [], look, yardLook, ...plain } = wish;
-  if (!base && !(wish.plotWidth && wish.plotLength)) return null;
+  const result = tryWish(base, wish);
+  return typeof result === 'string' ? null : result;
+}
+/** The same, but what does not fit comes back as words, empty when there are none. */
+export function tryWish(base: HouseInput | null, wish: HouseWish): House | string {
+  const { bedrooms, bathrooms, rooms, shape, yardAdd = [], yardRemove = [], look, yardLook, ...plain } = wish;
+  if (!base && !(wish.plotWidth && wish.plotLength)) return '';
   const start: HouseInput = base ?? { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
   const named = Object.fromEntries(Object.entries(plain).filter(([, v]) => v !== undefined)) as Partial<HouseInput>;
-  let input: HouseInput = { ...start, ...named, ...(wish.storeys && wish.storeys !== start.storeys ? AFRESH : {}) };
+  let input: HouseInput = { ...start, ...named, ...(shape ? { ...AFRESH, notch: undefined, shape } : {}) };
+  if (wish.storeys && wish.storeys !== start.storeys) {
+    // A house drawn by hand keeps its walls; the other ones begin from their plan again.
+    const own = !shape && start.free ? makeHouse({ ...input, storeys: start.storeys }) : null;
+    input = { ...input, ...((own && setFreeStoreys(own, wish.storeys)) || AFRESH) };
+  }
   if (bedrooms && bedrooms !== bedroomCount(input)) {
     // The ready plans are the best start; only what they do not have is put together from rooms.
-    const ready: HouseInput | null = !input.rooms && (bedrooms === 2 || bedrooms === 3 || bedrooms === 4) ? { ...input, ...AFRESH, bedrooms } : null;
+    const ready: HouseInput | null = !input.rooms && !input.free && (bedrooms === 2 || bedrooms === 3 || bedrooms === 4) ? { ...input, ...AFRESH, bedrooms } : null;
     if (ready && makeHouse(ready)) input = ready;
     else {
       const now = makeHouse(input);
       const edit = now && setCount(now, 'bedroom', bedrooms);
-      if (!edit) return null;
+      if (!edit) return '';
       input = { ...input, ...edit };
     }
   }
   if (bathrooms) {
     const now = makeHouse(input);
     const edit = now && setCount(now, 'bathroom', bathrooms);
-    if (!edit) return null;
+    if (!edit) return '';
     input = { ...input, ...edit };
+  }
+  if (rooms) {
+    const now = makeHouse(input);
+    const next = now ? roomsWished(now, rooms) : '';
+    if (typeof next === 'string') return next;
+    input = next.input;
   }
   if (yardAdd.length || yardRemove.length) {
     const things = { ...input.yard?.things };
@@ -137,18 +159,27 @@ export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | n
   if (wish.front && wish.front !== start.front) input = { ...input, outside: undefined };
   if (look) input = dressed(input, look);
   if (yardLook) input = fenced(input, yardLook);
-  return makeHouse(input);
+  return makeHouse(input) ?? '';
 }
 
 const names = (kinds: readonly (typeof THING_KINDS)[number][]) => kinds.map((k) => THINGS[k].name.toLowerCase()).join(', ');
 /** Two wishes for one house; the later one wins. */
-export function joinWishes(a: HouseWish, b: HouseWish): HouseWish {
+export function joinWishes(before: HouseWish, later: HouseWish): HouseWish {
+  let b = later;
+  // A ready shape puts aside what was drawn before it.
+  const a = later.shape ? { ...before, rooms: undefined } : before;
+  // Counts asked for after edits of single rooms come after them too.
+  if (a.rooms && !b.shape) {
+    const { bedrooms, bathrooms, ...rest } = b;
+    const counts = [bedrooms && { do: 'soni' as const, use: 'bedroom' as const, count: bedrooms }, bathrooms && { do: 'soni' as const, use: 'bathroom' as const, count: bathrooms }].filter((x) => !!x);
+    b = { ...rest, rooms: [...a.rooms, ...counts, ...(rest.rooms ?? [])] };
+  }
   const yardAdd = [...new Set([...(a.yardAdd ?? []).filter((k) => !b.yardRemove?.includes(k)), ...(b.yardAdd ?? [])])];
   const yardRemove = [...new Set([...(a.yardRemove ?? []).filter((k) => !b.yardAdd?.includes(k)), ...(b.yardRemove ?? [])])];
-  const { yardAdd: _a, yardRemove: _b, ...plain } = { ...a, ...b };
+  const { yardAdd: _a, yardRemove: _b, rooms, ...plain } = { ...a, ...b };
   const look = { ...a.look, ...b.look };
   const yardLook = { ...a.yardLook, ...b.yardLook };
-  return { ...plain, ...(Object.keys(look).length && { look }), ...(Object.keys(yardLook).length && { yardLook }), ...(yardAdd.length && { yardAdd }), ...(yardRemove.length && { yardRemove }) };
+  return { ...plain, ...(rooms && { rooms }), ...(Object.keys(look).length && { look }), ...(Object.keys(yardLook).length && { yardLook }), ...(yardAdd.length && { yardAdd }), ...(yardRemove.length && { yardRemove }) };
 }
 export function wishText(wish: HouseWish): string {
   const { look = {}, yardLook = {} } = wish;
@@ -160,6 +191,8 @@ export function wishText(wish: HouseWish): string {
     wish.storeys ? `${wish.storeys} qavat` : '',
     wish.bedrooms ? `${wish.bedrooms} yotoqxona` : '',
     wish.bathrooms ? `${wish.bathrooms} hammom` : '',
+    wish.shape ? `${SHAPES.find((s) => s.id === wish.shape)?.name.toLowerCase()} uy` : '',
+    ...(wish.rooms ?? []).map(roomWishText),
     wish.front ? `“${FRONTS.find((f) => f.id === wish.front)?.name}” ko‘rinish` : '',
     wish.ceiling ? `shift ${String(wish.ceiling / 1000).replace('.', ',')} m` : '',
     look.roof ? `${ROOFS[look.roof].name.toLowerCase()} tom` : '',

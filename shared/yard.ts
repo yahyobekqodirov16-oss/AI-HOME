@@ -3,7 +3,7 @@
  * sewage. Millimetres on the plot: (0, 0) is the far left corner, y grows towards the street. The drawings, the 3D
  * pictures and the list of materials all read this one model.
  */
-import { footprint } from './house-shape.js';
+import { entryFace, footprint } from './house-shape.js';
 import { formatNumber } from './format.js';
 import { WALL, type House } from './house-maker.js';
 import type { CarBody, CarColour } from './car-shape.js';
@@ -212,7 +212,7 @@ export function makeYard(house: House): Yard {
   const gateAt = entrance?.at === undefined ? null : Math.round(Math.max(s0 + edgeOfGate, Math.min(s1 - edgeOfGate, entrance.at)));
   const onRight = gateAt !== null ? gateAt > home.x + home.w / 2 : house.sideways ? false : wish?.gate ? wish.gate === 'ong' : right >= left;
   const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
-  const [doorX, doorY] = put(entry?.x ?? house.w / 2, house.d + WALL.outer + house.porch);
+  const [doorX, doorY] = put(entry?.x ?? house.w / 2, entryFace(house) + house.porch);
   const areas: YardArea[] = [];
   const sheds: YardShed[] = [];
   const extras: YardPiece[] = [];
@@ -321,7 +321,7 @@ export function makeYard(house: House): Yard {
 
   // The free place inside the outline of the house is a small paved court.
   for (const n of house.notches) {
-    const [[ax, ay], [bx, by]] = [put(n.x1, -WALL.outer), put(n.x2, n.y2)];
+    const [[ax, ay], [bx, by]] = [put(n.x1, n.y1 ?? -WALL.outer), put(n.x2, n.y2)];
     area('maydon', 'Ichki hovlicha', Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
   }
   const back = p.back;

@@ -1,22 +1,17 @@
-import { AppWindow, ArrowLeft, ArrowRight, ArrowUpDown, BrickWall, DoorOpen, Plus, SquareDashed, Trash2, Undo2 } from 'lucide-react';
+import { AppWindow, ArrowLeft, ArrowRight, ArrowUpDown, BrickWall, DoorOpen, Plus, SquareDashed, SquareSplitHorizontal, SquareSplitVertical, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { furniture, metres, opening } from '../../../shared/drawing.js';
+import { addBeside, freeRooms, freeWalls, joinFree, moveFreeWall, placeGap, placesOf, pushSide, splitFree, stoppedBy, swapFree, toFree, whyNot } from '../../../shared/free-edit.js';
+import type { FreeSide } from '../../../shared/free-plan.js';
 import { formatNumber } from '../../../shared/format.js';
 import {
   ROOM_USES_NAMED,
-  addRoom,
-  addWall,
   addWindow,
   changeGap,
   gapRules,
   isMovable,
   likeThis,
-  moveOutline,
-  moveWall,
-  outlineWalls,
-  planWalls,
   removeRoom,
-  removeWall,
   removeWindow,
   renameRoom,
   setCount,
@@ -26,12 +21,11 @@ import {
   setWindows,
   shapeWindow,
   shiftRoom,
-  splitUses,
   windowCount,
   type HouseEdit,
   type PlannedUse,
 } from '../../../shared/house-edit.js';
-import { MOST_WINDOWS, WALL, leastWidth, makeHouse, windowTop, type House, type HouseSpace } from '../../../shared/house-maker.js';
+import { MOST_WINDOWS, WALL, makeHouse, windowTop, type House, type HouseSpace } from '../../../shared/house-maker.js';
 import { outline } from '../../../shared/house-shape.js';
 import { drawShape } from '../../components/SheetSvg.js';
 import { Stepper } from '../../components/Stepper.js';
@@ -45,32 +39,51 @@ const TOOLS = [
 ] as const;
 type Tool = (typeof TOOLS)[number][0];
 const HINT: Record<Tool, string> = {
-  room: 'Xonani bosing: o‘lchami, turi, joyi va derazasi chiqadi. Yangi xona uchun + ni bosing.',
-  wall: 'Ajratilgan devorni suring. Xonani bo‘lish uchun ichiga bosing.',
-  door: 'Eshikni devor bo‘ylab suring yoki bosib enini tanlang.',
-  window: 'Derazani suring yoki bosing. Yana bitta qo‘shish uchun xonaga bosing.',
-  remove: 'Qizil belgilanganini bosing. Xato bo‘lsa, qaytarish mumkin.',
+  room: 'Xonani bosing. Chetidagi doirani torting: shu xonaning o‘zi kattalashadi yoki uydan chiqib turadi. Xonani boshqa xona ustiga sudrang: ikkisi joy almashadi.',
+  wall: 'Istalgan devorni suring, tashqisini ham. Xonani bo‘lish uchun ichiga bosing.',
+  door: 'Eshikni xonaning istalgan ichki devoriga suring yoki bosib enini tanlang.',
+  window: 'Derazani xonaning istalgan tashqi devoriga suring. Yana bitta qo‘shish uchun o‘sha devor yoniga bosing.',
+  remove: 'Qizil belgilanganini bosing: xona, devor yoki deraza. Xato bo‘lsa, qaytarish mumkin.',
 };
-const PARTS = { storage: 'Omborxona', office: 'Ish xonasi', bedroom: 'Yotoqxona', living: 'Dam olish xonasi' } as const;
 const USES = Object.entries(ROOM_USES_NAMED) as [PlannedUse, string][];
-type Row = 'top' | 'bottom';
+const SIDES = ['orqa', 'ong', 'old', 'chap'] as const;
+const SIDE_WORDS: Record<FreeSide, string> = { orqa: 'hovli tomoniga', ong: 'o‘ng yoniga', old: 'ko‘cha tomoniga', chap: 'chap yoniga' };
 const NO_PLACE = 'Bunday qilib bo‘lmaydi: joy yetmaydi.';
+type Drag = { kind: 'wall' | 'side' | 'gap' | 'room'; id: string; side?: FreeSide; way: 'x' | 'y'; line: number; x: number; y: number; moved: boolean };
+/** How far the drawing has moved on its own sheet: its corner goes along when a wall on the left or at the back is pulled. */
+function slipped(before: House, after: House): [number, number] {
+  const was = new Map(freeRooms(before).map((r) => [r.id, r]));
+  const most = (pick: (r: { x: number; y: number; w: number; d: number }) => number[]) => {
+    const count = new Map<number, number>();
+    for (const r of freeRooms(after)) {
+      const old = was.get(r.id);
+      if (old) pick(r).forEach((v, i) => ((by) => count.set(by, (count.get(by) ?? 0) + 1))(v - pick(old)[i]!));
+    }
+    return [...count].sort((a, b) => b[1] - a[1] || Math.abs(a[0]) - Math.abs(b[0]))[0]?.[0] ?? 0;
+  };
+  return [most((r) => [r.x, r.x + r.w]), most((r) => [r.y, r.y + r.d])];
+}
 
 /** The plan under the fingers: every change is a new answer, and the house is drawn from the answers again. */
-export function PlanEditor({ house, floor: level, change }: { house: House; floor: number; change: (edit: HouseEdit) => void }) {
+export function PlanEditor({ house: given, floor: level, change }: { house: House; floor: number; change: (edit: HouseEdit) => void }) {
   const svg = useRef<SVGSVGElement>(null);
+  /** From the first change on every room stands by itself. */
+  const house = useMemo(() => toFree(given), [given]);
   const [tool, setTool] = useState<Tool>('room');
   const [picked, setPicked] = useState<string | null>(null);
   /** Where a new wall would stand. */
-  const [spot, setSpot] = useState<{ room: string; at: number } | null>(null);
-  const [adding, setAdding] = useState<Row | null>(null);
+  const [spot, setSpot] = useState<{ room: string; way: 'x' | 'y'; at: number } | null>(null);
+  const [adding, setAdding] = useState<{ room: string; side: FreeSide } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [live, setLive] = useState<HouseEdit | null>(null);
+  /** The room over which another one is held now. */
+  const [over, setOver] = useState<string | null>(null);
   const [past, setPast] = useState<HouseEdit[]>([]);
-  const drag = useRef<{ kind: 'wall' | 'gap' | 'outline'; id: string; way: 'x' | 'y'; grip: number; moved: boolean } | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const dragged = useRef(false);
   const shown = useMemo(() => (live && makeHouse({ ...house.input, ...live })) || house, [house, live]);
+  const slip = useMemo(() => (live ? slipped(house, shown) : [0, 0]), [house, shown, live]);
   const floor = shown.floors[level] ?? shown.floors[0]!;
-  const walls = planWalls(shown, level);
   const clear = () => {
     setPicked(null);
     setSpot(null);
@@ -82,10 +95,12 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
   const commit = (edit: HouseEdit | null, no = NO_PLACE) => {
     setLive(null);
     if (!edit) return setSaid(no);
-    const { wide, gaps, split, rooms, notch, notchAt, back, size } = house.input;
-    setPast([...past.slice(-30), { wide, gaps, split, rooms, notch, notchAt, back, size }]);
+    const { wide, gaps, split, rooms, free, notch, notchAt, back, size } = given.input;
+    setPast([...past.slice(-30), { wide, gaps, split, rooms, free, notch, notchAt, back, size }]);
     setSaid(null);
-    change(edit);
+    // The house was not free before: what stands for its rows goes, its rooms as they are come.
+    const own = house.input;
+    change(given === house ? edit : { wide: own.wide, split: own.split, rooms: own.rooms, notch: own.notch, notchAt: own.notchAt, back: own.back, size: own.size, free: own.free, gaps: own.gaps, ...edit });
   };
   const undo = () => {
     const last = past.at(-1);
@@ -97,57 +112,98 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
 
   const o = WALL.outer;
   const porch = level === 0 ? shown.porch : 0;
-  const adds = tool === 'room';
   /** One pixel of a 360 px wide drawing, in millimetres. */
-  const u = shown.outerW / 268;
-  const view = { x: -o - 50 * u, y: -o - 60 * u, w: shown.outerW + 92 * u, h: shown.outerD + porch + 104 * u };
+  const u = Math.max(house.outerW, (house.outerD + porch) * 0.72) / 268;
+  const view = { x: -o - 50 * u, y: -o - 60 * u, w: house.outerW + 92 * u, h: house.outerD + porch + 104 * u };
   const point = (event: PointerEvent): { x: number; y: number } => {
     const matrix = svg.current?.getScreenCTM()?.inverse();
-    return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix) : { x: 0, y: 0 };
+    if (!matrix) return { x: 0, y: 0 };
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+    return { x, y };
   };
   const roomAt = ({ x, y }: { x: number; y: number }) => floor.rooms.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y - o && y <= r.y + r.d + o);
 
-  const grab = (kind: 'wall' | 'gap' | 'outline', id: string, middle: number, way: 'x' | 'y' = 'x') => (event: PointerEvent<SVGElement>) => {
+  const grab = (now: Pick<Drag, 'kind' | 'id' | 'side'> & Partial<Pick<Drag, 'way' | 'line'>>) => (event: PointerEvent<SVGElement>) => {
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { kind, id, way, grip: point(event)[way] - middle, moved: false };
-    setPicked(id);
+    drag.current = { way: 'x', line: 0, ...now, ...point(event), moved: false };
+    if (now.kind !== 'room') setPicked(now.id);
     setSpot(null);
+    setAdding(null);
     setSaid(null);
   };
   const move = (event: PointerEvent) => {
     const now = drag.current;
     if (!now) return;
-    // Half a tenth of a metre at a time: sizes that a builder can measure.
-    const to = Math.round((point(event)[now.way] - now.grip) / 50) * 50;
-    const edit = now.kind === 'wall' ? moveWall(house, level, now.id, to) : now.kind === 'gap' ? changeGap(house, now.id, { x: to }) : moveOutline(house, now.id, to);
-    if (!edit) return;
+    const at = point(event);
+    const [dx, dy] = [at.x - now.x, at.y - now.y];
+    if (!now.moved && Math.hypot(dx, dy) < 5 * u) return;
     now.moved = true;
-    setLive(edit);
+    if (now.kind === 'room') {
+      const other = roomAt(at);
+      return setOver(other && other.id !== now.id ? other.id : null);
+    }
+    // Half a tenth of a metre at a time: sizes that a builder can measure.
+    const by = Math.round((now.way === 'x' ? dx : dy) / 50) * 50;
+    const edit = now.kind === 'wall' ? moveFreeWall(house, level, now.id, now.line + by) : now.kind === 'side' ? pushSide(house, now.id, now.side!, by) : placeGap(house, now.id, at.x, at.y);
+    if (edit) (setLive(edit), setSaid(now.kind === 'gap' ? null : stoppedBy()));
+    else if (!by) setLive(null);
+    else if (!live && now.kind !== 'gap') setSaid(whyNot());
   };
   const release = () => {
-    if (drag.current?.moved && live) commit(live);
+    const now = drag.current;
     drag.current = null;
+    dragged.current = Boolean(now);
+    setOver(null);
+    if (!now) return;
+    if (now.kind === 'room') {
+      const other = over && floor.rooms.find((r) => r.id === over);
+      if (!now.moved) return void (clear(), setPicked(now.id));
+      if (other) commit(swapFree(house, now.id, other.id), whyNot('Bu ikki xona joy almasha olmaydi.'));
+    } else if (now.moved && live) {
+      if (now.kind === 'wall') setPicked(null);
+      commit(live);
+      // Why it went no further stays to be read.
+      setSaid(said);
+    }
   };
   const tap = (event: PointerEvent) => {
-    if (drag.current) return;
+    // The click that ends a drag is no tap.
+    if (drag.current || dragged.current) return void (dragged.current = false);
     const at = point(event);
     const room = roomAt(at);
     clear();
     if (!room) return;
     if (tool === 'room') return setPicked(room.id);
-    if (tool === 'window') return commit(addWindow(house, room.id, at.x), `${room.name}: bu yerga yana deraza sig‘maydi.`);
+    if (tool === 'window') return commit(addWindow(house, room.id, at.x, at.y), `${room.name}: bu yerga yana deraza sig‘maydi.`);
     if (tool !== 'wall') return;
-    const most = room.w - WALL.part - leastWidth('storage');
-    const wanted = Math.round(Math.max(leastWidth(room.use), Math.min(most, at.x - room.x)) / 50) * 50;
-    if (splitUses(room, wanted).length) return setSpot({ room: room.id, at: wanted });
-    setSaid(`${room.name}: bo‘lish uchun eni kamida ${metres(leastWidth(room.use) + leastWidth('storage') + WALL.part, 1)} m bo‘lishi kerak.`);
+    if (!isMovable(room)) return setSaid(`${room.name} bo‘linmaydi: undan o‘tib yuriladi.`);
+    const way = room.w >= room.d ? 'x' : 'y';
+    setSpot({ room: room.id, way, at: Math.round((way === 'x' ? at.x - room.x : at.y - room.y) / 50) * 50 });
   };
 
   const thickness = new Map(floor.walls.map((x) => [x.id, x.thickness]));
   const chosenGap = picked && (tool === 'door' || tool === 'window') ? gapRules(shown, picked) : null;
   const chosenRoom = tool === 'room' ? floor.rooms.find((r) => r.id === picked) : undefined;
   const spotRoom = spot && floor.rooms.find((r) => r.id === spot.room);
+  /** What the new room can be there, and why it cannot be when nothing fits. */
+  const parts = useMemo(() => {
+    if (!spot) return { uses: [], no: null };
+    const uses = USES.filter(([use]) => splitFree(house, spot.room, spot.way, spot.at, use));
+    return { uses, no: uses.length ? null : (splitFree(house, spot.room, spot.way, spot.at, 'storage'), whyNot('Bu yerda devor turmaydi.')) };
+  }, [house, spot]);
+  /** Walls without which two rooms are one. */
+  const joins = useMemo(
+    () =>
+      tool !== 'remove'
+        ? []
+        : freeWalls(house, level).flatMap((w) => {
+            const edit = w.outer || w.edges.length !== 2 ? null : joinFree(house, w.edges[0]!.id, w.edges[1]!.id);
+            return edit ? [{ w, edit }] : [];
+          }),
+    [house, level, tool],
+  );
+  const moving = drag.current?.kind === 'room' && over !== null;
 
   /** A dimension line along the drawing: ticks at every point, the metres between them. */
   const chain = (points: number[], line: number, upright: boolean, bold = false) => {
@@ -173,10 +229,14 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
       </g>
     );
   };
-  const top = floor.rooms.filter((r) => r.y === 0);
-  const bottom = floor.rooms.filter((r) => !r.id.startsWith('yolak') && r.y !== 0);
+  const alone = (r: HouseSpace, back: boolean) => !floor.rooms.some((q) => q !== r && q.x < r.x + r.w - 1 && q.x + q.w > r.x + 1 && (back ? q.y < r.y : q.y > r.y));
+  const top = floor.rooms.filter((r) => alone(r, true));
+  const bottom = floor.rooms.filter((r) => alone(r, false));
   const ends = (rows: HouseSpace[]) => rows.flatMap((r) => [r.x, r.x + r.w]);
+  const left = floor.rooms.filter((r) => !floor.rooms.some((q) => q !== r && q.y < r.y + r.d - 1 && q.y + q.d > r.y + 1 && q.x < r.x));
   const south = shown.d + o + porch;
+  /** A box along the wall of an opening, whichever way the wall goes. */
+  const bar = (g: { x: number; y: number; vertical: boolean }, long: number, across: number) => (g.vertical ? { x: g.x - across / 2, y: g.y - long / 2, width: across, height: long } : { x: g.x - long / 2, y: g.y - across / 2, width: long, height: across });
   const cross = (key: string, x: number, y: number, name: string, take: () => void) => (
     <g key={key} className="handle" role="button" aria-label={name} onClick={(e) => (e.stopPropagation(), take())}>
       <circle cx={x} cy={y} r={20 * u} fill="transparent" />
@@ -184,17 +244,30 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
       <path d={`M${x - 4 * u} ${y - 4 * u}l${8 * u} ${8 * u}m0 ${-8 * u}l${-8 * u} ${8 * u}`} stroke="var(--surface)" strokeWidth={2 * u} />
     </g>
   );
-  const plus = (row: Row, y: number) => (
-    <g className="handle" role="button" aria-label={row === 'top' ? 'Hovli tomonga xona qo‘shish' : 'Ko‘cha tomonga xona qo‘shish'} onClick={(e) => (e.stopPropagation(), clear(), setAdding(row))}>
-      <circle cx={shown.w + o + 21 * u} cy={y} r={21 * u} fill="transparent" />
-      <circle cx={shown.w + o + 21 * u} cy={y} r={13 * u} fill={adding === row ? 'var(--brand-pressed)' : 'var(--brand)'} />
-      <path d={`M${shown.w + o + 15 * u} ${y}h${12 * u}m${-6 * u} ${-6 * u}v${12 * u}`} stroke="var(--on-brand)" strokeWidth={2 * u} fill="none" />
+  const around = (r: HouseSpace) =>
+    SIDES.map((side) => {
+      const upright = side === 'ong' || side === 'chap';
+      const out = side === 'ong' || side === 'old' ? 1 : -1;
+      const [x, y] = [side === 'ong' ? r.x + r.w : side === 'chap' ? r.x : r.x + r.w / 2, side === 'old' ? r.y + r.d : side === 'orqa' ? r.y : r.y + r.d / 2];
+      return { side, upright, out, x, y };
+    });
+  /** A circle with arrows on a wall: it goes where the finger goes. */
+  const pull = (key: string, x: number, y: number, upright: boolean, name: string, take: (event: PointerEvent<SVGElement>) => void) => (
+    <g key={key} className="handle" role="button" aria-label={name} onPointerDown={take} onClick={(e) => e.stopPropagation()}>
+      <circle cx={x} cy={y} r={20 * u} fill="transparent" />
+      <circle cx={x} cy={y} r={11 * u} fill="var(--brand)" stroke="var(--surface)" strokeWidth={2 * u} />
+      <path d={`M-6 0H6M-3.5 -2.8L-6 0L-3.5 2.8M3.5 -2.8L6 0L3.5 2.8`} transform={`translate(${x} ${y}) scale(${u})${upright ? '' : ' rotate(90)'}`} stroke="var(--on-brand)" strokeWidth={1.8} fill="none" />
     </g>
   );
+  const outsideOf = useMemo(() => {
+    const room = tool === 'room' && picked && floor.rooms.find((r) => r.id === picked);
+    const walls = room ? freeWalls(house, level).filter((w) => w.outer) : [];
+    return new Set(walls.flatMap((w) => w.edges.filter((e) => e.id === picked).map((e) => e.side)));
+  }, [house, level, tool, picked]);
   return (
     <div className="editor side-by-side">
       <div className="editor-paper">
-        <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Uy rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), setLive(null))} onClick={(e) => tap(e as unknown as PointerEvent)}>
+        <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Uy rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), setOver(null), setLive(null))} onClick={(e) => tap(e as unknown as PointerEvent)}>
           <defs>
             <pattern id="metre" width="1000" height="1000" patternUnits="userSpaceOnUse">
               <path d="M1000 0H0V1000" fill="none" stroke="var(--grid)" strokeWidth={u} />
@@ -207,6 +280,7 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
           <text className="side-name" x={shown.w / 2} y={view.y + view.h - 3 * u} fontSize={9 * u}>
             KO‘CHA
           </text>
+          <g transform={`translate(${-slip[0]!} ${-slip[1]!})`}>
           {porch > 0 && (
             <>
               <rect className="floor hallway" x={-o} y={shown.d + o} width={shown.outerW} height={porch} stroke="var(--wall)" strokeWidth={u} />
@@ -217,7 +291,7 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
           )}
           <polygon points={outline(shown).map((p) => p.join()).join(' ')} fill="var(--wall)" />
           {floor.rooms.map((r) => (
-            <rect key={r.id} className={`floor ${r.use}${picked === r.id || spot?.room === r.id ? ' on' : ''}`} x={r.x} y={r.y} width={r.w} height={r.use === 'stairs' ? r.d + WALL.middle : r.d} />
+            <rect key={r.id} className={`floor ${r.use}${picked === r.id || spot?.room === r.id || over === r.id ? ' on' : ''}`} {...(tool === 'room' && r.use !== 'stairs' && !r.id.startsWith('yolak') && { onPointerDown: grab({ kind: 'room', id: r.id }), style: { touchAction: 'none', cursor: 'grab' } })} x={r.x} y={r.y} width={r.w} height={r.use === 'stairs' ? r.d + WALL.middle : r.d} />
           ))}
           <g className="quiet">{floor.items.flatMap(furniture).map(drawShape)}</g>
           {floor.gaps.flatMap((g) => opening(g, thickness.get(g.wall) ?? o)).map(drawShape)}
@@ -228,43 +302,69 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
           {chain(ends(top), -o - 11 * u, false)}
           {chain(ends(bottom), south + 17 * u, false)}
           {chain([-o, shown.d + o], -o - 32 * u, true, true)}
-          {chain([...new Set(floor.rooms.flatMap((r) => [r.y, r.y + r.d]))], -o - 12 * u, true)}
-          {adds && plus('top', (top[0]?.d ?? 0) / 2)}
-          {adds && plus('bottom', (bottom[0]?.y ?? 0) + (bottom[0]?.d ?? 0) / 2)}
+          {chain([...new Set(left.flatMap((r) => [r.y, r.y + r.d]))], -o - 12 * u, true)}
+          {chosenRoom && !moving &&
+            around(chosenRoom).flatMap(({ side, upright, out, x, y }) => {
+              if (chosenRoom.use === 'stairs' && side === 'old') return [];
+              const far = 30 * u * out;
+              const [px, py] = upright ? [x + far, y] : [x, y + far];
+              const on = adding?.room === chosenRoom.id && adding.side === side;
+              return [
+                pull(side, x, y, upright, `${chosenRoom.name}: ${upright ? 'yon' : side === 'old' ? 'ko‘cha' : 'hovli'} devori`, grab({ kind: 'side', id: chosenRoom.id, side, way: upright ? 'x' : 'y' })),
+                ...(outsideOf.has(side) && !live
+                  ? [
+                      <g key={`${side}+`} className="handle" role="button" aria-label={`${chosenRoom.name} ${SIDE_WORDS[side]} xona qo‘shish`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), setSaid(null), setAdding({ room: chosenRoom.id, side }))}>
+                        <circle cx={px} cy={py} r={16 * u} fill="transparent" />
+                        <circle cx={px} cy={py} r={11 * u} fill={on ? 'var(--brand)' : 'var(--surface)'} stroke="var(--brand)" strokeWidth={2 * u} />
+                        <path d={`M${px - 5 * u} ${py}h${10 * u}m${-5 * u} ${-5 * u}v${10 * u}`} stroke={on ? 'var(--on-brand)' : 'var(--brand)'} strokeWidth={2 * u} fill="none" />
+                      </g>,
+                    ]
+                  : []),
+              ];
+            })}
 
           {tool === 'wall' &&
-            outlineWalls(shown).map((w) => {
-              const [mid, half] = [(w.from + w.to) / 2, 18 * u];
-              const long = w.to - w.from;
+            freeWalls(shown, level).map((w) => {
+              const [mid, half, long] = [(w.from + w.to) / 2, 16 * u, w.to - w.from];
+              const at = w.outer ? w.at + (w.edges[0]!.side === 'ong' || w.edges[0]!.side === 'old' ? 1 : -1) * (o / 2) : w.at;
+              const names = [...new Set(w.edges.map((e) => floor.rooms.find((r) => r.id === e.id)?.name))].join(', ');
+              const thick = w.outer ? 5 * u : WALL.part;
               return (
-                <g key={w.id} className="handle" role="button" aria-label="Uy chetidagi devor" onPointerDown={grab('outline', w.id, w.at, w.way)} onClick={(e) => e.stopPropagation()}>
-                  <rect {...(w.way === 'x' ? { x: w.at - half, y: w.from, width: 2 * half, height: long } : { x: w.from, y: w.at - half * 0.6, width: long, height: 1.2 * half })} fill="transparent" />
-                  <line {...(w.way === 'x' ? { x1: w.at, x2: w.at, y1: w.from, y2: w.to } : { x1: w.from, x2: w.to, y1: w.at, y2: w.at })} stroke="var(--brand)" strokeWidth={4 * u} />
-                  <circle cx={w.way === 'x' ? w.at : mid} cy={w.way === 'x' ? mid : w.at} r={(picked === w.id ? 9 : 7) * u} fill="var(--brand)" stroke="var(--surface)" strokeWidth={2 * u} />
+                <g key={w.id} className="handle" role="button" aria-label={`${w.outer ? 'Tashqi devor' : 'Ichki devor'}: ${names}`} onPointerDown={grab({ kind: 'wall', id: w.id, way: w.way, line: w.at })} onClick={(e) => e.stopPropagation()}>
+                  <rect {...(w.way === 'x' ? { x: at - half, y: w.from, width: 2 * half, height: long } : { x: w.from, y: at - half, width: long, height: 2 * half })} fill="transparent" />
+                  <line {...(w.way === 'x' ? { x1: at, x2: at, y1: w.from, y2: w.to } : { x1: w.from, x2: w.to, y1: at, y2: at })} stroke="var(--brand)" strokeWidth={thick} />
+                  <circle cx={w.way === 'x' ? at : mid} cy={w.way === 'x' ? mid : at} r={7 * u} fill={w.outer ? 'var(--brand)' : 'var(--surface)'} stroke={w.outer ? 'var(--surface)' : 'var(--brand)'} strokeWidth={2.2 * u} />
                 </g>
               );
             })}
-          {tool === 'wall' &&
-            walls.filter((w) => w.range[1] - w.range[0] >= 50).map((w) => (
-              <g key={w.id} className="handle" role="button" aria-label={`${w.left.name} va ${w.right.name} orasidagi devor`} onPointerDown={grab('wall', w.id, w.x)} onClick={(e) => e.stopPropagation()}>
-                <rect x={w.x - 18 * u} y={w.left.y} width={36 * u} height={w.left.d} fill="transparent" />
-                <rect x={w.x - WALL.part / 2} y={w.left.y} width={WALL.part} height={w.left.d} fill="var(--brand)" />
-                <circle cx={w.x} cy={w.left.y + w.left.d * 0.8} r={(picked === w.id ? 9 : 7) * u} fill="var(--surface)" stroke="var(--brand)" strokeWidth={2.5 * u} />
-              </g>
-            ))}
-          {spot && spotRoom && <line x1={spotRoom.x + spot.at + WALL.part / 2} y1={spotRoom.y} x2={spotRoom.x + spot.at + WALL.part / 2} y2={spotRoom.y + spotRoom.d} stroke="var(--brand)" strokeWidth={WALL.part} strokeDasharray={`${8 * u} ${5 * u}`} />}
+          {spot && spotRoom && (
+            <line
+              {...(spot.way === 'x' ? { x1: spotRoom.x + spot.at + WALL.part / 2, y1: spotRoom.y, x2: spotRoom.x + spot.at + WALL.part / 2, y2: spotRoom.y + spotRoom.d } : { x1: spotRoom.x, y1: spotRoom.y + spot.at + WALL.part / 2, x2: spotRoom.x + spotRoom.w, y2: spotRoom.y + spot.at + WALL.part / 2 })}
+              stroke={parts.uses.length ? 'var(--brand)' : 'var(--error)'}
+              strokeWidth={WALL.part}
+              strokeDasharray={`${8 * u} ${5 * u}`}
+              pointerEvents="none"
+            />
+          )}
+          {/* While an opening is held, the walls it can go to are shown. */}
+          {picked && live && (tool === 'door' || tool === 'window') &&
+            placesOf(shown, picked).map((c) => {
+              const upright = c.side === 'ong' || c.side === 'chap';
+              return <line key={`${c.side}${c.from}`} {...(upright ? { x1: c.at, x2: c.at, y1: c.from, y2: c.to } : { x1: c.from, x2: c.to, y1: c.at, y2: c.at })} stroke="var(--brand-soft)" strokeWidth={6 * u} pointerEvents="none" />;
+            })}
           {(tool === 'door' || tool === 'window') &&
             floor.gaps.filter((g) => (g.kind === 'window') === (tool === 'window') && gapRules(shown, g.id)).map((g) => (
-              <g key={g.id} className="handle" role="button" aria-label={tool === 'door' ? 'Eshik' : 'Deraza'} onPointerDown={grab('gap', g.id, g.x)} onClick={(e) => e.stopPropagation()}>
-                <rect x={g.x - Math.max(g.width / 2, 22 * u)} y={g.y - 22 * u} width={Math.max(g.width, 44 * u)} height={44 * u} fill="transparent" />
-                <rect x={g.x - g.width / 2} y={g.y - 5 * u} width={g.width} height={10 * u} rx={3 * u} fill={picked === g.id ? 'var(--brand)' : 'var(--brand-soft)'} stroke="var(--brand)" strokeWidth={2 * u} />
+              <g key={g.id} className="handle" role="button" aria-label={tool === 'door' ? 'Eshik' : 'Deraza'} onPointerDown={grab({ kind: 'gap', id: g.id })} onClick={(e) => e.stopPropagation()}>
+                <rect {...bar(g, Math.max(g.width, 40 * u), 40 * u)} fill="transparent" />
+                <rect {...bar(g, g.width, 10 * u)} rx={3 * u} fill={picked === g.id ? 'var(--brand)' : 'var(--brand-soft)'} stroke="var(--brand)" strokeWidth={2 * u} />
               </g>
             ))}
           {tool === 'remove' && [
-            ...floor.rooms.filter(isMovable).map((r) => cross(r.id, r.x + r.w / 2, r.y + r.d / 2 - 24 * u, `${r.name}ni o‘chirish`, () => commit(removeRoom(house, r.id), `${r.name}ni o‘chirib bo‘lmaydi: qatorda kamida bitta xona qoladi.`))),
-            ...walls.filter((w) => w.extra).map((w) => cross(w.id, w.x, w.left.y + w.left.d / 2, 'Devorni o‘chirish', () => commit(removeWall(house, level, w.id)))),
+            ...floor.rooms.filter((r) => isMovable(r) || r.id.endsWith('q')).map((r) => cross(r.id, r.x + r.w / 2, r.y + r.d / 2 - 24 * u, `${r.name}ni o‘chirish`, () => commit(removeRoom(house, r.id), whyNot(`${r.name}ni o‘chirib bo‘lmaydi.`)))),
+            ...joins.map(({ w, edit }) => cross(w.id, w.way === 'x' ? w.at : (w.from + w.to) / 2, w.way === 'x' ? (w.from + w.to) / 2 : w.at, 'Devorni o‘chirish', () => commit(edit))),
             ...floor.gaps.filter((g) => g.kind === 'window' && removeWindow(shown, g.id)).map((g) => cross(g.id, g.x, g.y, 'Derazani o‘chirish', () => commit(removeWindow(house, g.id)))),
           ]}
+          </g>
         </svg>
       </div>
       <div className="side-part">
@@ -284,17 +384,32 @@ export function PlanEditor({ house, floor: level, change }: { house: House; floo
       <div className="tool-panel" aria-live="polite">
         {said && <p className="error">{said}</p>}
         {spot && spotRoom ? (
-          <Ask text={`${spotRoom.name}: ${metres(spot.at)} m qoladi, yangi xona ${metres(spotRoom.w - spot.at - WALL.part)} m. U nima bo‘lsin?`} onCancel={() => setSpot(null)}>
-            {splitUses(spotRoom, spot.at).map((use) => (
-              <button key={use} type="button" className="chip" onClick={() => (commit(addWall(house, spot.room, spot.at, use)), setSpot(null))}>
-                {PARTS[use]}
+          <div className="card stack room-panel">
+            <b>{spotRoom.name}ni bo‘lish</b>
+            <div className="chips" role="group" aria-label="Devor yo‘nalishi">
+              {(['x', 'y'] as const).map((way) => (
+                <button key={way} type="button" className="chip with-icon" aria-pressed={spot.way === way} onClick={() => spot.way !== way && setSpot({ room: spot.room, way, at: Math.round((way === 'x' ? spotRoom.w : spotRoom.d) / 100) * 50 })}>
+                  {way === 'x' ? <SquareSplitHorizontal size={18} aria-hidden="true" /> : <SquareSplitVertical size={18} aria-hidden="true" />} {way === 'x' ? 'Tik devor' : 'Yotiq devor'}
+                </button>
+              ))}
+            </div>
+            <Stepper name={`${spotRoom.name}da qoladi`} digits={2} value={spot.at} range={[500, (spot.way === 'x' ? spotRoom.w : spotRoom.d) - 600]} onChange={(at) => setSpot({ ...spot, at: Math.round(at / 50) * 50 })} />
+            <p className="muted">{parts.no ?? `Yangi xona ${metres((spot.way === 'x' ? spotRoom.w : spotRoom.d) - spot.at - WALL.part)} m bo‘ladi. U nima bo‘lsin?`}</p>
+            <div className="chips">
+              {parts.uses.map(([use, name]) => (
+                <button key={use} type="button" className="chip" onClick={() => (commit(splitFree(house, spot.room, spot.way, spot.at, use)), setSpot(null))}>
+                  {name}
+                </button>
+              ))}
+              <button type="button" className="chip" onClick={() => setSpot(null)}>
+                Bekor qilish
               </button>
-            ))}
-          </Ask>
+            </div>
+          </div>
         ) : adding ? (
-          <Ask text={`${adding === 'top' ? 'Hovli' : 'Ko‘cha'} tomonga qaysi xona qo‘shilsin? Qolganini dastur o‘zi joylaydi.`} onCancel={() => setAdding(null)}>
+          <Ask text={`${floor.rooms.find((r) => r.id === adding.room)?.name ?? 'Uy'} ${SIDE_WORDS[adding.side]} qaysi xona qo‘shilsin?${house.floors.length > 1 ? ' Ikkinchi qavatda ham shu joyda xona chiqadi.' : ''}`} onCancel={() => setAdding(null)}>
             {USES.map(([use, name]) => (
-              <button key={use} type="button" className="chip" onClick={() => (commit(addRoom(house, level, adding, use), 'Yana xona sig‘maydi: yer yoki qator to‘ldi. Boshqa tomonga qo‘shing yoki uyni kattalashtiring.'), setAdding(null))}>
+              <button key={use} type="button" className="chip" onClick={() => (commit(addBeside(house, adding.room, adding.side, use), whyNot('Bu tomonga xona sig‘maydi: yer tugadi yoki deraza yopilib qoladi.')), setAdding(null))}>
                 {name}
               </button>
             ))}
@@ -374,13 +489,11 @@ type Commit = (edit: HouseEdit | null, no?: string) => void;
 function RoomPanel({ house, level, room, commit, onGone }: { house: House; level: number; room: HouseSpace; commit: Commit; onGone: () => void }) {
   const [name, setName] = useState(room.name);
   useEffect(() => setName(room.name), [room.name]);
-  const free = isMovable(room);
-  const part = room.id.endsWith('q');
+  const free = isMovable(room) || room.id.endsWith('q');
   const passage = room.id.startsWith('yolak');
   const windows = windowCount(house, room.id);
   const [left, right, over] = useMemo(() => [shiftRoom(house, room.id, 'chap'), shiftRoom(house, room.id, 'ong'), shiftRoom(house, room.id, 'narigi')], [house, room.id]);
   const about = `${formatNumber((room.w * room.d) / 1e6, 1)} m²`;
-  if (passage) return <p>{`${room.name}: eni ${metres(room.d)} m. Hamma xonaga shu yerdan kiriladi, uzunligi uy bilan birga o‘zgaradi.`}</p>;
   return (
     <div className="card stack room-panel">
       <div className="between">
@@ -399,24 +512,24 @@ function RoomPanel({ house, level, room, commit, onGone }: { house: House; level
         )}
         <span className="muted">{about}</span>
       </div>
-      <Stepper name="Eni" about="chapdan o‘ngga" digits={2} value={room.w} range={[1500, 12_000]} onChange={(w) => commit(setWidth(house, level, room.id, Math.round(w / 10) * 10), 'Buncha eni sig‘maydi: qo‘shni xona ham, uy ham bunga yo‘l bermaydi.')} />
-      <Stepper name="Bo‘yi" about="yo‘lakdan derazagacha, qatordagi hamma xona uchun bitta" digits={2} value={room.d} range={[3000, 6000]} onChange={(d) => commit(setDepth(house, room.id, Math.round(d / 50) * 50), 'Buncha bo‘yi sig‘maydi: uy yerdan chiqib ketadi.')} />
-      {!part && room.use !== 'stairs' && room.id !== 'kirish' && (
-        <Stepper name="Deraza soni" count value={windows} step={1} range={[room.use === 'storage' ? 0 : 1, MOST_WINDOWS]} onChange={(n) => commit(n ? setWindows(house, room.id, n) : removeWindow(house, `${room.id}-deraza`), 'Yana deraza sig‘maydi: xonaning eni yetmaydi.')} />
+      <Stepper name="Eni" about="chapdan o‘ngga" digits={2} value={room.w} range={[1000, 20_000]} onChange={(w) => commit(setWidth(house, level, room.id, Math.round(w / 50) * 50), whyNot('Buncha eni sig‘maydi.'))} />
+      <Stepper name="Bo‘yi" about="hovlidan ko‘chaga" digits={2} value={room.d} range={[1000, 20_000]} onChange={(d) => commit(setDepth(house, room.id, Math.round(d / 50) * 50), whyNot('Buncha bo‘yi sig‘maydi.'))} />
+      {room.use !== 'stairs' && room.id !== 'kirish' && !passage && (
+        <Stepper name="Deraza soni" count value={windows} step={1} range={[room.use === 'storage' ? 0 : 1, MOST_WINDOWS]} onChange={(n) => commit(n ? setWindows(house, room.id, n) : removeWindow(house, `${room.id}-deraza`), 'Yana deraza sig‘maydi: tashqi devori yetmaydi.')} />
       )}
       {free && (
         <div className="stack tight">
           <b>Bu xona nima bo‘lsin?</b>
           <div className="chips">
             {USES.map(([use, text]) => (
-              <button key={use} type="button" className="chip" aria-pressed={room.use === use} onClick={() => room.use !== use && commit(setRoomUse(house, room.id, use), `${text} uchun joy yetmaydi.`)}>
+              <button key={use} type="button" className="chip" aria-pressed={room.use === use} onClick={() => room.use !== use && commit(setRoomUse(house, room.id, use), whyNot(`${text} uchun joy yetmaydi.`))}>
                 {text}
               </button>
             ))}
           </div>
         </div>
       )}
-      <div className="chips">
+      {!passage && room.use !== 'stairs' && <div className="chips">
         <button type="button" className="chip with-icon" disabled={!left} onClick={() => commit(left)}>
           <ArrowLeft size={18} aria-hidden="true" /> Chapga
         </button>
@@ -429,11 +542,11 @@ function RoomPanel({ house, level, room, commit, onGone }: { house: House; level
           </button>
         )}
         {free && (
-          <button type="button" className="chip with-icon danger" onClick={() => (onGone(), commit(removeRoom(house, room.id), `${room.name}ni o‘chirib bo‘lmaydi: qatorda kamida bitta xona qoladi.`))}>
+          <button type="button" className="chip with-icon danger" onClick={() => (onGone(), commit(removeRoom(house, room.id), whyNot(`${room.name}ni o‘chirib bo‘lmaydi.`)))}>
             <Trash2 size={18} aria-hidden="true" /> O‘chirish
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

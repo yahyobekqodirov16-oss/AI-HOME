@@ -27,7 +27,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { chimneyTop, columns, frontLook, hasCanopy, houseTop, wallLook, wallTop } from '../../shared/drawing.js';
-import { bodies, faceOf, parapet, sideOf, solids, type FaceSide } from '../../shared/house-shape.js';
+import { bodies, entryFace, faceOf, parapet, sideOf, solids, type FaceSide } from '../../shared/house-shape.js';
 import { openingsLook } from '../../shared/house-look.js';
 import { coverOf } from '../../shared/outside-look.js';
 import { eavesBoards, heightAt, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
@@ -170,7 +170,7 @@ export function buildOutside(house: House): Group {
         inset(half - 160, g.height / 2 - 60, 40, 160, 110, 40, '#d8c9b0', 0.3);
         if (!porch)
           for (let s = 0; s < 3; s++)
-            block(g.x - half - 250 - s * 150, -150 * (s + 1), d + o, g.width + 500 + s * 300, 150, 700 + s * 300, '#b9bab8');
+            block(g.x - half - 250 - s * 150, -150 * (s + 1), entryFace(house), g.width + 500 + s * 300, 150, 700 + s * 300, '#b9bab8');
         if (hasCanopy(house)) inset(-half - 500, g.height + 120, g.width + 1000, 160, -1000, 1000, look.trim);
       }
       if (front.frames !== 'yoq') {
@@ -277,7 +277,7 @@ function garden(house: House): Group {
   if (house.porch) put(new BoxGeometry(m(house.outerW) + 1.6, 0.06, m(house.porch) + 0.8), paving, 0, 0.028, front - m(house.porch) / 2);
   const door = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
   const dx = m((door?.x ?? house.w / 2) - house.w / 2);
-  for (let i = 0; i < 9; i++) put(new BoxGeometry(1.6, 0.06, 0.7), paving, dx, 0.025, front + 1.9 + i * 0.82);
+  for (let i = -Math.round(m(house.d + WALL.outer - entryFace(house)) / 0.82); i < 9; i++) put(new BoxGeometry(1.6, 0.06, 0.7), paving, dx, 0.025, front + 1.9 + i * 0.82);
   const [bark, leaf, leaf2, bush] = [['#6b4d35', 1], ['#6f8f47', 0.95], ['#839f52', 0.95], ['#5d7d3f', 0.95]].map(([color, roughness]) => new MeshStandardMaterial({ color: color as string, roughness: roughness as number, flatShading: true })) as [MeshStandardMaterial, MeshStandardMaterial, MeshStandardMaterial, MeshStandardMaterial];
   const [w, d] = [m(house.outerW) / 2, m(house.outerD) / 2];
   const tree = (x: number, z: number, h: number, material: MeshStandardMaterial) => {
