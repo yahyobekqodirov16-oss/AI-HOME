@@ -52,6 +52,7 @@ Bot ham AI chatdek gaplashadi (`server/bot/talk.ts`). Javobni ilovadagi chat bil
 
 - **Suhbat**: birinchi savolda rozilik so'raladi. Oxirgi 12 xabar, botda tuzilgan uy va tugmalarning vazifasi `bot_talks` jadvalida turadi. `/yangi` suhbatni o'chiradi, `/maxfiylik` dagi o'chirish hammasini o'chiradi.
 - **Rasm**: hovli, tom, fasad, xona, hammom, farqi yo'q. Birga yuborilgan rasmlarga (4 tagacha) bitta javob keladi, keyingi savollarda ham oxirgi rasm hisobga olinadi. Rasm hammom katalogiga faqat mijoz tugmani bossa qo'shiladi.
+- **Rasm o'tmasa**: Gemini rasmni funksiyalar bilan birga qabul qilmasa yoki bo'sh javob bersa, rasmga funksiyalarsiz alohida qaraladi, suhbat o'sha izoh bilan davom etadi (`server/services/chat.ts`, ilovadagi chatda ham). Shunda ham javob bo'lmasa, mijozga Gemini xato kodi ko'rsatiladi, sababi logda `AI chat` so'zi bilan turadi.
 - **Ish suhbatning o'zida**: uy so'ralsa, darhol tuziladi va chizmalari rasm bo'lib keladi (`server/bot/pictures.ts`), bitta tugma oldingi holatga qaytaradi. Hovli rejasi, material miqdori, narx, uy va hammom PDF katalogi ham shu yerga keladi. 3D, xona bezash va kalkulyator ilovada ochiladi.
 - **Uy ilovada**: botda tuzilgan uy "3D ko'rish" tugmasi bilan ilovaga o'tadi (`src/lib/bot-house.ts`). Ilovada boshqa uy bo'lsa, avval so'raladi. Teskarisi: ilovadan buyurtma qilingan yoki PDF qilib yuborilgan uyni bot ham biladi.
 - `/ishlarim` uy va tayyor kataloglarni ko'rsatadi.
