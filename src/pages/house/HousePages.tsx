@@ -1,4 +1,4 @@
-import { ArrowRight, Bath, BookOpen, Box, House as HouseIcon, LayoutPanelLeft, ListChecks, MapPinned, Pencil, Plus } from 'lucide-react';
+import { ArrowRight, Bath, BookOpen, Box, House as HouseIcon, LayoutPanelLeft, ListChecks, MapPinned, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { frontSheet, planSheet, sizeText } from '../../../shared/drawing.js';
@@ -15,7 +15,7 @@ import { BY_HAND } from '../../lib/house.js';
 import { useSession } from '../../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft, sizeText as typed } from '../../lib/sizes.js';
 import { Designer } from '../design/Designer.js';
-import { HOUSE_STEPS, stepsOf, type HouseStep } from '../../lib/steps.js';
+import { HOUSE_STEPS, type HouseStep } from '../../lib/steps.js';
 import { Next, Steps, useHouse } from './data.js';
 import { OutsideEditor } from './OutsideEditor.js';
 import { PlanEditor } from './PlanEditor.js';
@@ -54,10 +54,9 @@ const STEP_ICONS = { size: Pencil, rooms: LayoutPanelLeft, front: HouseIcon, plo
 
 export function HousePage() {
   const navigate = useNavigate();
-  const { house, draft, change } = useHouse();
+  const { house, draft } = useHouse();
   const { input } = house;
-  const steps = stepsOf(draft.goal);
-  const open = steps.find((s) => s.id === draft.at) ?? steps[1] ?? HOUSE_STEPS[1];
+  const open = HOUSE_STEPS.find((s) => s.id === draft.at) ?? HOUSE_STEPS[1];
   const areas = houseAreas(house);
   const openBath = useBathCatalog();
   return (
@@ -94,18 +93,9 @@ export function HousePage() {
         Davom etish: {open.name} <ArrowRight size={20} aria-hidden="true" />
       </Button>
       <Group title="Loyiha qadamlari">
-        {steps.map((s, i) => (
+        {HOUSE_STEPS.map((s, i) => (
           <NavRow key={s.id} to={s.to} icon={icon(STEP_ICONS[s.id])} title={`${i + 1}. ${s.name}`} about={s.about} />
         ))}
-        {steps.length < HOUSE_STEPS.length && (
-          <button type="button" className="row nav" onClick={() => change({ goal: 'uy' })}>
-            <span className="row-icon">{icon(Plus)}</span>
-            <span className="row-text">
-              <span>Qolgan qadamlarni ham qo‘shish</span>
-              <span className="muted">Butun uy loyihasi bo‘ladi</span>
-            </span>
-          </button>
-        )}
       </Group>
       <Group title="Shu uy uchun">
         <NavRow to="/house/materials" icon={icon(ListChecks)} title="Material miqdori" about="G‘isht, suvoq, bo‘yoq, laminat, plitka" />

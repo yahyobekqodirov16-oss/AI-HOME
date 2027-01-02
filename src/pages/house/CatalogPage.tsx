@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { CatalogOrder, HouseCatalogInput } from '../../../shared/domain.js';
 import { api, errorText } from '../../api/client.js';
 import { Button } from '../../components/Button.js';
@@ -71,12 +71,19 @@ export function OrderState({ order }: { order: CatalogOrder }) {
   );
 }
 
-/** Ordering and the state of the last order, for the screen and for the card in the chat. */
+const LOOK_AGAIN = 60_000;
+/** Ordering and the state of the last order. */
 export function useOrder(wanted: HouseCatalogInput) {
   const last = useAsync(api.lastOrder, 'last-order');
   const [busy, setBusy] = useState<'order' | 'cancel' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const waits = isOpen(last.data);
+  // The pictures are drawn one by one, and the screen stays open meanwhile.
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setInterval(last.reload, LOOK_AGAIN);
+    return () => clearInterval(timer);
+  }, [waits, last.reload]);
 
   async function act(what: NonNullable<typeof busy>, work: () => Promise<unknown>) {
     if (busy) return;

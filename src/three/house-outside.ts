@@ -493,8 +493,18 @@ export function showOutside(host: HTMLElement, house: House, yard?: 'hovli' | Bu
   // Far enough for the whole house both across and up.
   const reach = (plot ? Math.hypot(m(plot.w), m(plot.d)) : Math.hypot(m(house.outerW), m(house.outerD + house.porch))) / 2 + 0.6;
   const half = Math.tan((camera.fov * Math.PI) / 360);
-  const away = yard === 'hovli' ? Math.max(reach / (half * camera.aspect) - reach * 0.9, (reach * 0.86) / half) : Math.max(reach / (half * camera.aspect), (high * 0.62 + 0.5) / half) + reach * (camera.aspect > 1 ? 0.75 : 0.12);
-  camera.position.copy(middle).add(new Vector3(yard === 'hovli' ? 0.5 : 0.62, yard === 'hovli' ? 0.85 : plot ? 0.5 : 0.24, 1).normalize().multiplyScalar(away));
+  const from = new Vector3(yard === 'hovli' ? 0.5 : 0.62, yard === 'hovli' ? 0.85 : plot ? 0.5 : 0.24, 1).normalize();
+  let away = Math.max(reach / (half * camera.aspect), (high * 0.62 + 0.5) / half) + reach * (camera.aspect > 1 ? 0.75 : 0.12);
+  if (yard === 'hovli' && plot) {
+    // As near as all four corners of the plot and the roof in the middle allow.
+    const [x, z] = [m(plot.w) / 2, m(plot.d) / 2];
+    const ends = [new Vector3(-x, 0, -z), new Vector3(x, 0, -z), new Vector3(-x, 0, z), new Vector3(x, 0, z), new Vector3(0, high, 0)];
+    const right = new Vector3(0, 1, 0).cross(from).normalize();
+    const up = from.clone().cross(right);
+    const fits = ends.map((end) => end.sub(middle).dot(from) + Math.max(Math.abs(end.dot(right)) / (half * camera.aspect), Math.abs(end.dot(up)) / half));
+    away = Math.max(...fits) * 1.04;
+  }
+  camera.position.copy(middle).add(from.multiplyScalar(away));
   controls.minDistance = reach * (plot ? 0.4 : 1.2);
   controls.maxDistance = away * 1.8;
   controls.update();

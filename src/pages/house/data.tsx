@@ -1,13 +1,12 @@
-import { House as HouseIcon } from 'lucide-react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, House as HouseIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { Outlet, useNavigate, useOutletContext } from 'react-router-dom';
+import { Navigate, Outlet, useNavigate, useOutletContext } from 'react-router-dom';
 import type { House } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
 import { OtherProjects } from '../../components/OtherProjects.js';
 import { StepBar } from '../../components/StepBar.js';
 import { Empty, Page } from '../../components/ui.js';
-import { houseOf, saveHouse, savedHouse, useHouseDraft, type HouseDraft } from '../../lib/house.js';
+import { changeHouse, houseOf, savedHouse, useHouseDraft, type HouseDraft } from '../../lib/house.js';
 import { nextStep, type HouseStep } from '../../lib/steps.js';
 
 interface Context {
@@ -22,6 +21,8 @@ export function HouseData() {
   const navigate = useNavigate();
   const draft = useHouseDraft();
   const house = useMemo(() => (draft.done ? houseOf(draft) : null), [draft]);
+  // The plot or the house was changed so that they do not fit: that screen says what to do.
+  if (!house && draft.done) return <Navigate to="/house/edit?step=2" replace />;
   if (!house)
     return (
       <Page title="Loyiham" tabs>
@@ -32,7 +33,7 @@ export function HouseData() {
         <OtherProjects title="Boshqa loyihalarim" />
       </Page>
     );
-  const change = (part: Partial<HouseDraft>) => saveHouse({ ...savedHouse(), ...part });
+  const change = (part: Partial<HouseDraft>) => changeHouse({ ...savedHouse(), ...part });
   return <Outlet context={{ house, draft, change } satisfies Context} />;
 }
 
@@ -47,7 +48,7 @@ export function Steps({ now }: { now: HouseStep }) {
 /** The one button at the bottom of every step. */
 export function Next({ now }: { now: HouseStep }) {
   const navigate = useNavigate();
-  const next = nextStep(useHouse().draft.goal, now);
+  const next = nextStep(now);
   if (!next) return null;
   return (
     <Button onClick={() => navigate(next.to, { replace: true })}>

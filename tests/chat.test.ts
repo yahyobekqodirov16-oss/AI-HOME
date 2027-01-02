@@ -93,6 +93,9 @@ describe('AI chat', () => {
   });
   it('opens the work inside the talk, or the start of it without a house', () => {
     expect(cardOf('/house/plot', true)).toEqual({ card: 'uy', tab: 'hovli' });
+    expect(cardOf('/house/edit', true)).toEqual({ card: 'uy', tab: 'olcham' });
+    expect(cardOf('/house/new', true)).toEqual({ card: 'uy', tab: 'olcham' });
+    expect(cardOf('/house/new', false)).toEqual({ card: 'boshlash', goal: 'uy' });
     expect(cardOf('/house/design', true)).toEqual({ card: 'uy', tab: 'ichi' });
     expect(cardOf('/house/plot', false)).toEqual({ card: 'boshlash', goal: 'hovli' });
     expect(cardOf('/house/catalog', false)).toEqual({ card: 'boshlash', goal: 'uy' });
