@@ -3,6 +3,7 @@ import { formatShort } from '../shared/format.js';
 import { readFileSync } from 'node:fs';
 import { Trail, parentOf } from '../src/lib/back.js';
 import { usualCity } from '../src/lib/city.js';
+import { panelAddress } from '../src/lib/panel.js';
 import { toMetres } from '../src/lib/sizes.js';
 import { nextStep, stepsOf } from '../src/lib/steps.js';
 
@@ -10,7 +11,7 @@ const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 
 describe('app helpers', () => {
   it('has a real screen behind every back button', () => {
-    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+    const app = ['App', 'Sections'].map((name) => readFileSync(new URL(`../src/${name}.tsx`, import.meta.url), 'utf8')).join('\n');
     // The nested addresses are written in full here, as the router joins them.
     const open: string[] = [];
     const all: string[] = ['/'];
@@ -29,6 +30,10 @@ describe('app helpers', () => {
       const parent = parentOf(at).split('?')[0]!;
       expect(known.some((k) => k.test(parent)), `${at} -> ${parent}`).toBe(true);
     }
+  });
+  it('opens only sections of the app over the chat', () => {
+    expect(panelAddress('?och=%2Fhouse%2Fplan')).toBe('/house/plan');
+    for (const bad of ['', '?och=', '?och=//x.uz', '?och=https://x.uz', '?och=/chat', '?och=/admin/leads']) expect(panelAddress(bad), bad).toBeNull();
   });
   it('returns to the section a screen was opened from', () => {
     const trail = new Trail();

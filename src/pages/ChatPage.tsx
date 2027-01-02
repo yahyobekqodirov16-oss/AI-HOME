@@ -1,24 +1,50 @@
 import { Camera, ChevronRight, MessageCircle, SendHorizontal, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CHAT_TEXT, questionsFor, wishedHouse, type ChatAction } from '../../shared/chat.js';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { CHAT_TEXT, cardOf, questionsFor, wishedHouse, type ChatAction } from '../../shared/chat.js';
 import { sizeText as sizes } from '../../shared/drawing.js';
 import { bedroomCount } from '../../shared/house-maker.js';
 import { Button } from '../components/Button.js';
 import { Empty, Group, NavRow, Page, Problem } from '../components/ui.js';
-import { ask, askAgain, clearChat, useChat, type ChatEntry } from '../lib/chat.js';
+import { ask, askAgain, clearChat, show, useChat, type ChatEntry } from '../lib/chat.js';
 import { useCity } from '../lib/city.js';
-import { EMPTY_HOUSE, houseOf, readHouse, saveHouse, savedHouse, type HouseDraft } from '../lib/house.js';
+import { changeHouse, draftWith, readHouse, sameHouse, savedHouse, useHouseDraft, type HouseDraft } from '../lib/house.js';
+import { blueLook } from '../lib/look.js';
+import { panelAddress } from '../lib/panel.js';
 import { smallPhoto } from '../lib/photo.js';
 import { useSession } from '../lib/session.js';
 import { emptyDraft, saveDraft, savedDraft, sizeText } from '../lib/sizes.js';
 import { keep, kept } from '../lib/web.js';
+import { Card, type Open } from './chat/Cards.js';
+import { Panel } from './chat/Panel.js';
+
+/** Work that can be started without writing. */
+const QUICK = [
+  ['Reja', '/house/plan', 'Uyingiz rejasi.'],
+  ['Ichi 3D', '/house/design', 'Uyning ichi. Yonga surib aylantiring.'],
+  ['Tashqi', '/house/front', 'Uyning tashqarisi. Uslubini tanlang.'],
+  ['Hovli', '/house/plot', 'Hovlingiz. Kerakli narsalarni belgilang.'],
+  ['Material', '/house/materials', 'Uyingizga ketadigan material.'],
+  ['Katalog', '/house/catalog', 'PDF katalog buyurtmasi.'],
+] as const;
+/** Sections with lists of their own open over the talk. */
+const OVER = [
+  ['Narxlar', '/materials'],
+  ['Xona bezash', '/start/interior'],
+  ['Hammom', '/catalogs'],
+  ['Bitta bino', '/start/building'],
+  ['Kalkulyator', '/tools/calc'],
+] as const;
 
 const AGREED = 'ai-home:chat-rozi';
 
 export function ChatPage() {
   const { config } = useSession();
   const [agreed, setAgreed] = useState(() => kept('localStorage', AGREED) === '1');
+  useLayoutEffect(() => {
+    blueLook(true);
+    return () => blueLook(false);
+  }, []);
   if (!config.aiEnabled) {
     return (
       <Page title="AI chat" tabs>
@@ -53,8 +79,8 @@ export function ChatPage() {
         <div className="card">
           <ul className="steps">
             <li>Narx va miqdorni ilova hisoblaydi, AI ularni o‘zidan to‘qimaydi.</li>
-            <li>AI uyingiz va kataloglaringizni biladi: “hammomim qancha turadi?” deb so‘rasangiz bo‘ladi.</li>
-            <li>Uyni o‘zgartirishni ham so‘rang. Tugmani bosmaguningizcha hech narsa o‘zgarmaydi.</li>
+            <li>Reja, 3D, tashqi ko‘rinish, hovli, narx va katalog shu chatning o‘zida ochiladi.</li>
+            <li>Yozib so‘rang yoki kartada bosib o‘zgartiring. Siz bosmaguningizcha hech narsa o‘zgarmaydi.</li>
           </ul>
         </div>
         <p className="muted inset">
@@ -68,7 +94,30 @@ export function ChatPage() {
 
 function Talk() {
   const [search] = useSearchParams();
-  const place = search.get('dan') ?? '';
+  const navigate = useNavigate();
+  const { search: query, state } = useLocation();
+  const over = panelAddress(query);
+  // What was open last is what "this" means in the next question.
+  const [seen, setSeen] = useState<string | null>(null);
+  const place = seen ?? search.get('dan') ?? '';
+  const house = useHouseDraft();
+  const before = useRef<HouseDraft | null>(null);
+  const open = useCallback<Open>(
+    (to) => {
+      before.current = savedHouse();
+      navigate(`/chat?och=${encodeURIComponent(to)}`, { state: { fromChat: true }, replace: panelAddress(window.location.hash.split('?')[1] ?? '') !== null });
+    },
+    [navigate],
+  );
+  const pushed = (state as { fromChat?: boolean } | null)?.fromChat === true;
+  const close = useCallback(
+    (last: string) => {
+      setSeen(last);
+      if (pushed) navigate(-1);
+      else navigate('/chat', { replace: true });
+    },
+    [navigate, pushed],
+  );
   const [city] = useCity();
   const { entries, busy, error, left } = useChat();
   const [text, setText] = useState('');
@@ -76,11 +125,23 @@ function Talk() {
   const [wrong, setWrong] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const liveId = [...entries].reverse().find((e) => e.actions?.some((a) => isWork(a, house.done)))?.id;
+  // A house made or changed over the talk comes into the talk, also when the phone's own back button closed it.
+  const wasOver = useRef(over);
+  useEffect(() => {
+    if (wasOver.current && !over && before.current && house.done && !sameHouse(before.current, house) && liveId !== entries.at(-1)?.id)
+      show(null, before.current.done ? 'O‘zgarish saqlandi.' : 'Uyingiz tayyor.', [{ kind: 'och', name: 'Uyim', to: house.goal === 'hovli' ? '/house/plot' : house.goal === 'tashqi' ? '/house/front' : '/house/plan' }]);
+    wasOver.current = over;
+  }, [over]);
 
-  // The newest is at the bottom. After the jump to the top that every new screen starts with.
+  // The newest is at the bottom, and a long card is shown from its top. After the jump to the top that every new screen starts with.
+  const newest = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (entries.length === 0) return;
-    const timer = setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 30);
+    const timer = setTimeout(() => {
+      if (!busy && !error && newest.current && newest.current.offsetHeight > window.innerHeight * 0.55) newest.current.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, document.documentElement.scrollHeight);
+    }, 60);
     return () => clearTimeout(timer);
   }, [entries.length, busy, error]);
   // The field grows with what is typed.
@@ -111,6 +172,7 @@ function Talk() {
   }
 
   return (
+    <>
     <Page
       title="AI chat"
       tabs
@@ -125,6 +187,18 @@ function Talk() {
               </button>
             </span>
           )}
+          <div className="chips line quick" role="group" aria-label="Tez ochish">
+            {QUICK.map(([name, to, text]) => (
+              <button key={to} type="button" className="chip" disabled={busy} onClick={() => show(name, house.done ? text : 'Avval yer o‘lchamini tanlang, uyni shu yerda tuzamiz.', [{ kind: 'och', name, to }])}>
+                {name}
+              </button>
+            ))}
+            {OVER.map(([name, to]) => (
+              <button key={to} type="button" className="chip" onClick={() => open(to)}>
+                {name}
+              </button>
+            ))}
+          </div>
           <div className="composer-row">
             <label className="round-button pick-file" title="Rasm qo‘shish">
               <Camera size={20} aria-hidden="true" />
@@ -160,7 +234,22 @@ function Talk() {
       <div className="chat-log" role="log" aria-live="polite">
         {entries.length === 0 && (
           <div className="stack">
-            <p className="bubble ai">Assalomu alaykum! Uyingiz, ta’mir, material va narxlar haqida so‘rang.</p>
+            <div className="chat-hero">
+              <img src={`${import.meta.env.BASE_URL}sayt/uy-kichik.webp`} alt="" />
+              <div>
+                <h2>Uyingizni shu yerda tuzamiz</h2>
+                <p>Reja, 3D, tashqi ko‘rinish, hovli va katalog. Hammasi chatning ichida.</p>
+                <button
+                  type="button"
+                  className="button main"
+                  disabled={busy}
+                  onClick={() => show(house.done ? 'Uyimni ko‘rsat' : 'Uy tuzmoqchiman', house.done ? 'Uyingiz shu. Kartada bosib yoki yozib o‘zgartiring.' : 'Yer o‘lchamini tanlang, qolganini birga qilamiz.', [{ kind: 'och', name: 'Uyim', to: '/house/plan' }])}
+                >
+                  {house.done ? 'Uyimni davom ettirish' : 'Uy tuzishni boshlash'} <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <p className="bubble ai">Assalomu alaykum! Nima kerakligini yozing yoki pastdan tanlang.</p>
             <div className="chips">
               {questionsFor(place).map((q) => (
                 <button key={q} type="button" className="chip" disabled={busy} onClick={() => ask(q, null, city, place)}>
@@ -170,8 +259,10 @@ function Talk() {
             </div>
           </div>
         )}
-        {entries.map((entry) => (
-          <Entry key={`${entry.id}-${entry.from}`} entry={entry} />
+        {entries.map((entry, i) => (
+          <div key={`${entry.id}-${entry.from}`} className="chat-turn" ref={i === entries.length - 1 ? newest : undefined}>
+            <Entry entry={entry} live={entry.id === liveId} open={open} />
+          </div>
         ))}
         {busy && (
           <p className="bubble ai muted" role="status">
@@ -206,10 +297,17 @@ function Talk() {
         </div>
       )}
     </Page>
+    {over && <Panel to={over} onClose={close} />}
+    </>
   );
 }
 
-function Entry({ entry }: { entry: ChatEntry }) {
+/** Work on the house is shown once, where the talk is now; what was above becomes a button. */
+const isWork = (action: ChatAction, hasHouse: boolean) => action.kind === 'och' && ['uy', 'boshlash'].includes(cardOf(action.to, hasHouse)?.card ?? '');
+
+function Entry({ entry, live, open }: { entry: ChatEntry; live: boolean; open: Open }) {
+  const hasHouse = useHouseDraft().done;
+  const work = live ? entry.actions?.find((a) => isWork(a, hasHouse)) : undefined;
   return (
     <div className={`chat-entry ${entry.from}`}>
       <p className={`bubble ${entry.from}`}>
@@ -220,81 +318,37 @@ function Entry({ entry }: { entry: ChatEntry }) {
         )}
         {entry.text}
       </p>
-      {entry.actions?.map((action, i) => (
-        <Act key={i} action={action} />
-      ))}
+      {entry.actions?.map((action, i) => {
+        const card = action.kind === 'och' ? cardOf(action.to, hasHouse) : null;
+        return card && (action === work || !isWork(action, hasHouse)) ? <Card key={i} card={card} open={open} /> : <Act key={i} action={action} open={open} />;
+      })}
     </div>
   );
 }
 
-const typed = (value: number) => String(value).replace('.', ',');
-/** One tap takes over what the AI offered. A changed house can be put back. */
-function Act({ action }: { action: ChatAction }) {
-  const navigate = useNavigate();
+/** One tap takes over what the AI offered. */
+function Act({ action, open }: { action: ChatAction; open: Open }) {
   const { config } = useSession();
-  const [before, setBefore] = useState<HouseDraft | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const shown = useRef<HTMLDivElement>(null);
-  // In braces: newer browsers return something from it, which must not become the effect's clean-up.
-  useEffect(() => {
-    shown.current?.scrollIntoView({ block: 'nearest' });
-  }, [before]);
 
   function takeHouse({ wish, goal }: Extract<ChatAction, { kind: 'uy' }>) {
     const draft = savedHouse();
     const now = draft.done ? readHouse(draft) : null;
-    const next = wishedHouse(now?.success ? now.data : null, wish);
+    const house = wishedHouse(now?.success ? now.data : null, wish);
     // The house may have been changed since the answer.
-    if (!next) return setSaid('Uyingiz keyin o‘zgargan, bu endi sig‘maydi. Qayta so‘rab ko‘ring.');
-    const { plotLength, plotWidth, street, ...input } = next.input;
-    const base = draft.done ? draft : { ...EMPTY_HOUSE, goal: goal ?? ('uy' as const) };
-    const changed: HouseDraft = {
-      name: base.name,
-      goal: base.goal,
-      at: base.at,
-      done: true,
-      ...input,
-      street: street ?? null,
-      plotLength: typed(plotLength),
-      plotWidth: typed(plotWidth),
-    };
-    const house = houseOf(changed);
-    if (!house) return setSaid('Bu o‘zgarish uyga sig‘madi.');
-    saveHouse(changed);
-    setBefore(draft);
-    setSaid(`Tayyor: ${sizes(house.outerW, house.outerD)}, ${house.input.storeys} qavat, ${bedroomCount(house.input)} yotoqxona.`);
+    if (!house) return setSaid('Uyingiz keyin o‘zgargan, bu endi sig‘maydi. Qayta so‘rab ko‘ring.');
+    changeHouse(draftWith(draft, house, goal));
+    const to = goal === 'hovli' ? '/house/plot' : goal === 'tashqi' || (wish.front && Object.keys(wish).length === 1) ? '/house/front' : '/house/plan';
+    show(null, `Tayyor: ${sizes(house.outerW, house.outerD)}, ${house.input.storeys} qavat, ${bedroomCount(house.input)} yotoqxona. Yoqmasa, kartadagi qaytarish tugmasini bosing.`, [{ kind: 'och', name: 'Uyim', to }]);
   }
 
-  const part = action.kind === 'uy' ? action.goal : undefined;
-  if (before)
-    return (
-      <div className="card stack chat-done" ref={shown}>
-        <p>{said}</p>
-        <div className="chips">
-          <button type="button" className="chip" aria-pressed="true" onClick={() => navigate(part === 'hovli' ? '/house/plot' : part === 'tashqi' ? '/house/front' : '/house')}>
-            {part === 'hovli' ? 'Hovlini ko‘rish' : 'Uyni ko‘rish'}
-          </button>
-          <button
-            type="button"
-            className="chip"
-            onClick={() => {
-              saveHouse(before);
-              setBefore(null);
-              setSaid('Avvalgi holiga qaytdi.');
-            }}
-          >
-            Qaytarish
-          </button>
-        </div>
-      </div>
-    );
   return (
     <>
       <button
         type="button"
         className={action.kind === 'och' ? 'chat-act' : 'chat-act main'}
         onClick={() => {
-          if (action.kind === 'och') return navigate(action.to);
+          if (action.kind === 'och') return open(action.to);
           if (action.kind === 'uy') return takeHouse(action);
           const { length, width, height, wet, style } = action.bath;
           const { layout: _layout, doorAt: _doorAt, colors: _colors, ...draft } = savedDraft(
@@ -309,7 +363,7 @@ function Act({ action }: { action: ChatAction }) {
             ...(wet && { wet }),
             ...(style && { style }),
           });
-          navigate(`/new?step=${wet ? 3 : 2}`);
+          open(`/new?step=${wet ? 3 : 2}`);
         }}
       >
         {action.kind !== 'och' && <Sparkles size={18} aria-hidden="true" />}

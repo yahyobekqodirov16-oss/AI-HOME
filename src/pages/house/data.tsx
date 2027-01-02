@@ -1,13 +1,13 @@
 import { House as HouseIcon } from 'lucide-react';
 import { ArrowRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Outlet, useNavigate, useOutletContext } from 'react-router-dom';
 import type { House } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
 import { OtherProjects } from '../../components/OtherProjects.js';
 import { StepBar } from '../../components/StepBar.js';
 import { Empty, Page } from '../../components/ui.js';
-import { houseOf, saveHouse, savedHouse, type HouseDraft } from '../../lib/house.js';
+import { houseOf, saveHouse, savedHouse, useHouseDraft, type HouseDraft } from '../../lib/house.js';
 import { nextStep, type HouseStep } from '../../lib/steps.js';
 
 interface Context {
@@ -20,7 +20,7 @@ export const useHouse = () => useOutletContext<Context>();
 /** The customer's house for all its screens; without one, the way to make it. */
 export function HouseData() {
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(savedHouse);
+  const draft = useHouseDraft();
   const house = useMemo(() => (draft.done ? houseOf(draft) : null), [draft]);
   if (!house)
     return (
@@ -32,11 +32,7 @@ export function HouseData() {
         <OtherProjects title="Boshqa loyihalarim" />
       </Page>
     );
-  const change = (part: Partial<HouseDraft>) => {
-    const next = { ...draft, ...part };
-    setDraft(next);
-    saveHouse(next);
-  };
+  const change = (part: Partial<HouseDraft>) => saveHouse({ ...savedHouse(), ...part });
   return <Outlet context={{ house, draft, change } satisfies Context} />;
 }
 

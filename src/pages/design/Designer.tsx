@@ -2,7 +2,7 @@ import { Check, Footprints, Minus, Plus, Rotate3d, RotateCw, Scan, Square, Trash
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { carpet } from '../../../shared/carpet.js';
 import { furniture, sizeText } from '../../../shared/drawing.js';
-import { DOORS, DOOR_COLORS, FIXED, FLOORS, FRAMES, GROUPS, HAS_SOFT, HAS_WOOD, PIECES, PLACES, RUGS, SOFTS, STYLES, WALLS, WOODS, choicesIn, isPiece, lookOf, modelOf, modelsOf, openingsLook, styleOf, type GroupId, type LookInput, type PieceChoice, type PieceType, type RoomChoice } from '../../../shared/house-look.js';
+import { DOORS, DOOR_COLORS, FIXED, FLOORS, FRAMES, GROUPS, HAS_SOFT, HAS_WOOD, PIECES, PLACES, RUGS, SOFTS, STYLES, WALLS, WOODS, choicesIn, isPiece, lookOf, modelOf, modelsOf, openingsLook, restyled, styleOf, type GroupId, type LookInput, type PieceChoice, type PieceType, type RoomChoice } from '../../../shared/house-look.js';
 import { addPiece, dressPiece, keyOf, movePiece, withPiece } from '../../../shared/house-edit.js';
 import { readyIn, readyOf } from '../../../shared/ready-models.js';
 import type { House, HouseItem, HouseSpace } from '../../../shared/house-maker.js';
@@ -354,11 +354,7 @@ export function Designer({ house, make, onLook, single = false, children }: { ho
                   type="button"
                   className="style-row"
                   aria-pressed={styleOf(house.input).id === s.id}
-                  onClick={() => {
-                    // A new style starts clean; only what stands where is kept.
-                    const kept = Object.entries(look.rooms ?? {}).flatMap(([id, r]) => ([[id, { ...(r.place !== undefined && { place: r.place }), ...(r.pieces && { pieces: Object.fromEntries(Object.entries(r.pieces).map(([key, { soft: _s, wood: _w, model: _m, ...where }]) => [key, where])) }) }] as const]));
-                    onLook({ style: s.id, rooms: Object.fromEntries(kept) });
-                  }}
+                  onClick={() => onLook(restyled(look, s.id))}
                 >
                   <span className="palette">
                     {[

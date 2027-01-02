@@ -38,6 +38,9 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 - Javobda ilova bermagan pul summasi bo'lsa, u mijozga chiqmaydi (`inventedSums`, `server/services/chat.ts`).
 - Javob tagidagi tugmalarni server yasaydi: bo'limni ochish, hammom katalogini boshlash, uyni o'zgartirish. Uy faqat mijoz tugmani bosganda o'zgaradi va "Qaytarish" bilan qaytadi.
 - AI matnda tugmani tilga olib, uni qo‘ymagan bo‘lsa, server AI dan yana bir marta so‘raydi. Shunda ham bo‘lmasa, bo‘limni suhbatdagi so‘zlardan o‘zi tanlaydi (`sectionsIn`, `shared/chat.ts`). Uyi yo‘q mijozga bo‘sh ekran emas, loyihani boshlash ochiladi.
+- **Hamma ish chatning ichida.** Javobdagi manzil karta bo'lib chiqadi (`cardOf`, `shared/chat.ts`; `src/pages/chat/Cards.tsx`): uy (reja, ichi 3D, tashqi, hovli, o'sha tahrirlagichlarning o'zi), material miqdori, narx, katalog buyurtmasi. Qolgan bo'limlar chat ustida ochiladi (`/chat?och=...`, `src/pages/chat/Panel.tsx`), 1280 px dan keng oynada chat yonida. Bo'limlar ro'yxati bitta: `src/Sections.tsx`.
+- Maydon ustidagi tez tugmalar AI ni chaqirmaydi va kunlik savol sonini kamaytirmaydi.
+- Chat va unda ochilgan narsa ko'k-oq ko'rinishda (`data-look="kok"`, `src/lib/look.ts`), qolgan ekranlar eski rangda.
 - Har ekrandagi "AI chat" tugmasi qaysi sahifadan kelganini aytadi (`?dan=`). Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
 - Birinchi kirishda rozilik so'raladi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
 

@@ -68,6 +68,16 @@ export function ask(text: string, photo: string | null, city: string, place: str
   set({ entries: [...before, { id: Date.now(), from: 'men' as const, text, ...(photo && { photo: true }) }].slice(-KEPT) });
   void send(city, place);
 }
+/** A card the customer asked for with a tap: it needs no AI and takes no question of the day. */
+export function show(question: string | null, text: string, actions: ChatAction[]): void {
+  if (state.busy) return;
+  const before = state.error ? state.entries.slice(0, -1) : state.entries;
+  const id = Date.now();
+  set({
+    error: null,
+    entries: [...before, ...(question ? [{ id, from: 'men' as const, text: question }] : []), { id, from: 'ai' as const, text, actions }].slice(-KEPT),
+  });
+}
 export function askAgain(city: string, place: string): void {
   if (!state.busy && state.error) void send(city, place);
 }

@@ -120,6 +120,7 @@ export const CHAT_SECTIONS = {
   'yangi-loyiha': ['/start', 'Yangi loyiha boshlash', 'butun uy, interyer, eksteryer, hovli yoki bitta bino'],
   uyim: ['/house', 'Uyimni ochish', 'mijoz uyi, umumiy'],
   xonalar: ['/house/plan', 'Xonalar rejasi', 'uy rejasi, 2D va 3D, devor, pol, mebel'],
+  'ichi-3d': ['/house/design', 'Uy ichi 3D da', 'xonalar 3D da, devor, pol va mebel rangi'],
   tashqi: ['/house/front', 'Tashqi ko‘rinish', 'fasad uslubi va 3D'],
   hovli: ['/house/plot', 'Hovli', 'darvoza, garaj, bog‘, tandir, hovuz'],
   'uy-materiali': ['/house/materials', 'Uyim materiallari', 'butun uyga ketadigan material miqdori'],
@@ -143,6 +144,7 @@ export type ChatSection = keyof typeof CHAT_SECTIONS;
 const WITHOUT_HOUSE: Partial<Record<ChatSection, [to: string, name: string]>> = {
   uyim: ['/start?goal=uy', 'Uy loyihasini boshlash'],
   xonalar: ['/start?goal=uy', 'Uy loyihasini boshlash'],
+  'ichi-3d': ['/start?goal=uy', 'Uy loyihasini boshlash'],
   'uy-materiali': ['/start?goal=uy', 'Uy loyihasini boshlash'],
   katalog: ['/start?goal=uy', 'Uy loyihasini boshlash'],
   tashqi: ['/start?goal=tashqi', 'Tashqi ko‘rinishni boshlash'],
@@ -164,6 +166,7 @@ const SECTION_WORDS: [ChatSection, RegExp][] = [
   ['ish-xonasi', /ish xona|kabinet|кабинет/],
   ['kalkulyatorlar', /kalkulyator|hisobla|qancha (ketadi|kerak)|сколько нужно/],
   ['narxlar', /narx|do'kon|sement|qancha tur|цен|магазин/],
+  ['ichi-3d', /\b3d\b/],
   ['katalog', /katalog|pdf|каталог/],
   ['xonalar', /xona|reja|план|комнат/],
   ['yordam', /telefon qil|qo'ng'iroq|operator|оператор/],
@@ -174,6 +177,28 @@ export function sectionsIn(text: string): ChatSection[] {
   const plain = text.toLowerCase().replace(/[‘’ʻʼ`]/g, "'");
   const found = SECTION_WORDS.filter(([, words]) => words.test(plain)).map(([id]) => id);
   return found.length ? found.slice(0, 2) : ['yangi-loyiha'];
+}
+
+/** What opens inside the talk itself. Everything else opens over it, and the talk stays. */
+export type ChatCard =
+  | { card: 'uy'; tab: 'reja' | 'ichi' | 'tashqi' | 'hovli' }
+  | { card: 'boshlash'; goal: 'uy' | 'tashqi' | 'hovli' }
+  | { card: 'miqdor' }
+  | { card: 'buyurtma' }
+  | { card: 'narx'; id: string };
+const HOUSE_TABS = { '/house': 'tashqi', '/house/plan': 'reja', '/house/design': 'ichi', '/house/front': 'tashqi', '/house/plot': 'hovli' } as const;
+export function cardOf(to: string, hasHouse: boolean): ChatCard | null {
+  const [path = '', query] = to.split('?');
+  const goal = new URLSearchParams(query).get('goal');
+  const tab = Object.hasOwn(HOUSE_TABS, path) ? HOUSE_TABS[path as keyof typeof HOUSE_TABS] : undefined;
+  if (path === '/start' && (goal === 'uy' || goal === 'tashqi' || goal === 'hovli'))
+    return hasHouse ? { card: 'uy', tab: goal === 'uy' ? 'reja' : goal } : { card: 'boshlash', goal };
+  if (path.startsWith('/house') && !hasHouse) return { card: 'boshlash', goal: tab === 'hovli' ? 'hovli' : path === '/house/front' ? 'tashqi' : 'uy' };
+  if (tab) return { card: 'uy', tab };
+  if (path === '/house/materials') return { card: 'miqdor' };
+  if (path === '/house/catalog') return { card: 'buyurtma' };
+  const material = /^\/materials\/([\w-]{1,80})$/.exec(path)?.[1];
+  return material ? { card: 'narx', id: material } : null;
 }
 
 /** What the customer was looking at, and what is usually asked there. */

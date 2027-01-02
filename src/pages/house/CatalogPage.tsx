@@ -8,8 +8,8 @@ import { useSession } from '../../lib/session.js';
 import { openChat } from '../../lib/web.js';
 import { Steps, useHouse } from './data.js';
 
-type Part = 'uy' | 'interyer' | 'eksteryer' | 'hovli';
-const PARTS = [
+export type Part = 'uy' | 'interyer' | 'eksteryer' | 'hovli';
+export const PARTS = [
   ['uy', 'Butun uy'],
   ['interyer', 'Interyer'],
   ['eksteryer', 'Tashqi'],
@@ -49,9 +49,9 @@ const INSIDE: Record<Part, readonly (readonly [string, string])[]> = {
     ['Me’yor bilan solishtirish', 'Uy, qo‘shni va daraxtgacha masofa'],
   ],
 };
-const isOpen = (order: CatalogOrder | null): order is CatalogOrder => order?.status === 'navbatda' || order?.status === 'chizilmoqda';
+export const isOpen = (order: CatalogOrder | null): order is CatalogOrder => order?.status === 'navbatda' || order?.status === 'chizilmoqda';
 
-function OrderState({ order }: { order: CatalogOrder }) {
+export function OrderState({ order }: { order: CatalogOrder }) {
   if (order.status === 'xato')
     return <Notice title="Katalogni yubora olmadik">Botni ochib /start bosing, keyin qayta buyurtma bering.</Notice>;
   if (order.status === 'yuborildi') return <Notice kind="info" title="Oxirgi katalog chatga yuborilgan">Uni usta yoki arxitektorga ko‘rsatsangiz bo‘ladi.</Notice>;
@@ -63,9 +63,8 @@ function OrderState({ order }: { order: CatalogOrder }) {
   );
 }
 
-/** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
-export function OrderPage({ title, about, wanted, top, children, after }: { title: string; top?: ReactNode; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
-  const { config } = useSession();
+/** Ordering and the state of the last order, for the screen and for the card in the chat. */
+export function useOrder(wanted: HouseCatalogInput) {
   const last = useAsync(api.lastOrder, 'last-order');
   const [busy, setBusy] = useState<'order' | 'drawings' | 'cancel' | null>(null);
   const [sent, setSent] = useState(false);
@@ -86,17 +85,33 @@ export function OrderPage({ title, about, wanted, top, children, after }: { titl
       last.reload();
     }
   }
+  return {
+    last,
+    waits,
+    busy,
+    sent,
+    problem: problem ?? last.error,
+    order: () => act('order', () => api.orderCatalog(wanted)),
+    drawings: () => act('drawings', () => api.sendDrawings(wanted)),
+    cancel: () => act('cancel', () => api.cancelOrder((last.data as CatalogOrder).id)),
+  };
+}
+
+/** One way to order for every screen: the button, the state of the last order, and the drawings at once. */
+export function OrderPage({ title, about, wanted, top, children, after }: { title: string; top?: ReactNode; about?: string; wanted: HouseCatalogInput; children: ReactNode; after?: ReactNode }) {
+  const { config } = useSession();
+  const { last, waits, busy, sent, problem, order, drawings, cancel } = useOrder(wanted);
   return (
     <Page
       title={title}
       {...(about && { about })}
       action={
         <>
-          <Problem text={problem ?? last.error} />
+          <Problem text={problem} />
           {waits ? (
-            <Button onClick={() => openChat(config.botUsername)}>Chatga qaytish</Button>
+            <Button onClick={() => openChat(config.botUsername)}>Botni ochish</Button>
           ) : (
-            <Button loading={busy === 'order'} disabled={busy !== null} onClick={() => act('order', () => api.orderCatalog(wanted))}>
+            <Button loading={busy === 'order'} disabled={busy !== null} onClick={order}>
               Buyurtma berish
             </Button>
           )}
@@ -106,7 +121,7 @@ export function OrderPage({ title, about, wanted, top, children, after }: { titl
       {top}
       {last.data && <OrderState order={last.data} />}
       {waits && (
-        <Button mode="text" loading={busy === 'cancel'} disabled={busy !== null} onClick={() => act('cancel', () => api.cancelOrder((last.data as CatalogOrder).id))}>
+        <Button mode="text" loading={busy === 'cancel'} disabled={busy !== null} onClick={cancel}>
           Buyurtmani bekor qilish
         </Button>
       )}
@@ -114,7 +129,7 @@ export function OrderPage({ title, about, wanted, top, children, after }: { titl
       {sent ? (
         <Notice kind="info" title="Chizmalar chatga yuborildi">Rasmli to‘liq katalog uchun buyurtma bering.</Notice>
       ) : (
-        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={() => act('drawings', () => api.sendDrawings(wanted))}>
+        <Button mode="soft" loading={busy === 'drawings'} disabled={busy !== null} onClick={drawings}>
           Hozir faqat chizmalarni olish
         </Button>
       )}

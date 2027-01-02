@@ -1,4 +1,3 @@
-import { BuildingPage, PlotPage } from './pages/house/YardPages.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { SessionUser } from '../shared/domain.js';
@@ -11,6 +10,8 @@ import { Trail } from './lib/back.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
 import { keep, kept, onWeb } from './lib/web.js';
+import { paintWindow } from './lib/look.js';
+import { useInnerBack } from './lib/panel.js';
 import { useWide } from './lib/wide.js';
 import { LandingPage } from './pages/LandingPage.js';
 import { AdminFrame } from './pages/admin/Frame.js';
@@ -27,34 +28,12 @@ import { AdminStoriesPage } from './pages/admin/StoriesPage.js';
 import { UnpricedPage } from './pages/admin/UnpricedPage.js';
 import { ShopFormPage, ShopPage, ShopsPage } from './pages/admin/ShopPages.js';
 import { StatsPage } from './pages/admin/StatsPage.js';
+import { SECTIONS } from './Sections.js';
 import { HomePage } from './pages/HomePage.js';
-import { AiPage } from './pages/AiPage.js';
 import { ChatPage } from './pages/ChatPage.js';
-import { CatalogsPage } from './pages/CatalogsPage.js';
-import { MaterialPage, RawMaterialsPage } from './pages/MaterialPages.js';
-import { GeneralHelpPage, HelpPage } from './pages/project/HelpPage.js';
-import { BuyingPage, LabourLinesPage, MaterialsPage, PhotosPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
-import { LeadProjectData, ProjectData } from './pages/project/data.js';
+import { BuyingPage, LabourLinesPage, MaterialsPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
+import { LeadProjectData } from './pages/project/data.js';
 import { ProjectPage } from './pages/project/ProjectPage.js';
-import { StudioPage } from './pages/project/StudioPage.js';
-import { StoriesPage, StoryFilesPage, StoryFormPage, StoryPage } from './pages/StoryPages.js';
-import { CalculatorPage, CalculatorsPage } from './pages/CalculatorPages.js';
-import { GuidePage, GuidesPage, StylesPage, ToolsPage } from './pages/ToolPages.js';
-import { RoomPage } from './pages/design/RoomPage.js';
-import { HouseCatalogPage } from './pages/house/CatalogPage.js';
-import { HouseData } from './pages/house/data.js';
-import {
-  HouseFrontPage,
-  HouseDesignPage,
-  HouseListsPage,
-  HouseMaterialsPage,
-  HousePage,
-  HouseSchemePage,
- 
-} from './pages/house/HousePages.js';
-import { HouseQuestionsPage } from './pages/house/QuestionsPage.js';
-import { BuildingsPage, InteriorPage, StartPage } from './pages/StartPages.js';
-import { WizardPage } from './pages/WizardPage.js';
 
 const MAIN_SCREENS = ['/', '/house', '/chat', '/materials', '/tools'];
 
@@ -69,26 +48,32 @@ function useBack(): (() => void) | null {
   // While drawing the trail is still that of the screen before, so what was found afterwards is kept.
   const [deep, setDeep] = useState(false);
   const back = useCallback(() => navigate(trail.back(pathname, search), { replace: true }), [navigate, pathname, search]);
+  // A section that is open over the chat has its own way back.
+  const inner = useInnerBack();
   useEffect(() => {
-    window.scrollTo(0, 0);
     const now = pathname + search;
+    // Opening and closing a section over the chat leaves the talk where it was.
+    if (!(pathname === '/chat' && shown?.split('?')[0] === pathname)) window.scrollTo(0, 0);
     if ((state as { tab?: boolean } | null)?.tab) trail.restart();
     else if (how === 'PUSH' && shown !== null) trail.opened(shown, now);
     shown = now;
     const main = MAIN_SCREENS.includes(pathname) && !trail.cameFrom(pathname);
     setDeep(!main);
+  }, [pathname, search, state, how]);
+  const go = inner ?? (deep ? back : null);
+  useEffect(() => {
     const button = webApp()?.BackButton;
     if (!button || onWeb()) return;
-    if (main) {
+    if (!go) {
       button.hide();
       return;
     }
-    button.onClick(back);
+    button.onClick(go);
     button.show();
     return () => {
-      button.offClick(back);
+      button.offClick(go);
     };
-  }, [pathname, search, state, how, back]);
+  }, [go]);
   return deep ? back : null;
 }
 
@@ -168,52 +153,8 @@ function Inside() {
       )}
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/start" element={<StartPage />} />
-        <Route path="/start/interior" element={<InteriorPage />} />
-        <Route path="/start/building" element={<BuildingsPage />} />
-        <Route path="/building/:kind" element={<BuildingPage />} />
-        <Route path="/room/:kind" element={<RoomPage />} />
-        <Route path="/house/new" element={<HouseQuestionsPage />} />
-        <Route path="/house/edit" element={<HouseQuestionsPage />} />
-        <Route path="/house" element={<HouseData />}>
-          <Route index element={<HousePage />} />
-          <Route path="plan" element={<HouseSchemePage />} />
-          <Route path="front" element={<HouseFrontPage />} />
-          <Route path="design" element={<HouseDesignPage />} />
-          <Route path="plot" element={<PlotPage />} />
-          <Route path="materials/rooms" element={<HouseListsPage />} />
-          <Route path="materials" element={<HouseMaterialsPage />} />
-          <Route path="catalog" element={<HouseCatalogPage />} />
-        </Route>
-        <Route path="/catalogs" element={<CatalogsPage />} />
-        <Route path="/materials" element={<RawMaterialsPage />} />
-        <Route path="/materials/:id" element={<MaterialPage />} />
-        <Route path="/tools" element={<ToolsPage />} />
-        <Route path="/tools/calc" element={<CalculatorsPage />} />
-        <Route path="/tools/calc/:id" element={<CalculatorPage />} />
-        <Route path="/tools/styles" element={<StylesPage />} />
-        <Route path="/tools/guides" element={<GuidesPage />} />
-        <Route path="/tools/guides/:id" element={<GuidePage />} />
-        <Route path="/tools/help" element={<GeneralHelpPage />} />
-        <Route path="/stories" element={<StoriesPage />} />
-        <Route path="/stories/new" element={<StoryFormPage />} />
-        <Route path="/stories/:id" element={<StoryPage />} />
-        <Route path="/stories/:id/files" element={<StoryFilesPage />} />
         <Route path="/chat" element={<ChatPage />} />
-        <Route path="/ai" element={<AiPage />} />
-        <Route path="/new" element={<WizardPage />} />
-        <Route path="/projects/:id/edit" element={<WizardPage />} />
-        <Route path="/projects/:id" element={<ProjectData />}>
-          <Route index element={<ProjectPage />} />
-          <Route path="studio" element={<StudioPage />} />
-          <Route path="buying" element={<BuyingPage />} />
-          <Route path="materials" element={<MaterialsPage />} />
-          <Route path="labour" element={<LabourLinesPage />} />
-          <Route path="shops" element={<ShopContactsPage />} />
-          <Route path="plan" element={<PlanPage />} />
-          <Route path="photos" element={<PhotosPage />} />
-          <Route path="help" element={<HelpPage />} />
-        </Route>
+        {SECTIONS}
         {session.user.isAdmin && (
           <Route path="/admin" element={<AdminFrame />}>
             <Route index element={<AdminHome />} />
@@ -255,9 +196,7 @@ const NIGHT = window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const dark = onWeb() ? NIGHT.matches : webApp()?.colorScheme === 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const color = dark ? '#161412' : '#f8f7f3';
-  webApp()?.setHeaderColor?.(color);
-  webApp()?.setBackgroundColor?.(color);
+  paintWindow();
 }
 
 export function App() {
