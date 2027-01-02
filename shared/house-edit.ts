@@ -2,11 +2,12 @@
  * What a customer changes on the plan: walls, doors, windows, furniture. Every change is an answer added to the input, the
  * house is made again from it, and null says that it cannot be so. The phone and the server get the same house.
  */
+import { addFree, placeGap, placesOf, removeFree, renameFree, setFreeSize, setFreeUse, shiftFree } from './free-edit.js';
 import { PIECES, isPiece, type LookInput, type ModelId, type PieceChoice, type PieceType } from './house-look.js';
 import { readyOf } from './ready-models.js';
 import { MOST_ROOMS, MOST_WINDOWS, WALL, leastWidth, makeHouse, mayStand, overlap, partOf, roomPlan, roomsFit, widthRange, windowTop, type House, type HouseGap, type HouseInput, type HouseItem, type HouseSpace, type RoomPlan, type RoomUse } from './house-maker.js';
 
-export type HouseEdit = Pick<HouseInput, 'wide' | 'gaps' | 'split' | 'look' | 'rooms' | 'notch' | 'notchAt' | 'back' | 'size'>;
+export type HouseEdit = Pick<HouseInput, 'wide' | 'gaps' | 'split' | 'look' | 'rooms' | 'notch' | 'notchAt' | 'back' | 'size' | 'free'>;
 const near = (a: number, b: number, by = 60) => Math.abs(a - b) <= by;
 const round = (x: number) => Math.round(x / 50) * 50;
 const roomIn = (house: House, id: string) => house.floors.flatMap((f) => f.rooms).find((r) => r.id === id);
@@ -26,6 +27,8 @@ export interface PlanWall {
 }
 /** Walls between rooms of one row. Those by the stairs stay: they stand one above another. */
 export function planWalls(house: House, level: number): PlanWall[] {
+  // In a free house walls are taken by free-edit.ts.
+  if (house.input.free) return [];
   return [...new Set((house.floors[level]?.rooms ?? []).map((r) => r.y))].flatMap((y) => {
     const row = rowOf(house, level, y);
     return row.slice(0, -1).flatMap((left, i): PlanWall[] => {
@@ -92,7 +95,7 @@ export function splitUses(room: HouseSpace, at: number): ('storage' | 'office' |
 }
 export function addWall(house: House, roomId: string, at: number, use: 'storage' | 'office' | 'bedroom' | 'living'): HouseEdit | null {
   const room = roomIn(house, roomId);
-  if (!room || !splitUses(room, at).includes(use)) return null;
+  if (!room || house.input.free || !splitUses(room, at).includes(use)) return null;
   return kept(house, { split: { ...house.input.split, [roomId]: { at: round(at), use } } }, partOf(roomId), room.w - round(at) - WALL.part);
 }
 export function removeWall(house: House, level: number, id: string): HouseEdit | null {
@@ -129,6 +132,7 @@ const freeName = (plan: RoomPlan, use: PlannedUse) => {
   for (let n = use === 'bedroom' ? 1 : 2; ; n++) if (!names.has(`${name} ${n}`)) return `${name} ${n}`;
 };
 export function addRoom(house: House, level: number, row: 'top' | 'bottom', use: PlannedUse): HouseEdit | null {
+  if (house.input.free) return addFree(house, level, use);
   return planned(house, (plan) => {
     const list = plan[level]?.[row];
     if (!list) return false;
@@ -142,6 +146,7 @@ export function addRoom(house: House, level: number, row: 'top' | 'bottom', use:
   });
 }
 export function removeRoom(house: House, id: string): HouseEdit | null {
+  if (house.input.free) return removeFree(house, id);
   return planned(house, (plan) => {
     const spot = spotOf(plan, id);
     if (!spot || !isMovable(spot.room)) return false;
@@ -151,6 +156,7 @@ export function removeRoom(house: House, id: string): HouseEdit | null {
 }
 /** One place to the left or to the right, or to the other side of the corridor. */
 export function shiftRoom(house: House, id: string, way: 'chap' | 'ong' | 'narigi'): HouseEdit | null {
+  if (house.input.free) return shiftFree(house, id, way);
   return planned(house, (plan) => {
     const spot = spotOf(plan, id);
     if (!spot || spot.room.use === 'stairs') return false;
@@ -170,6 +176,7 @@ export function shiftRoom(house: House, id: string, way: 'chap' | 'ong' | 'narig
   });
 }
 export function setRoomUse(house: House, id: string, use: PlannedUse): HouseEdit | null {
+  if (house.input.free) return setFreeUse(house, id, use);
   return planned(house, (plan) => {
     const spot = spotOf(plan, id);
     if (!spot || !isMovable(spot.room)) return false;
@@ -188,7 +195,9 @@ export function setCount(house: House, use: 'bedroom' | 'bathroom', count: numbe
     const list = own(now);
     let step: HouseEdit | null = null;
     if (list.length > count) step = list.toReversed().reduce<HouseEdit | null>((found, { r }) => found ?? removeRoom(now, r.id), null);
-    else {
+    else if (now.input.free) {
+      for (const level of now.floors.length > 1 ? (use === 'bedroom' ? [1, 0] : [0, 1]) : [0]) step ??= addFree(now, level, use);
+    } else {
       const rows = roomPlan(now.input).flatMap((f, level) => (['top', 'bottom'] as const).map((row) => ({ level, row, full: f[row].length })));
       // Bedrooms go upstairs and towards the yard first, where it is quiet.
       rows.sort((a, b) => a.full - b.full || b.level - a.level || (a.row === 'top' ? -1 : 1));
@@ -202,6 +211,7 @@ export function setCount(house: House, use: 'bedroom' | 'bathroom', count: numbe
 }
 /** The clear depth of a room: the whole row gets it, and the row over the corridor what is left of the house. */
 export function setDepth(house: House, roomId: string, to: number): HouseEdit | null {
+  if (house.input.free) return setFreeSize(house, roomId, 'd', to);
   const room = roomIn(house, roomId);
   const passage = house.floors[0]?.rooms.find((r) => r.id === 'yolak');
   if (!room || !passage || room.id.startsWith('yolak')) return null;
@@ -219,6 +229,7 @@ export function setDepth(house: House, roomId: string, to: number): HouseEdit | 
 }
 /** The clear width of a room: its neighbours give or take the rest. */
 export function setWidth(house: House, level: number, roomId: string, to: number): HouseEdit | null {
+  if (house.input.free) return setFreeSize(house, roomId, 'w', to);
   const room = roomIn(house, roomId);
   if (!room) return null;
   const by = to - room.w;
@@ -232,6 +243,7 @@ export function setWidth(house: House, level: number, roomId: string, to: number
   return kept(house, { size: { w: house.outerW + by, d: house.outerD }, wide: { ...house.input.wide, ...list, [roomId]: list[roomId] + by } }, roomId, to);
 }
 export function renameRoom(house: House, id: string, name: string): HouseEdit | null {
+  if (house.input.free) return renameFree(house, id, name);
   const own = name.trim().slice(0, 24);
   return own ? planned(house, (plan) => {
     const spot = spotOf(plan, id);
@@ -252,7 +264,7 @@ export function outlineWalls(house: House): OutlineWall[] {
   const o = WALL.outer;
   const { input, notches, w } = house;
   const corridor = house.floors[0]?.rooms.find((r) => r.id === 'yolak');
-  if (!corridor) return [];
+  if (!corridor || input.free) return [];
   return [
     { id: 'orqa', way: 'y', at: corridor.y - WALL.middle / 2, from: notches[0]?.x1 === -o ? notches[0].x2 : 0, to: notches.at(-1)?.x2 === w + o ? notches.at(-1)!.x1 : w },
     ...(input.shape && input.shape !== 'togri'
@@ -294,13 +306,22 @@ export function gapRules(house: House, id: string) {
   const floor = house.floors.find((f) => f.gaps.includes(gap as HouseGap));
   const room = floor?.rooms.find((r) => id.startsWith(`${r.id}-`));
   // Windows of the corridor and the stairs stand where the light has to come in.
-  if (!gap || !room || !floor || gap.vertical || room.use === 'stairs' || room.id.startsWith('yolak')) return null;
+  if (!gap || !room || !floor || (gap.vertical && !house.input.free) || room.use === 'stairs' || (room.id.startsWith('yolak') && gap.kind === 'window')) return null;
+  if (house.input.free) {
+    const along = gap.vertical ? gap.y : gap.x;
+    const piece = placesOf(house, id).find((c) => (c.side === 'ong' || c.side === 'chap') === gap.vertical && along > c.from && along < c.to && Math.abs(c.at - (gap.vertical ? gap.x : gap.y)) < WALL.outer);
+    if (!piece) return null;
+    const long = piece.to - piece.from;
+    const [least, most] = widthRange(gap, { ...room, w: long + 200 });
+    return { gap, room, at: [piece.from + 100 + gap.width / 2, piece.to - 100 - gap.width / 2] as [number, number], width: [least, Math.min(most, Math.floor((long - 200) / 50) * 50)] as [number, number], second: /deraza\d$/.test(id) };
+  }
   return { gap, room, at: [room.x + 100 + gap.width / 2, room.x + room.w - 100 - gap.width / 2] as [number, number], width: widthRange(gap, room), second: /deraza\d$/.test(id) };
 }
 export function changeGap(house: House, id: string, part: { x?: number; width?: number }): HouseEdit | null {
   const rules = gapRules(house, id);
   if (!rules) return null;
   const { gap, room } = rules;
+  if (house.input.free) return freeGap(house, rules, part);
   const width = part.width === undefined ? gap.width : Math.max(rules.width[0], Math.min(rules.width[1], part.width));
   const at = Math.round((Math.max(room.x + 100 + width / 2, Math.min(room.x + room.w - 100 - width / 2, part.x ?? gap.x)) - room.x) / 10) * 10;
   const edit = { gaps: { ...house.input.gaps, [id]: { ...house.input.gaps?.[id], at, width } } };
@@ -309,6 +330,20 @@ export function changeGap(house: House, id: string, part: { x?: number; width?: 
   // Another window in the way would be lost.
   const all = (h: House) => h.floors.flatMap((f) => f.gaps).length;
   return same && near(same.x, room.x + at) && same.width === width && all(next) === all(house) ? edit : null;
+}
+/** `x` goes along the wall, whichever way the wall goes. */
+function freeGap(house: House, { gap, room, at: [low, high], width: range }: NonNullable<ReturnType<typeof gapRules>>, part: { x?: number; width?: number }): HouseEdit | null {
+  const width = Math.max(range[0], Math.min(range[1], part.width ?? gap.width));
+  const [a, b] = [low + (width - gap.width) / 2, high - (width - gap.width) / 2];
+  const start = gap.vertical ? room.y : room.x;
+  const along = Math.max(a, Math.min(b, part.x ?? (gap.vertical ? gap.y : gap.x)));
+  const at = Math.round((along - start) / 10) * 10;
+  const side = gap.vertical ? (gap.x < room.x + room.w / 2 ? 'chap' : 'ong') : gap.y < room.y + room.d / 2 ? 'orqa' : 'old';
+  const edit = { gaps: { ...house.input.gaps, [gap.id]: { ...house.input.gaps?.[gap.id], side, at, width } } } as const;
+  const next = makeHouse({ ...house.input, ...edit });
+  const same = next && gapIn(next, gap.id);
+  const all = (h: House) => h.floors.flatMap((f) => f.gaps).length;
+  return same && same.vertical === gap.vertical && near(same.vertical ? same.y : same.x, start + at) && same.width === width && all(next) === all(house) ? edit : null;
 }
 /** The height of a window, how high it stands over the floor, its shape. */
 export function shapeWindow(house: House, id: string, part: { sill?: number; height?: number; form?: 'togri' | 'ark' }): HouseEdit | null {
@@ -339,6 +374,7 @@ export function likeThis(house: House, id: string): HouseEdit | null {
 export function setWindows(house: House, roomId: string, count: number): HouseEdit | null {
   const room = roomIn(house, roomId);
   if (!room || count < 1 || count > MOST_WINDOWS || room.id.startsWith('yolak') || room.use === 'stairs' || room.id === 'kirish') return null;
+  if (house.input.free) return freeWindows(house, room, count);
   const names = Array.from({ length: MOST_WINDOWS }, (_, i) => `${roomId}-deraza${i ? i + 1 : ''}`);
   const now = names.flatMap((n) => gapIn(house, n) ?? []);
   const one = now[0];
@@ -354,10 +390,53 @@ export function setWindows(house: House, roomId: string, count: number): HouseEd
   const next = makeHouse({ ...house.input, gaps });
   return next && names.filter((n) => gapIn(next, n)).length === count ? { gaps } : null;
 }
+/** In a free house they stand one after another on every wall of the room that looks outside, the longest first. */
+function freeWindows(house: House, room: HouseSpace, count: number): HouseEdit | null {
+  const names = Array.from({ length: MOST_WINDOWS }, (_, i) => `${room.id}-deraza${i ? i + 1 : ''}`);
+  const first = gapIn(house, names[0]!);
+  const gaps = { ...house.input.gaps };
+  for (const n of names) delete gaps[n]?.off;
+  if (!first) {
+    const { [names[0]!]: _off, ...rest } = gaps;
+    return count === 1 && makeHouse({ ...house.input, gaps: rest }) ? { gaps: rest } : null;
+  }
+  const places = placesOf(house, names[0]!).sort((a, b) => b.to - b.from - a.to + a.from);
+  // The wall of the first window is filled first.
+  const own = (c: (typeof places)[number]) => (c.side === 'ong' || c.side === 'chap') === first.vertical && Math.abs(c.at - (first.vertical ? first.x : first.y)) < WALL.outer;
+  places.sort((a, b) => Number(own(b)) - Number(own(a)));
+  const share = places.map(() => 0);
+  for (let i = 0; i < count; i++) {
+    const widths = places.map((c, k) => (c.to - c.from) / (share[k]! + 1));
+    const k = widths[0]! >= 1900 || i === 0 ? 0 : widths.indexOf(Math.max(...widths));
+    share[k]!++;
+  }
+  let n = 0;
+  for (const [k, c] of places.entries()) {
+    const long = c.to - c.from;
+    const width = Math.min(Math.max(first.width, 600), Math.floor((long - 200 - 200 * (share[k]! - 1)) / Math.max(1, share[k]!) / 100) * 100);
+    if (share[k] && width < 600) return null;
+    const start = c.side === 'ong' || c.side === 'chap' ? room.y : room.x;
+    for (let j = 0; j < share[k]!; j++) gaps[names[n]!] = { ...(n ? { ...gaps[names[0]!], ...gaps[names[n]!] } : gaps[names[0]!]), side: c.side, at: Math.round((c.from - start + (long * (j + 0.5)) / share[k]!) / 10) * 10, width, off: false }, n++;
+  }
+  for (const name of names.slice(count)) delete gaps[name];
+  const next = makeHouse({ ...house.input, gaps });
+  return next && names.filter((x) => gapIn(next, x)).length === count ? { gaps } : null;
+}
 export const windowCount = (house: House, roomId: string): number => house.floors.flatMap((f) => f.gaps).filter((g) => g.kind === 'window' && g.id.startsWith(`${roomId}-deraza`)).length;
-export function addWindow(house: House, roomId: string, x: number): HouseEdit | null {
+export function addWindow(house: House, roomId: string, x: number, y?: number): HouseEdit | null {
   const room = roomIn(house, roomId);
   if (!room || room.id.startsWith('yolak') || room.use === 'stairs' || room.id === 'kirish') return null;
+  if (house.input.free) {
+    // One more, and it goes to the wall that was pressed; if it has no place there, the program finds one.
+    const count = windowCount(house, roomId);
+    const names = Array.from({ length: MOST_WINDOWS }, (_, i) => `${roomId}-deraza${i ? i + 1 : ''}`);
+    const id = names.find((n) => !gapIn(house, n));
+    const gaps = id && { ...house.input.gaps, [id]: { width: 900 } };
+    const next = gaps && makeHouse({ ...house.input, gaps });
+    const there = next && gapIn(next, id) && y !== undefined ? placeGap(next, id, x, y) : null;
+    const direct = there ?? (id && y !== undefined ? pressed(house, room, id, x, y) : null);
+    return direct ?? setWindows(house, roomId, count + 1);
+  }
   const [first, second] = [`${roomId}-deraza`, `${roomId}-deraza2`];
   if (gapIn(house, second)) return setWindows(house, roomId, windowCount(house, roomId) + 1);
   const { [first]: old, ...rest } = house.input.gaps ?? {};
@@ -382,6 +461,16 @@ export function addWindow(house: House, roomId: string, x: number): HouseEdit | 
     const edit = { gaps: { ...house.input.gaps, [first]: { at: Math.round((mid - room.x) / 10) * 10, width: own }, [second]: { at: Math.round((at - room.x) / 10) * 10, width } } };
     const next = makeHouse({ ...house.input, ...edit });
     if (next && gapIn(next, second)) return edit;
+  }
+  return null;
+}
+/** A window written straight into the wall that is nearest to this point. */
+function pressed(house: House, room: HouseSpace, id: string, x: number, y: number): HouseEdit | null {
+  const sides = [['orqa', y - room.y, x - room.x], ['old', room.y + room.d - y, x - room.x], ['chap', x - room.x, y - room.y], ['ong', room.x + room.w - x, y - room.y]] as const;
+  for (const [side, , at] of [...sides].sort((a, b) => a[1] - b[1])) {
+    const gaps = { ...house.input.gaps, [id]: { side, at: Math.max(0, Math.round(at / 10) * 10), width: 900 } };
+    const next = makeHouse({ ...house.input, gaps });
+    if (next && gapIn(next, id)) return { gaps };
   }
   return null;
 }

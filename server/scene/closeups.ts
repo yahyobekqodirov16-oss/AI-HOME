@@ -256,10 +256,11 @@ function footing(house: House): CloseUp[] {
 /** The steel of the foundation stands with its front at zero. */
 const z0 = (across: number, half: number) => across - half;
 
+const onStreet = (g: HouseGap) => g.wall === 'janub' || g.wall === 'old1';
 function walls(house: House): CloseUp[] {
   const { ceiling } = house.tall;
   const list: CloseUp[] = [];
-  const gap = house.floors.flatMap((f: HouseFloor) => f.gaps).filter((g: HouseGap) => g.kind === 'window' && g.height > 1000).sort((a, b) => Number(b.wall === 'janub') - Number(a.wall === 'janub') || b.width - a.width)[0];
+  const gap = house.floors.flatMap((f: HouseFloor) => f.gaps).filter((g: HouseGap) => g.kind === 'window' && g.height > 1000).sort((a, b) => Number(onStreet(b)) - Number(onStreet(a)) || b.width - a.width)[0];
   if (gap) {
     const embed = gap.width > 1500 ? 350 : 250;
     const [w, head] = [gap.width / 2, gap.sill + gap.height];
@@ -581,7 +582,7 @@ export function placeOf(house: House, id: string): Spot {
   const top = PLINTH + house.floors.length * (ceiling + BELT.height);
   const posts = columns(house);
   const post = house.d + o + house.porch - 200;
-  const window = (house.floors[0] as HouseFloor).gaps.filter((g) => g.wall === 'janub' && g.kind === 'window').sort((a, b) => b.width - a.width)[0];
+  const window = (house.floors[0] as HouseFloor).gaps.filter((g) => onStreet(g) && g.kind === 'window').sort((a, b) => b.width - a.width)[0];
   const roofed = pitchedRoof(house);
   const slope = roofed ? roofed.slope * (roofed.parts[0]?.run ?? 0) : 0;
   const places: Record<string, Spot> = {

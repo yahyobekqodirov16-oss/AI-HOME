@@ -45,7 +45,7 @@ export function savedHouse(): HouseDraft {
     // A choice that this version does not know is left out, the house stays.
     const all = saved as Record<string, unknown>;
     const own = Object.fromEntries(
-      (['shape', 'notch', 'notchAt', 'turned', 'back', 'rooms', 'plan', 'wide', 'size', 'ceiling', 'gaps', 'split', 'look', 'yard', 'outside'] as const).flatMap((key) => {
+      (['shape', 'notch', 'notchAt', 'turned', 'back', 'rooms', 'free', 'plan', 'wide', 'size', 'ceiling', 'gaps', 'split', 'look', 'yard', 'outside'] as const).flatMap((key) => {
         const { data } = houseInput.shape[key].safeParse(all[key]);
         return data === undefined ? [] : [[key, data]];
       }),
@@ -86,7 +86,7 @@ export function saveHouse(draft: HouseDraft): void {
   }
 }
 /** What was changed by hand on the plan belongs to that plan only: a new ready plan starts afresh. */
-export const BY_HAND = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, back: undefined, notchAt: undefined } as const;
+export const BY_HAND = { wide: undefined, gaps: undefined, split: undefined, rooms: undefined, free: undefined, back: undefined, notchAt: undefined } as const;
 export const readHouse = (draft: HouseDraft) =>
   houseInput.safeParse({ ...draft, street: draft.street ?? undefined, plotLength: toMetresOfPlot(draft.plotLength), plotWidth: toMetresOfPlot(draft.plotWidth) });
 /** A plot can be 60 m long, so only numbers over 200 are taken as centimetres. */

@@ -72,10 +72,18 @@ export interface HomeRule {
   /** What it means for the one who will live there. */
   plain: string;
 }
+/** The room on the other side of the door of this one. */
+function roomBefore(floor: HouseFloor, room: HouseSpace): HouseSpace | undefined {
+  const g = floor.gaps.find((x) => x.id === `${room.id}-eshik`);
+  return g && floor.rooms.find((r) => r !== room && (g.vertical ? g.y > r.y && g.y < r.y + r.d && Math.min(Math.abs(g.x - r.x), Math.abs(g.x - r.x - r.w)) < 200 : g.x > r.x && g.x < r.x + r.w && Math.min(Math.abs(g.y - r.y), Math.abs(g.y - r.y - r.d)) < 200));
+}
 export function homeRules(house: House): HomeRule[] {
   const { ceiling, riser, perFlight } = house.tall;
   const sills = house.floors.flatMap((f) => f.gaps.filter((g) => g.kind === 'window').map((g) => g.sill));
   const slope = STAIR.going / riser;
+  // The rooms from which one comes into a bathroom.
+  const before = house.floors.flatMap((f) => f.rooms.filter((r) => r.use === 'bathroom').flatMap((r) => roomBefore(f, r) ?? []));
+  const entered = [...new Set(before.map((r) => (r.use === 'hallway' ? 'yo‘lakdan' : `${r.name.toLowerCase()}dan`)))];
   return [
     {
       rule: 'Yashash xonasi va oshxona balandligi (38-band)',
@@ -101,8 +109,8 @@ export function homeRules(house: House): HomeRule[] {
     {
       rule: 'Hammomga kirish (46-band)',
       norm: 'oshxona va yashash xonasidan emas',
-      here: 'yo‘lakdan',
-      fits: true,
+      here: entered.length ? entered.join(', ') : 'yo‘lakdan',
+      fits: !before.some((r) => r.use === 'living' || r.use === 'kitchen'),
       plain: 'Hid va nam xonaga kirmaydi.',
     },
     {

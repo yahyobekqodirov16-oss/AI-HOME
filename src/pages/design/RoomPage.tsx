@@ -111,7 +111,7 @@ function Room({ kind }: { kind: RoomKind }) {
           {opening('deraza')}
         </div>
       </Designer>
-      <SheetCard sheet={roomSheet(floor, room)} note="Tepada deraza, pastda eshik. O‘lchamlar millimetrda" />
+      <SheetCard sheet={roomSheet(floor, room)} note="Tepasi hovli, pasti ko‘cha tomon. O‘lchamlar millimetrda" />
       <Group title="Katalog ichida nima bor">
         {INSIDE.map(([name, about]) => (
           <div key={name} className="row">

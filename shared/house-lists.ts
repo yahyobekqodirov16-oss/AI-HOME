@@ -49,13 +49,16 @@ function finishOf(house: House, room: HouseSpace): Pick<RoomRow, 'floorFinish' |
   if ('map' in wall) return { ...own, wallFinish: `${wall.name} ko‘rinishli qoplama`, wallKind: 'Qoplama' };
   return { ...own, wallFinish: `Bo‘yoq, ${wall.name.toLowerCase()}`, wallKind: 'Bo‘yoq' };
 }
+/** Stairs that open into this room from its yard side, in a house of a free outline. */
+export const flightsInto = (floor: HouseFloor, room: HouseSpace): HouseSpace[] =>
+  floor.rooms.filter((r) => r.use === 'stairs' && r !== room && room.use === 'hallway' && Math.abs(room.y - r.y - r.d - WALL.middle) < 5 && r.x < room.x + room.w && r.x + r.w > room.x);
 export function roomRows(house: House): RoomRow[] {
   const { ceiling } = house.tall;
   return house.floors.flatMap((floor, f) =>
     floor.rooms.map((room, i) => {
       // Stairs are open to the corridor, so one of their walls is not there, nor the piece of the corridor wall.
       const stairs = room.use === 'stairs' ? room.w : 0;
-      const corridor = room.id.startsWith('yolak') ? sum(floor.rooms.filter((r) => r.use === 'stairs').map((r) => r.w)) : 0;
+      const corridor = house.ring ? sum(flightsInto(floor, room).map((r) => r.w)) : room.id.startsWith('yolak') ? sum(floor.rooms.filter((r) => r.use === 'stairs').map((r) => r.w)) : 0;
       const wall = m2((2 * (room.w + room.d) - stairs - corridor) * ceiling) - holes(floor, room);
       return {
         id: room.id,

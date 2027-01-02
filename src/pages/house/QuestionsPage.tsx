@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PLOT_SHAPES, cornersOf, groundOf, isOwnShape, shapedPlot } from '../../../shared/plot-shape.js';
 import { placeOnPlot, sizeText } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
+import { setFreeHouse, setFreeStoreys, whyNot } from '../../../shared/free-edit.js';
 import { setCount } from '../../../shared/house-edit.js';
 import { CEILINGS, SHAPES, STREET_SIDES, livingArea, makeHouse, plotSotix, type House, type ShapeId } from '../../../shared/house-maker.js';
 import { Button } from '../../components/Button.js';
@@ -172,7 +173,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
   const shapes = useMemo(
     () =>
       SHAPES.map((s) => {
-        const own = makeHouse({ ...input, shape: s.id, notch: undefined, notchAt: undefined, wide: undefined });
+        const own = makeHouse({ ...input, ...(input.free && { ...BY_HAND, size: undefined }), shape: s.id, notch: undefined, notchAt: undefined, wide: undefined });
         return { ...s, fits: Boolean(own) && (s.id === 'togri' || own!.notches.length > 0) };
       }),
     [house],
@@ -181,7 +182,13 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
     const other = makeHouse({ ...input, turned: !sideways });
     return Boolean(other) && other!.sideways !== sideways;
   }, [house]);
-  const size = (part: { w?: number; d?: number }) => set({ size: { w: part.w ?? house.outerW, d: part.d ?? house.outerD }, wide: undefined });
+  const free = Boolean(input.free);
+  const size = (part: { w?: number; d?: number }) => {
+    if (!free) return grown(part);
+    const edit = setFreeHouse(house, part);
+    return edit ? set(edit) : say(whyNot('Bunday o‘lcham bu uyga to‘g‘ri kelmaydi.'));
+  };
+  const grown = (part: { w?: number; d?: number }) => set({ size: { w: part.w ?? house.outerW, d: part.d ?? house.outerD }, wide: undefined });
   const along = { name: 'Uyning eni', value: house.outerW, range: limits.w, onChange: (w: number) => size({ w }) };
   const deep = { name: 'Uyning bo‘yi', value: house.outerD, range: limits.d, onChange: (d: number) => size({ d }) };
   const [left, under] = sideways ? [along, deep] : [deep, along];
@@ -219,7 +226,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
         <h2>Uy shakli</h2>
         <div className="shape-picks" role="group" aria-label="Uy shakli">
           {shapes.map(({ id, name, fits }) => (
-            <button key={id} type="button" aria-pressed={shape === id && (id === 'togri' || house.notches.length > 0)} disabled={!fits} onClick={() => set({ shape: id, notch: undefined, notchAt: undefined, wide: undefined })}>
+            <button key={id} type="button" aria-pressed={!free && shape === id && (id === 'togri' || house.notches.length > 0)} disabled={!fits} onClick={() => set({ ...(free && { ...BY_HAND, size: undefined }), shape: id, notch: undefined, notchAt: undefined, wide: undefined })}>
               <svg viewBox="0 0 48 40" aria-hidden="true">
                 <path d={SHAPE_ICONS[id]} />
               </svg>
@@ -227,6 +234,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
             </button>
           ))}
         </div>
+        <p className="muted">{free ? 'Hozir uy o‘zingiz chizgan shaklda. Tayyor shakl tanlansa, chizmadagi o‘zgarishlar o‘rniga o‘sha turadi.' : 'Bular faqat boshlanish. Keyingi bosqichda har bir devorni surib, uyga istalgan shaklni berasiz.'}</p>
         {house.notches.length > 0 && house.notchLimits && (
           <div className="card stack">
             <SizeSlider name={shape === 'u' ? 'Ichki hovlicha eni' : 'Kesilgan burchak eni'} value={Math.round(house.notches[0]!.x2 - house.notches[0]!.x1)} range={house.notchLimits} onChange={(notch) => set({ notch, wide: undefined })} />
@@ -238,7 +246,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
         <h2>Qavat</h2>
         <div className="chips" role="group" aria-label="Qavat">
           {([1, 2] as const).map((n) => (
-            <button key={n} type="button" className="chip" aria-pressed={draft.storeys === n} onClick={() => draft.storeys !== n && set({ storeys: n, size: undefined, ...BY_HAND })}>
+            <button key={n} type="button" className="chip" aria-pressed={draft.storeys === n} onClick={() => draft.storeys !== n && set((free && setFreeStoreys(house, n)) || { storeys: n, size: undefined, ...BY_HAND })}>
               {n} qavat
             </button>
           ))}
@@ -251,7 +259,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
             house={house}
             onCount={(use, count) => {
               // The ready plans are the best start; only what they do not have is put together from rooms.
-              if (use === 'bedroom' && !draft.rooms && (count === 2 || count === 3 || count === 4) && makeHouse({ ...input, ...BY_HAND, bedrooms: count })) return set({ bedrooms: count, ...BY_HAND });
+              if (use === 'bedroom' && !draft.rooms && !free && (count === 2 || count === 3 || count === 4) && makeHouse({ ...input, ...BY_HAND, bedrooms: count })) return set({ bedrooms: count, ...BY_HAND });
               const edit = setCount(house, use, count);
               return edit ? set(edit) : say('Shuncha xona bu yerga sig‘maydi. 2 qavat qiling yoki uyni kattalashtiring.');
             }}

@@ -11,6 +11,8 @@ export interface Notch {
   x1: number;
   x2: number;
   y2: number;
+  /** Where it begins; not said: at the back edge. */
+  y1?: number;
 }
 export interface Rect {
   x: number;
@@ -20,10 +22,103 @@ export interface Rect {
 }
 const o = WALL.outer;
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
-type Size = Pick<House, 'w' | 'd' | 'notches'>;
+type Size = Pick<House, 'w' | 'd' | 'notches'> & { ring?: [number, number][] };
+
+/** One outer face of a house of a free outline, with the corners at its ends: true where the house turns outwards. */
+interface Edge {
+  side: FaceSide;
+  from: [number, number];
+  to: [number, number];
+  turn: [boolean, boolean];
+}
+function edgesOf(ring: [number, number][]): Edge[] {
+  const way = (i: number): [number, number] => {
+    const [p, q] = [ring[i % ring.length]!, ring[(i + 1) % ring.length]!];
+    return [Math.sign(q[0] - p[0]), Math.sign(q[1] - p[1])];
+  };
+  return ring.map((p, i) => {
+    const [before, [dx, dy], after] = [way(i + ring.length - 1), way(i), way(i + 1)];
+    return {
+      side: dx > 0 ? 'orqa' : dx < 0 ? 'old' : dy > 0 ? 'ong' : 'chap',
+      from: p,
+      to: ring[(i + 1) % ring.length]!,
+      turn: [before[0] * dy - before[1] * dx > 0, dx * after[1] - dy * after[0] > 0],
+    };
+  });
+}
+/** Its walls by name: the longest of the front is `old1`, the one furthest to the right `ong1`. */
+function named(ring: [number, number][]): (Edge & { id: string })[] {
+  const list = edgesOf(ring);
+  const far = (e: Edge) => (e.side === 'old' ? e.from[1] : e.side === 'orqa' ? -e.from[1] : e.side === 'ong' ? e.from[0] : -e.from[0]);
+  const long = (e: Edge) => Math.abs(e.to[0] - e.from[0]) + Math.abs(e.to[1] - e.from[1]);
+  return (['orqa', 'ong', 'old', 'chap'] as const).flatMap((side) =>
+    list.filter((e) => e.side === side).sort((a, b) => far(b) - far(a) || long(b) - long(a)).map((e, i) => ({ ...e, id: `${side}${i + 1}` })),
+  );
+}
+/** The cells of the net of its corners that are in the house, `grow` larger. */
+function net(ring: [number, number][], grow: number) {
+  const points = moved(ring, grow);
+  const sorted = (k: 0 | 1) => [...new Set(points.map((p) => p[k]))].sort((a, b) => a - b);
+  const [xs, ys] = [sorted(0), sorted(1)];
+  const inside = (x: number, y: number) =>
+    points.reduce((all, a, i) => {
+      const b = points[(i + 1) % points.length]!;
+      return a[0] === b[0] && a[1] > y !== b[1] > y && x < a[0] ? !all : all;
+    }, false);
+  const full = ys.slice(1).map((y, j) => xs.slice(1).map((x, i) => inside((x + xs[i]!) / 2, (y + ys[j]!) / 2)));
+  return { xs, ys, full };
+}
+function moved(ring: [number, number][], grow: number): [number, number][] {
+  if (!grow) return ring;
+  const out = { orqa: [0, -1], ong: [1, 0], old: [0, 1], chap: [-1, 0] } as const;
+  const list = edgesOf(ring);
+  return ring.map(([x, y], i) => {
+    const [a, b] = [out[list[(i + ring.length - 1) % ring.length]!.side], out[list[i]!.side]];
+    return [x + (a[0] + b[0]) * grow, y + (a[1] + b[1]) * grow];
+  });
+}
+/** Rectangles that lie beside each other and fill the cells for which `want` is true; those by the street first. */
+function filled(ring: [number, number][], grow: number, want = true): Rect[] {
+  const { xs, ys, full } = net(ring, grow);
+  const done: Rect[] = [];
+  let open: Rect[] = [];
+  full.forEach((row, j) => {
+    const now: Rect[] = [];
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] !== want) continue;
+      const a = i;
+      while (row[i + 1] === want) i++;
+      now.push({ x: xs[a]!, y: ys[j]!, w: xs[i + 1]! - xs[a]!, d: ys[j + 1]! - ys[j]! });
+    }
+    const next = now.map((r) => {
+      const over = open.find((q) => q.x === r.x && q.w === r.w);
+      if (!over) return r;
+      open = open.filter((q) => q !== over);
+      return { ...over, d: over.d + r.d };
+    });
+    done.push(...open);
+    open = next;
+  });
+  return [...done, ...open].sort((a, b) => b.y + b.d - a.y - a.d || b.w - a.w);
+}
+/** What is free in the rectangle around the house. */
+export const freeNotches = (ring: [number, number][]): Notch[] => filled(ring, 0, false).map((r) => ({ x1: r.x, x2: r.x + r.w, y1: r.y, y2: r.y + r.d }));
+/** Rectangles in the house that cannot be made larger: together they are the house. */
+function largest(ring: [number, number][], grow: number): Rect[] {
+  const { xs, ys, full } = net(ring, grow);
+  const list: Rect[] = [];
+  const all = (a: number, b: number, c: number, e: number) => a >= 0 && c >= 0 && b <= xs.length - 1 && e <= ys.length - 1 && full.slice(c, e).every((row) => row.slice(a, b).every(Boolean));
+  for (let a = 0; a < xs.length - 1; a++)
+    for (let c = 0; c < ys.length - 1; c++)
+      for (let b = a + 1; b < xs.length && all(a, b, c, c + 1); b++)
+        for (let e = c + 1; e < ys.length && all(a, b, c, e); e++)
+          if (!all(a - 1, b, c, e) && !all(a, b + 1, c, e) && !all(a, b, c - 1, e) && !all(a, b, c, e + 1)) list.push({ x: xs[a]!, y: ys[c]!, w: xs[b]! - xs[a]!, d: ys[e]! - ys[c]! });
+  return list.sort((p, q) => q.w * q.d - p.w * p.d);
+}
 
 /** Pieces of the row towards the yard, by the outer faces. */
-export function wings({ w, notches }: Size): [number, number][] {
+export function wings({ w, notches, ring }: Size): [number, number][] {
+  if (ring) return named(ring).filter((e) => e.side === 'orqa' && e.from[1] === -o).map((e): [number, number] => [e.from[0], e.to[0]]).sort((a, b) => a[0] - b[0]);
   const list: [number, number][] = [];
   let at = -o;
   for (const n of notches) {
@@ -38,6 +133,13 @@ export function wings({ w, notches }: Size): [number, number][] {
 export function outerWalls(size: Size): HouseWall[] {
   const { w, d, notches } = size;
   const h = o / 2;
+  if (size.ring) {
+    const corner = new Map(size.ring.map((p, i, all) => [p.join(), moved(all, -h)[i]!]));
+    return named(size.ring).map((e) => {
+      const [a, b] = [corner.get(e.from.join())!, corner.get(e.to.join())!];
+      return { id: e.id, x1: Math.min(a[0], b[0]), y1: Math.min(a[1], b[1]), x2: Math.max(a[0], b[0]), y2: Math.max(a[1], b[1]), thickness: o, outer: true };
+    });
+  }
   const line = (id: string, x1: number, y1: number, x2: number, y2: number): HouseWall => ({ id, x1, y1, x2, y2, thickness: o, outer: true });
   const back = (x: number) => (notches.find((n) => (x < 0 ? n.x1 === -o : n.x2 === w + o))?.y2 ?? -o) + h;
   const row = wings(size);
@@ -73,8 +175,14 @@ export interface Face {
 }
 /** Where a wall looks. The wall left of a notch looks right, into the notch. */
 export const sideOf = (wall: string): FaceSide =>
-  wall === 'janub' ? 'old' : wall === 'sharq' || wall.endsWith('-chap') ? 'ong' : wall === 'garb' || wall.endsWith('-ong') ? 'chap' : 'orqa';
+  /^(old|orqa|ong|chap)\d/.test(wall) ? (wall.replace(/\d+$/, '') as FaceSide) : wall === 'janub' ? 'old' : wall === 'sharq' || wall.endsWith('-chap') ? 'ong' : wall === 'garb' || wall.endsWith('-ong') ? 'chap' : 'orqa';
 export function faces(house: Size): Face[] {
+  if (house.ring)
+    return named(house.ring).map((e): Face => {
+      const vertical = e.side === 'ong' || e.side === 'chap';
+      const k = vertical ? 1 : 0;
+      return { id: e.id, side: e.side, vertical, at: e.from[vertical ? 0 : 1], out: e.side === 'old' || e.side === 'ong' ? 1 : -1, from: Math.min(e.from[k], e.to[k]), to: Math.max(e.from[k], e.to[k]) };
+    });
   return outerWalls(house).map((wall) => {
     const side = sideOf(wall.id);
     const vertical = side === 'ong' || side === 'chap';
@@ -89,6 +197,12 @@ export function faces(house: Size): Face[] {
 }
 /** The outer face that a window or an entrance is in. */
 export const faceOf = (house: Size, wall: string): Face => faces(house).find((f) => f.id === wall) ?? (faces(house)[0] as Face);
+/** How a face of a free outline ends: [at its lower, at its higher number], `corner` where the house turns outwards, `inner` where inwards. */
+function ends(house: Size, f: Face, corner: number, inner: number): [number, number] {
+  const e = named(house.ring!).find((x) => x.id === f.id)!;
+  const [a, b] = e.side === 'orqa' || e.side === 'ong' ? e.turn : [e.turn[1], e.turn[0]];
+  return [a ? corner : inner, b ? corner : inner];
+}
 /** A band around the house: boxes `more` thick outside its walls, by their corner and size. */
 export const ring = (house: Size, more: number): Rect[] =>
   faces(house).map((f) => {
@@ -100,6 +214,10 @@ export const solids = (house: Size): (Rect & { id: string; vertical: boolean })[
   faces(house).map((f) => {
     const across = f.out > 0 ? f.at - o : f.at;
     const plain = f.id === 'garb' || f.id === 'sharq';
+    if (house.ring) {
+      const [a, b] = f.vertical ? ends(house, f, -o, 0) : ends(house, f, 0, o);
+      return f.vertical ? { id: f.id, vertical: true, x: across, y: f.from - a, w: o, d: f.to - f.from + a + b } : { id: f.id, vertical: false, x: f.from - a, y: across, w: f.to - f.from + a + b, d: o };
+    }
     if (f.vertical) return { id: f.id, vertical: true, x: across, y: f.from + o, w: o, d: f.to - f.from - o - (plain ? o : 0) };
     const [left, right] = f.id.startsWith('kertik') ? [f.from > -o ? o : 0, f.to < house.w + o ? o : 0] : [0, 0];
     return { id: f.id, vertical: false, x: f.from - left, y: across, w: f.to - f.from + left + right, d: o };
@@ -109,6 +227,10 @@ export const parapet = (house: Size, thick: number, more: number): Rect[] =>
   faces(house).map((f) => {
     const across = f.out > 0 ? f.at + more - thick : f.at - more;
     const plain = f.id === 'garb' || f.id === 'sharq';
+    if (house.ring) {
+      const [a, b] = f.vertical ? ends(house, f, more - thick, -more) : ends(house, f, more, thick - more);
+      return f.vertical ? { x: across, y: f.from - a, w: thick, d: f.to - f.from + a + b } : { x: f.from - a, y: across, w: f.to - f.from + a + b, d: thick };
+    }
     if (f.vertical) return { x: across, y: f.from - more + thick, w: thick, d: f.to - f.from + more - thick + (plain ? more - thick : -more) };
     const [left, right] = f.id.startsWith('kertik') ? [f.from > -o, f.to < house.w + o] : [false, false];
     const [a, b] = [left ? f.from - thick + more : f.from - more, right ? f.to + thick - more : f.to + more];
@@ -120,6 +242,7 @@ export const perimeter = (house: Size): number => sum(faces(house).map((f) => f.
 
 /** The house as rectangles that do not cover each other, `grow` larger on every side. The first lies along the street. */
 export function bodies(house: Size, grow = 0): Rect[] {
+  if (house.ring) return filled(house.ring, grow);
   const { w, d, notches } = house;
   const top = notches[0]?.y2 ?? -o;
   const main = { x: -o - grow, y: top - grow, w: w + 2 * o + 2 * grow, d: d + o - top + 2 * grow };
@@ -128,17 +251,30 @@ export function bodies(house: Size, grow = 0): Rect[] {
 export const footprint = (house: Size, grow = 0): number => sum(bodies(house, grow).map((r) => r.w * r.d));
 /** Rectangles as large as they can be: they cover each other. A hipped roof is put together of these. */
 export function spansOf(house: Size, grow = 0): Rect[] {
+  if (house.ring) return largest(house.ring, grow);
   const { d, notches } = house;
   const [main, ...rest] = bodies(house, grow) as [Rect, ...Rect[]];
   return notches.length ? [main, ...rest.map((r) => ({ ...r, d: d + 2 * o + 2 * grow }))] : [main];
 }
 /** Corners of the house one after another, `grow` outside the walls. */
 export function outline(house: Size, grow = 0): [number, number][] {
+  if (house.ring) return moved(house.ring, grow);
   const { w, d, notches } = house;
   const parts = [...wings(house).map(([a, b]) => ({ a: a - grow, b: b + grow, y: -o - grow })), ...notches.map((n) => ({ a: n.x1 > -o ? n.x1 + grow : -o - grow, b: n.x2 < w + o ? n.x2 - grow : w + o + grow, y: n.y2 - grow }))].sort((p, q) => p.a - q.a);
   return [[-o - grow, d + o + grow], ...parts.flatMap((p): [number, number][] => [[p.a, p.y], [p.b, p.y]]), [w + o + grow, d + o + grow]];
 }
 
+/** Where the house is cut for a section: a line across it, and how far it goes inside the walls. A free outline is cut where it is deepest. */
+export function cutOf(house: Size): { x: number; y0: number; y1: number } {
+  if (!house.ring) return { x: house.notches.length ? (wings(house)[0]![0] + wings(house)[0]![1]) / 2 : house.w / 2, y0: 0, y1: house.d };
+  const deep = spansOf(house).sort((a, b) => b.d - a.d || b.w - a.w)[0] as Rect;
+  return { x: deep.x + deep.w / 2, y0: deep.y + o, y1: deep.y + deep.d - o };
+}
+/** The outer face of the wall with the way in: in a free outline it may stand back from the street. */
+export const entryFace = (house: House): number => {
+  const entry = house.floors[0]?.gaps.find((g) => g.kind === 'entry');
+  return entry && house.ring ? entry.y + o / 2 : house.d + o;
+};
 /** Clear width of the row towards the yard, and how much of the full width the notches and their walls take. */
 export const wingsWidth = (house: Size): number => (house.notches.length ? sum(wings(house).map(([a, b]) => b - a - 2 * o)) : house.w);
 export const lostWidth = (house: Size): number => house.w - wingsWidth(house);

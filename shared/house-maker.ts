@@ -10,7 +10,8 @@ import { THING_KINDS } from './yard-things.js';
 import { z } from 'zod';
 import { FIXED, PIECES, lookInput, lookOf, modelOf, type ModelId } from './house-look.js';
 import { readyOf } from './ready-models.js';
-import { outerWalls, type Notch } from './house-shape.js';
+import { freeNotches, outerWalls, type Notch } from './house-shape.js';
+import { FREE_LEAST, FREE_REACH, FREE_SIDES, NoPlan, freeInput, freeShape, normal, type Contact, type FreeSpace, type Span } from './free-plan.js';
 import { outsideInput, slopeOf, type OutsideWish, type RoofKind } from './outside-look.js';
 import { SETBACK, cornersInput, cornersOf, cornersProblem, groundOf, isOwnShape, placeOf } from './plot-shape.js';
 import { entranceInput, fenceInput } from './fence-look.js';
@@ -175,7 +176,7 @@ export const houseInput = z.object({
   size: z.object({ w: z.number().int().min(5000).max(60_000), d: z.number().int().min(5000).max(60_000) }).optional(),
   /** Doors and windows the customer has moved, by their id: the middle from the left wall of the room, the width. `off`: none. */
   gaps: z
-    .record(z.string().max(30), z.object({ at: z.number().int().min(0).max(30_000), width: z.number().int().min(500).max(3000), off: z.boolean(), sill: z.number().int().min(0).max(2100), height: z.number().int().min(450).max(2550), form: z.enum(['togri', 'ark']) }).partial())
+    .record(z.string().max(30), z.object({ at: z.number().int().min(0).max(30_000), width: z.number().int().min(500).max(3000), off: z.boolean(), side: z.enum(FREE_SIDES), sill: z.number().int().min(0).max(2100), height: z.number().int().min(450).max(2550), form: z.enum(['togri', 'ark']) }).partial())
     .refine((r) => Object.keys(r).length <= 60)
     .optional(),
   /** A wall across a room, by the room: the width that is left to it and what the other part becomes. False: no such wall. */
@@ -183,6 +184,8 @@ export const houseInput = z.object({
     .record(z.string().max(20), z.union([z.literal(false), z.object({ at: z.number().int().min(1000).max(12_000), use: z.enum(['bedroom', 'living', 'office', 'storage']) })]))
     .refine((r) => Object.keys(r).length <= 20)
     .optional(),
+  /** Every room by itself, in a place and of a size of its own: then the outline and the walls come from them, and all that is said about rows is not asked. */
+  free: freeInput.optional(),
   look: lookInput.optional(),
   /** What is changed in the style of the outside: roof, walls, colours, veranda. */
   outside: outsideInput.optional(),
@@ -229,7 +232,7 @@ export interface HouseGap {
   /** The top of the window is an arch inside the same opening. */
   arch?: boolean;
   /** The way a door opens: into the room, seen on the drawing. */
-  into?: 'up' | 'down';
+  into?: 'up' | 'down' | 'left' | 'right';
 }
 export interface HouseItem {
   id: string;
@@ -270,6 +273,10 @@ export interface House {
   notches: Notch[];
   /** [smallest, largest] width of a notch, when there is one. */
   notchLimits?: [number, number];
+  /** Corners of a house whose rooms the customer has put where they wanted, by its outer faces; the other ones are made of two rows. */
+  ring?: [number, number][];
+  /** Its inner walls that carry. */
+  spans?: Span[];
   /** Really kept free at the edge of the plot: SETBACK, or less on a narrow plot. */
   setback: number;
   /** The house stands sideways: its long side goes into the plot. */
@@ -335,7 +342,7 @@ export const roomPlan = (input: HouseInput): RoomPlan =>
     const row = (list: Plan[]) => list.map(([id, name, use]): PlannedRoom => ({ id, name, use }));
     return { top: row(top), bottom: row(bottom) };
   });
-export const bedroomCount = (input: HouseInput): number => program(input).flat(2).filter(([, , use]) => use === 'bedroom').length;
+export const bedroomCount = (input: HouseInput): number => input.free ? input.free.rooms.filter((r) => r.use === 'bedroom').length : program(input).flat(2).filter(([, , use]) => use === 'bedroom').length;
 const bath = (n?: number): Plan => [`hammom${n ?? ''}`, n ? `Hammom ${n}` : 'Hammom', 'bathroom'];
 const STAIRS2: Plan = ['zina2', 'Zina', 'stairs'];
 const REST: Plan = ['dam', 'Dam olish xonasi', 'living'];
@@ -721,6 +728,7 @@ function inDoorway(room: HouseSpace, gaps: HouseGap[], t: Spot): boolean {
   const [w, d] = spanOf(t);
   return gaps.some((g) => {
     if (g.kind === 'window') return false;
+    if (g.vertical) return Math.abs(t.y - g.y) < (d + g.width) / 2 && (g.x < room.x + room.w / 2 ? t.x - w / 2 < room.x + g.width : t.x + w / 2 > room.x + room.w - g.width);
     const top = g.y < room.y + room.d / 2;
     return Math.abs(t.x - g.x) < (w + g.width) / 2 && (top ? t.y - d / 2 < room.y + g.width : t.y + d / 2 > room.y + room.d - g.width);
   });
@@ -760,13 +768,44 @@ function corners(room: HouseSpace, gaps: HouseGap[], items: HouseItem[], input: 
   return found;
 }
 
+/** The same in a room with its door in the left or the right wall: everything is turned a quarter with it. */
+function furnishAside(room: HouseSpace, left: boolean, input: HouseInput, place: number, mirrored: boolean): HouseItem[] {
+  const list = furnish({ ...room, x: 0, y: 0, w: room.d, d: room.w }, true, input, place, mirrored);
+  return list.map((t) => ({
+    ...t,
+    x: left ? room.x + room.w - t.y : room.x + t.y,
+    y: left ? room.y + t.x : room.y + room.d - t.x,
+    turn: ((t.turn + (left ? 90 : 270)) % 360) as HouseItem['turn'],
+  }));
+}
+const HIGH: ReadonlySet<string> = new Set(['wardrobe', 'bookshelf', 'fridge']);
+/** In a room of any size and with windows in any wall: the arrangement of which the most can stay. */
+function bestOf(room: HouseSpace, gaps: HouseGap[], tries: HouseItem[][]): HouseItem[] {
+  const dark = (t: HouseItem) => {
+    const [w, d] = spanOf(t);
+    return HIGH.has(t.type) && gaps.some((g) => g.kind === 'window' && (g.vertical ? Math.abs(g.x - t.x) < w / 2 + 500 && Math.abs(g.y - t.y) < (g.width + d) / 2 : Math.abs(g.y - t.y) < d / 2 + 500 && Math.abs(g.x - t.x) < (g.width + w) / 2));
+  };
+  const kept = tries.map((list) => {
+    const stay: HouseItem[] = [];
+    for (const t of list) {
+      const small = t.type === 'chair' || t.type === 'tv' || t.type === 'officechair';
+      const alone = ['rug', 'tv'].includes(t.type) || !stay.some((k) => k.type !== 'rug' && k.type !== 'tv' && overlap(k, t, small ? 160 : 40));
+      if (FIXED.has(t.type) || (mayStand(room, gaps, t) && !dark(t) && alone)) stay.push(t);
+    }
+    // No chairs without their table, no night tables without the bed.
+    return stay.filter((t) => Object.entries(WITH).every(([main, own]) => own !== t.type || stay.some((k) => k.type === main)));
+  });
+  return kept.reduce((best, list) => (list.length > best.length ? list : best));
+}
 /** The furniture of a room: an arrangement that leaves the doors free, then what the customer has moved, changed or added. */
 function arranged(room: HouseSpace, upper: boolean, gaps: HouseGap[], input: HouseInput): HouseItem[] {
   const { place = 0, pieces = {} } = input.look?.rooms?.[room.id] ?? {};
   const door = gaps.find((g) => g.kind === 'door');
-  const mirrored = !!door && door.x > room.x + room.w / 2;
-  const tries = [place, ...[0, 1, 2].filter((p) => p !== place)].flatMap((p) => [furnish(room, upper, input, p, mirrored), ...(p === place ? [furnish(room, upper, input, p, !mirrored)] : [])]);
-  const free = tries.find((list) => !list.some((t) => inDoorway(room, gaps, t))) ?? tries[0]!.filter((t) => !inDoorway(room, gaps, t));
+  const aside = door?.vertical === true;
+  const mirrored = !!door && (aside ? door.y > room.y + room.d / 2 : door.x > room.x + room.w / 2);
+  const make = (p: number, over: boolean) => (aside ? furnishAside(room, door!.x < room.x + room.w / 2, input, p, over) : furnish(room, upper, input, p, over));
+  const tries = [place, ...[0, 1, 2].filter((p) => p !== place)].flatMap((p) => [make(p, mirrored), ...(p === place || input.free ? [make(p, !mirrored)] : [])]);
+  const free = input.free ? bestOf(room, gaps, tries) : (tries.find((list) => !list.some((t) => inDoorway(room, gaps, t))) ?? tries[0]!.filter((t) => !inDoorway(room, gaps, t)));
   const items = free.map((t): HouseItem => {
     const model = modelOf(input, t.type);
     return { ...t, ...(model && { model }) };
@@ -851,9 +890,207 @@ export const MOST_WINDOWS = 4;
 export const widthRange = (gap: Pick<HouseGap, 'kind'>, room: HouseSpace): [number, number] =>
   gap.kind === 'window' ? [600, Math.min(3000, Math.floor((room.w - 400) / 100) * 100)] : gap.kind === 'entry' ? [900, 1200] : [room.use === 'bathroom' || room.use === 'storage' ? 700 : 800, 1000];
 
+/** What is said of a house that cannot be built so, in words for the customer. */
+export function freeProblem(input: HouseInput): string | null {
+  try {
+    return input.free && !freeBuilt(input) ? 'Uy bu yerga sig‘maydi' : null;
+  } catch (e) {
+    if (e instanceof NoPlan) return e.message;
+    throw e;
+  }
+}
+const SIDE_WALL = { orqa: false, old: false, chap: true, ong: true } as const;
+const SMALL_DOOR = { bathroom: 700, storage: 800, hallway: 1000 } as Partial<Record<RoomUse, number>>;
+/** Through which room one may come into another: the lower the better. */
+const THROUGH: Partial<Record<RoomUse, number>> = { hallway: 0, living: 4, kitchen: 5, office: 7, bedroom: 9 };
+/** A house whose rooms stand where the customer has put them. */
+function freeBuilt(input: HouseInput): House | null {
+  const list = normal(input.free!.rooms);
+  const flights = list.filter((r) => r.use === 'stairs');
+  const no = (why: string): never => {
+    throw new NoPlan(why);
+  };
+  if (new Set(list.map((r) => r.id)).size !== list.length) no('Ikki xona bir xil nomlangan');
+  if (list.some((r) => r.level >= input.storeys) || new Set(list.map((r) => r.level)).size !== input.storeys) no('Har qavatda xona bo‘lsin');
+  if (!list.some((r) => r.id === 'kirish' && r.use === 'hallway' && r.level === 0)) no('Uyga kirish xonasi kerak');
+  if (input.storeys === 2) {
+    const [a, b] = [flights.find((r) => r.id === 'zina'), flights.find((r) => r.id === 'zina2')];
+    if (flights.length !== 2 || !a || !b || a.x !== b.x || a.y !== b.y || a.w !== b.w || a.d !== b.d) no('Zina ikki qavatda bitta joyda turadi');
+  } else if (flights.length) no('Bir qavatli uyga zina kerak emas');
+  const shape = freeShape(list);
+  const tall = tallOf(input.ceiling ?? CEILING);
+  for (const room of shape.floors.flatMap((f) => f.rooms)) {
+    const [thin, long] = [Math.min(room.w, room.d), Math.max(room.w, room.d)];
+    const least = FREE_LEAST[room.use];
+    if (thin < least[0] - 1 || long < least[1] - 1) no(`${room.name} juda kichik: kamida ${(least[0] / 1000).toString().replace('.', ',')} × ${(least[1] / 1000).toString().replace('.', ',')} m kerak`);
+    if (thin > FREE_REACH) no(`${room.name} juda keng: tomni ko‘tarish uchun 5,2 m dan keng xonaga ichki devor kerak`);
+    if (room.use === 'stairs') {
+      const below = room.contacts.filter((c) => c.side === 'old');
+      const beside = shape.floors.flatMap((f) => f.rooms).find((r) => r.id === below[0]?.beside);
+      if (below.length !== 1 || beside?.use !== 'hallway') no('Zina yo‘lakka ochilishi kerak: uning ko‘cha tomonida yo‘lak tursin');
+      if (room.w < 2 * STAIR.width + STAIR.gap || room.d < STAIR.landing + (tall.perFlight - 1) * STAIR.going + 1) no('Zina uchun joy yetmaydi');
+    }
+  }
+  const { ring, w, d, spans } = shape;
+  const [outerW, outerD] = [w + 2 * WALL.outer, d + 2 * WALL.outer];
+  const notches = freeNotches(ring);
+  // A veranda goes along a straight front.
+  const straight = !notches.some((n) => n.y2 > d);
+  const porch = straight && frontOf({ input }).porch ? (input.outside?.porch ? input.outside.porch.depth : PORCH) : 0;
+  const [W, D] = [input.plotWidth * 1000, input.plotLength * 1000];
+  const spot = [SETBACK, LEAST_SETBACK].flatMap((setback) => {
+    const [along, across] = [outerW <= W - 2 * setback && outerD + porch <= D - 2 * setback, outerD + porch <= W - 2 * setback && outerW <= D - 2 * setback];
+    return along || across ? [{ setback, sideways: across && (!along || input.turned === true) }] : [];
+  })[0];
+  if (!spot) return null;
+  const { setback, sideways } = spot;
+  const [freeW, freeD] = (sideways ? [D, W] : [W, D]).map((x) => Math.floor((x - 2 * setback) / 100) * 100) as [number, number];
+  const limits: House['limits'] = { w: [Math.min(outerW, 5000), Math.max(outerW, freeW)], d: [Math.min(outerD, 5000), Math.max(outerD, freeD - porch)] };
+  const outer = outerWalls({ w, d, notches, ring });
+  /** The outer wall on this side of a room. */
+  const outside = (room: FreeSpace, c: Contact): string => {
+    const upright = SIDE_WALL[c.side];
+    const middle = (c.from + c.to) / 2;
+    return outer.find((x) => x.id.startsWith(c.side) && (upright ? x.y1 < middle && x.y2 > middle && Math.abs(x.x1 - (c.side === 'ong' ? room.x + room.w + WALL.outer / 2 : room.x - WALL.outer / 2)) < 2 : x.x1 < middle && x.x2 > middle && Math.abs(x.y1 - (c.side === 'old' ? room.y + room.d + WALL.outer / 2 : room.y - WALL.outer / 2)) < 2))!.id;
+  };
+  const floors = shape.floors.map((f, level): HouseFloor => {
+    const rooms = f.rooms.map(({ contacts: _, ...r }): HouseSpace => r);
+    const gaps: HouseGap[] = [];
+    const walls: HouseWall[] = [...outer, ...f.walls];
+    /** An opening in this piece of the wall of a room, where the customer wants it, else `at`. */
+    const put = (room: FreeSpace, c: Contact, id: string, kind: HouseGap['kind'], width: number, sill: number, height: number, at: number, edge = 100): HouseGap | null => {
+      const upright = SIDE_WALL[c.side];
+      const [own, start] = [input.gaps?.[id], upright ? room.y : room.x];
+      if (own?.off && kind === 'window') return null;
+      const most = Math.floor((c.to - c.from - 2 * edge) / 10) * 10;
+      const range: [number, number] = kind === 'window' ? [Math.min(600, most), Math.min(3000, most)] : kind === 'entry' ? [900, 1200] : [room.use === 'bathroom' || room.use === 'storage' ? 700 : 800, 1000];
+      const wide = clamp(own?.width ?? width, [range[0], Math.min(range[1], most)]);
+      if (wide < (kind === 'window' ? 450 : range[0])) return null;
+      const mine = !own?.side || own.side === c.side;
+      const middle = round(clamp(own?.at === undefined || !mine ? at : start + own.at, [c.from + edge + wide / 2, c.to - edge - wide / 2]));
+      const wall = c.beside === null ? outside(room, c) : c.wall;
+      const across = c.beside !== null ? c.at : c.side === 'old' ? room.y + room.d + WALL.outer / 2 : c.side === 'orqa' ? room.y - WALL.outer / 2 : c.side === 'ong' ? room.x + room.w + WALL.outer / 2 : room.x - WALL.outer / 2;
+      const gap: HouseGap = { id, kind, wall, x: upright ? across : middle, y: upright ? middle : across, width: wide, sill, height, vertical: upright, ...(kind !== 'window' && { into: ({ old: 'up', orqa: 'down', chap: 'right', ong: 'left' } as const)[c.side] }) };
+      if (kind !== 'window') return gap;
+      const top = windowTop(input);
+      const high = clamp(own?.height ?? height, [450, top]);
+      return { ...gap, height: high, sill: clamp(own?.sill ?? Math.min(sill, top - high), [0, top - high]), ...(own?.form === 'ark' && { arch: true }) };
+    };
+    const long = (c: Contact) => c.to - c.from;
+    // The way in: every room gets a door from one that can be reached already.
+    const reached = new Set([level ? 'zina2' : 'kirish']);
+    const doorWide = (r: FreeSpace) => SMALL_DOOR[r.use] ?? 900;
+    while (reached.size < f.rooms.length) {
+      let best: { cost: number; room: FreeSpace; c: Contact } | null = null;
+      for (const room of f.rooms) {
+        if (reached.has(room.id)) continue;
+        const own = input.gaps?.[`${room.id}-eshik`];
+        for (const c of room.contacts) {
+          if (!c.beside || !reached.has(c.beside)) continue;
+          const from = f.rooms.find((r) => r.id === c.beside)!;
+          const flight = from.use === 'stairs' || room.use === 'stairs';
+          // One goes from the stairs, and to them, only over their open side.
+          if (flight && (from.use === 'stairs' ? c.side !== 'orqa' || room.use !== 'hallway' : c.side !== 'old')) continue;
+          const through = flight ? 0 : THROUGH[from.use];
+          if (through === undefined || (!flight && long(c) < (room.use === 'bathroom' || room.use === 'storage' ? 700 : 800) + 200)) continue;
+          const start = SIDE_WALL[c.side] ? room.y : room.x;
+          const asked = own?.side === c.side && (own.at === undefined || (start + own.at >= c.from - 50 && start + own.at <= c.to + 50));
+          const cost = through * 10 + (room.use === 'hallway' || flight ? 0 : 3) + (room.use === 'bathroom' && from.use !== 'hallway' ? 30 : 0) + (SIDE_WALL[c.side] ? 1 : 0) - (asked ? 200 : 0) - long(c) / 1e5;
+          if (!best || cost < best.cost) best = { cost, room, c };
+        }
+      }
+      if (!best) return no(`${f.rooms.find((r) => !reached.has(r.id))!.name}ga kirib bo‘lmaydi: u yo‘lakka yoki yashash xonasiga tegib tursin`);
+      let { room, c } = best;
+      reached.add(room.id);
+      // The door between the entrance and the passage belongs to the entrance.
+      const entrance = room.use === 'hallway' && room.id !== 'kirish' && c.beside === 'kirish' ? f.rooms.find((r) => r.id === 'kirish') : undefined;
+      const own = entrance?.contacts.find((x) => x.beside === room.id && long(x) >= 1000);
+      if (entrance && own && !f.rooms.some((r) => r.use === 'hallway' && r !== room && r !== entrance && reached.has(r.id))) [room, c] = [entrance, own];
+      if (room.use === 'stairs' || f.rooms.find((r) => r.id === c.beside)!.use === 'stairs') continue;
+      const width = Math.min(doorWide(room), Math.floor((long(c) - 200) / 10) * 10);
+      const door = put(room, c, `${room.id}-eshik`, 'door', width, 0, 2100, c.from + 150 + width / 2);
+      if (!door) return no(`${room.name}ga eshik sig‘maydi`);
+      gaps.push(door);
+    }
+    for (const room of f.rooms) {
+      const open = room.contacts.filter((c) => c.beside === null).sort((a, b) => long(b) - long(a));
+      if (room.id === 'kirish') {
+        const front = open.find((c) => c.side === 'old' && long(c) >= 1200);
+        const door = front && put(room, front, 'kirish-tashqi', 'entry', 1000, 0, 2100, (front.from + front.to) / 2);
+        if (!door) return no('Kirish xonasi ko‘cha tomonga qarab tursin: eshik o‘sha devorda bo‘ladi');
+        gaps.push(door);
+        continue;
+      }
+      if (room.use === 'hallway') {
+        // Daylight from every end of a passage.
+        open.filter((c) => long(c) >= 1100).forEach((c, i) => {
+          const passage = room.id.startsWith('yolak');
+          const width = Math.min(SIDE_WALL[c.side] || !passage ? 900 : 1500, Math.floor((long(c) - 300) / 100) * 100);
+          const window = put(room, c, passage ? `yolak-${c.side}${i + 1}` : `${room.id}-deraza${i ? i + 1 : ''}`, 'window', width, 900, 1500, (c.from + c.to) / 2);
+          if (window) gaps.push(window);
+        });
+        continue;
+      }
+      const small = room.use === 'bathroom' || room.use === 'storage';
+      const landing = room.id === 'zina';
+      const usual = (c: Contact) => (small ? 600 : room.use === 'stairs' ? 900 : Math.min(windowOf(SIDE_WALL[c.side] ? room.d : room.w, SIDE_WALL[c.side] ? room.w : room.d), Math.floor((long(c) - 400) / 100) * 100));
+      const fits = open.filter((c) => long(c) >= 900 && !(room.use === 'stairs' && c.side !== 'orqa'));
+      const mine: HouseGap[] = [];
+      for (let n = 1; n <= MOST_WINDOWS; n++) {
+        const id = `${room.id}-deraza${n > 1 ? n : ''}`;
+        const own = input.gaps?.[id];
+        if (n > 1 && (!own || own.off)) continue;
+        const start = (c: Contact) => (SIDE_WALL[c.side] ? room.y : room.x);
+        const on = fits.filter((c) => c.side === own?.side);
+        const c = on.find((x) => own?.at !== undefined && start(x) + own.at >= x.from && start(x) + own.at <= x.to) ?? on[0] ?? (n > 1 && mine[0] ? fits.find((x) => outside(room, x) === mine[0]!.wall) : fits[0]);
+        if (!c) continue;
+        const was = mine[0];
+        const window = put(room, c, id, 'window', n > 1 ? 900 : usual(c), landing ? 1800 : small ? 1500 : (was?.sill ?? 900), small || landing ? 600 : (was?.height ?? 1500), (c.from + c.to) / 2);
+        const along = (g: HouseGap) => (g.vertical ? g.y : g.x);
+        if (window && mine.every((g) => g.wall !== window.wall || Math.abs(along(g) - along(window)) >= (g.width + window.width) / 2 + 120)) mine.push(window);
+      }
+      if (!small && room.use !== 'stairs' && !mine.length) no(`${room.name}da deraza bo‘lmay qoladi: uning bir tomoni ko‘chaga yoki hovliga chiqsin`);
+      gaps.push(...mine);
+    }
+    const items = rooms.flatMap((room) => {
+      const own = gaps.filter((g) => g.id.startsWith(`${room.id}-`));
+      if (room.id.startsWith('yolak')) {
+        if (lookOf(input, room).rug === 'yoq' || Math.max(room.w, room.d) < 3000) return [];
+        const along = room.w >= room.d;
+        return [{ id: `${room.id}-rug-0`, type: 'rug', x: Math.round(room.x + room.w / 2), y: Math.round(room.y + room.d / 2), w: Math.max(room.w, room.d) - 1800, d: Math.min(800, Math.min(room.w, room.d) - 300), turn: along ? 0 : 90 } satisfies HouseItem];
+      }
+      const door = own.find((g) => g.kind === 'door');
+      return arranged(room, room.use === 'stairs' || !door || door.y > room.y + room.d / 2, own, input);
+    });
+    return { rooms, walls, gaps, items };
+  });
+  const { roof: kind } = frontOf({ input });
+  const own = input.outside?.roof;
+  const notched = notches.length > 0;
+  const shown: RoofKind = notched && !own?.kind && kind === 'gable' ? 'hip' : kind;
+  // In a narrow court the eaves of both sides leave the sky between them.
+  const eaves = Math.min(own?.eaves ?? EAVES, notched ? 700 : 2000);
+  const slope = slopeOf(shown, own);
+  const house: House = {
+    input, tall, w, d, outerW, outerD, limits, notches, ring, spans, setback, sideways, porch, floors,
+    roof: shown === 'flat' ? { kind: 'flat', height: own?.parapet ?? 600, eaves: 0, slope: 0 } : { kind: shown, height: 1000, eaves, slope, free: true },
+  };
+  const formed = shown === 'flat' ? null : roofShape(house);
+  return formed ? { ...house, roof: { ...house.roof, height: Math.round(formed.height), slope: formed.slope } } : house;
+}
+
 /** Null: a house like this does not fit the plot, even with the smallest rooms. */
 export function makeHouse(input: HouseInput): House | null {
   if (input.room) return roomAlone(input, input.room);
+  if (input.free) {
+    try {
+      const own = freeBuilt(input);
+      return own && (!isOwnShape(input) || (!cornersProblem(cornersOf(input)) && placeOf(own).fits)) ? own : null;
+    } catch (e) {
+      if (e instanceof NoPlan) return null;
+      throw e;
+    }
+  }
   const house = built(input);
   if (!house || !isOwnShape(input)) return house;
   if (cornersProblem(cornersOf(input))) return null;
