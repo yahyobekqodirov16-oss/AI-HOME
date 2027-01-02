@@ -465,6 +465,8 @@ export interface CatalogOrder extends HouseCatalogInput {
   status: 'navbatda' | 'chizilmoqda' | 'yuborildi' | 'xato';
   pictures: number;
   drawn: number;
+  /** The finished PDF can be opened in the app. */
+  file: boolean;
   createdAt: string;
 }
 export const ORDER_STATUS_NAMES: Record<CatalogOrder['status'], string> = {

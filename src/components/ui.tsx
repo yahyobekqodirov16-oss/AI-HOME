@@ -1,9 +1,8 @@
-import { Box, ChevronRight, House, Info, LayoutGrid, MessageCircle, Tag, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Info, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button, Spinner } from './Button.js';
-import { AskAi } from './AskAi.js';
 import { FullscreenButton } from './FullscreenButton.js';
 
 /** One screen: a title, content, and at most one main action that stays at the bottom. */
@@ -17,7 +16,7 @@ export function Page({
   title?: string;
   about?: string;
   action?: ReactNode;
-  /** The main screens show the way to each other. */
+  /** One of the lists people come to first. */
   tabs?: boolean;
   children: ReactNode;
 }) {
@@ -29,7 +28,6 @@ export function Page({
             <div className="between">
               <h1>{title}</h1>
               <span className="title-buttons">
-                {!tabs && <AskAi />}
                 <FullscreenButton />
               </span>
             </div>
@@ -39,28 +37,7 @@ export function Page({
         {children}
       </main>
       {action && <div className="action">{action}</div>}
-      {tabs && <Tabs />}
     </div>
-  );
-}
-
-export const TABS = [
-  ['/', 'Bosh sahifa', House],
-  ['/house', 'Loyiham', Box],
-  ['/chat', 'AI chat', MessageCircle],
-  ['/materials', 'Narxlar', Tag],
-  ['/tools', 'Yana', LayoutGrid],
-] as const;
-function Tabs() {
-  return (
-    <nav className="tabs" aria-label="Asosiy bo‘limlar">
-      {TABS.map(([to, name, Icon]) => (
-        <NavLink key={to} to={to} end replace state={{ tab: true }}>
-          <Icon size={24} aria-hidden="true" />
-          {name}
-        </NavLink>
-      ))}
-    </nav>
   );
 }
 

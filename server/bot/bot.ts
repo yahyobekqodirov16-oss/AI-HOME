@@ -12,6 +12,7 @@ import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { addPhoto, clearPhotos, findProject, photoProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
 import { addVideo } from '../services/stories.js';
+import type { SentFile } from '../services/orders.js';
 import { takeQuota } from '../services/usage.js';
 import { confirmLogin, loginChoices } from '../services/web-login.js';
 import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
@@ -24,7 +25,8 @@ export interface AppBot {
   username(): Promise<string>;
   /** `picture`: the 3D view as the customer saw it, a JPEG data address. */
   sendCatalog(chatId: number, project: Project, picture?: string): Promise<void>;
-  sendHouse(chatId: number, house: House, pdf: Buffer, part: CatalogPart): Promise<void>;
+  /** Gives back where Telegram keeps the file. */
+  sendHouse(chatId: number, house: House, pdf: Buffer, part: CatalogPart): Promise<SentFile | null>;
   /** Tells every admin that a customer asked for a call. */
   notifyLead(project: Project | null, lead: { phone: string; note: string }): Promise<void>;
   notifyAdmins(text: string): Promise<void>;
@@ -313,9 +315,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     `Hammom: ${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}, ${LEVEL_NAMES[input.level].toLowerCase()}, ${input.city}\n` +
     `${totalName(result.levels[input.level])}: ${formatRange(result.levels[input.level].total)}`;
 
-  async function sendPdf(chatId: number, pdf: Buffer, name: string, caption: string): Promise<void> {
+  async function sendPdf(chatId: number, pdf: Buffer, name: string, caption: string): Promise<SentFile | null> {
     try {
-      await bot.api.sendDocument(chatId, new InputFile(pdf, name), { caption });
+      const { document } = await bot.api.sendDocument(chatId, new InputFile(pdf, name), { caption });
+      return document ? { id: document.file_id, size: document.file_size ?? pdf.length } : null;
     } catch (error) {
       if (error instanceof GrammyError && (error.error_code === 403 || error.error_code === 400)) {
         throw ApiError.conflict('bot_blocked', 'Bot sizga yoza olmadi. Botni ochib /start bosing va qayta urinib ko‘ring.');
@@ -359,7 +362,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
         : part === 'hovli'
           ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
           : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedroomCount(house.input)} yotoqxona`, 'uy-loyihasi.pdf'];
-      await sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
+      return sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
     },
   };
 }

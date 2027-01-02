@@ -46,10 +46,9 @@ function Frame({ onClose }: { onClose: (last: string) => void }) {
   useEffect(() => {
     if (leaves) close();
   }, [leaves, close]);
-  useEffect(() => {
-    setInnerBack(back);
-    return () => setInnerBack(null);
-  }, [back]);
+  const latest = useRef(back);
+  latest.current = back;
+  useEffect(() => setInnerBack(() => latest.current()), []);
   useLayoutEffect(() => {
     const before = document.activeElement;
     frame.current?.focus({ preventScroll: true });

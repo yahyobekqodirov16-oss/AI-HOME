@@ -244,6 +244,9 @@ export const catalogOrders = pgTable(
     status: orderStatusEnum('status').notNull().default('navbatda'),
     /** How often its PDF was made and sent. */
     tries: integer('tries').notNull().default(0),
+    /** The finished PDF, which stays with Telegram: the app shows it from there. */
+    fileId: text('file_id'),
+    fileSize: integer('file_size'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -7,11 +7,16 @@ export function panelAddress(search: string): string | null {
 }
 
 /** What Telegram's back button does while such a section is open. */
-let back: (() => void) | null = null;
+const backs: (() => void)[] = [];
 const listeners = new Set<() => void>();
-export function setInnerBack(next: (() => void) | null): void {
-  back = next;
+/** What was opened last goes first. Gives back how to take it away. */
+export function setInnerBack(back: () => void): () => void {
+  backs.push(back);
   listeners.forEach((f) => f());
+  return () => {
+    backs.splice(backs.indexOf(back), 1);
+    listeners.forEach((f) => f());
+  };
 }
 export const useInnerBack = () =>
   useSyncExternalStore(
@@ -19,5 +24,5 @@ export const useInnerBack = () =>
       listeners.add(f);
       return () => listeners.delete(f);
     },
-    () => back,
+    () => backs.at(-1) ?? null,
   );

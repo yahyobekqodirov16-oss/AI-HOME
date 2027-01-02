@@ -1,21 +1,24 @@
 @import '@fontsource-variable/onest';
 
-/* Warm paper, white cards and one orange, as on the customer's pictures (uslub-namuna). --brand fills, --accent writes. */
+/* The brandbook: Rishton teal, porcelain and white; --kiln (terracotta) only for decoration, never for text. --brand fills, --accent writes. */
 :root {
   color-scheme: light;
-  --bg: #f8f7f3;
+  --bg: #eef3f3;
   --surface: #ffffff;
-  --field: #f1efe9;
-  --line: #e3e0d8;
-  --ink: #1b1a18;
-  --muted: #66625b;
-  --brand: #c9532a;
-  --brand-pressed: #a94220;
-  --brand-soft: #fbe9e1;
-  --accent: #b04520;
+  --field: #edf2f2;
+  --line: #dae3e4;
+  --ink: #12282d;
+  --muted: #566b71;
+  --brand: #0b6e7f;
+  --brand-pressed: #085663;
+  --brand-soft: #dceff1;
+  --accent: #0b6e7f;
   --on-brand: #ffffff;
-  --star: #ea7f1e;
-  --shadow: 0 1px 2px rgb(60 45 30 / 5%), 0 4px 14px rgb(60 45 30 / 6%);
+  --kiln: #c45e30;
+  --chat-out: #dbeef1;
+  --scrim: rgb(11 27 31 / 50%);
+  --star: #c45e30;
+  --shadow: 0 1px 2px rgb(10 26 31 / 5%), 0 4px 14px rgb(10 26 31 / 6%);
   --error: #b3222f;
   --error-soft: #fbe8e9;
   --warn: #8a4508;
@@ -23,8 +26,8 @@
   --ok: #1d7147;
   --ok-soft: #e1f2e8;
   /* Drawings: paper and its grid, walls, window glass, ground. */
-  --sheet: #fdfdfb;
-  --grid: #e9edf1;
+  --sheet: #fbfdfd;
+  --grid: #e4ecec;
   --wall: #5d6b78;
   --glass: #cfe3ee;
   --ground: #e9eee3;
@@ -34,9 +37,9 @@
   --room-bedroom: #e9eefb;
   --room-bathroom: #dcf1f2;
   --room-office: #eae7f7;
-  --room-storage: #ece9e2;
-  --room-hallway: #f6f4ef;
-  --road: #d9d7d2;
+  --room-storage: #e6ebeb;
+  --room-hallway: #f2f6f6;
+  --road: #d3dadb;
   --screen: var(--tg-viewport-stable-height, 100vh);
   /* In full screen Telegram's own buttons lie over the top of the page. */
   --inset: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
@@ -45,18 +48,21 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #161412;
-  --surface: #211e1b;
-  --field: #2d2925;
-  --line: #3b3631;
-  --ink: #f5f1ea;
-  --muted: #b3aba0;
-  --brand: #cb562d;
-  --brand-pressed: #e0683d;
-  --brand-soft: #42261a;
-  --accent: #ff9b72;
-  --on-brand: #ffffff;
-  --star: #ff9f43;
+  --bg: #0c1719;
+  --surface: #152528;
+  --field: #20353a;
+  --line: #2c4349;
+  --ink: #e9f2f2;
+  --muted: #9fb4b9;
+  --brand: #45b5c6;
+  --brand-pressed: #2f9cad;
+  --brand-soft: #17383f;
+  --accent: #45b5c6;
+  --on-brand: #06262c;
+  --kiln: #e88a5e;
+  --chat-out: #1b4a4f;
+  --scrim: rgb(0 0 0 / 60%);
+  --star: #e88a5e;
   --shadow: 0 1px 2px rgb(0 0 0 / 30%);
   --error: #ff8d92;
   --error-soft: #41191d;
@@ -64,8 +70,8 @@
   --warn-soft: #3d2811;
   --ok: #6dd39f;
   --ok-soft: #143526;
-  --sheet: #1c1a18;
-  --grid: #2a2825;
+  --sheet: #122023;
+  --grid: #1d3034;
   --wall: #a4b0bb;
   --glass: #35505f;
   --ground: #1f2a1c;
@@ -74,9 +80,9 @@
   --room-bedroom: #212a40;
   --room-bathroom: #17363a;
   --room-office: #2d2842;
-  --room-storage: #2d2a26;
-  --room-hallway: #24211f;
-  --road: #37342f;
+  --room-storage: #26363a;
+  --room-hallway: #1a2a2e;
+  --road: #33454a;
 }
 html,
 body {
@@ -328,8 +334,9 @@ details[open] > summary .chevron {
   font-size: 15px;
 }
 .segments button[aria-pressed='true'] {
-  background: var(--brand);
-  color: var(--on-brand);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(10 26 31 / 16%);
+  color: var(--accent);
   font-weight: 600;
 }
 .plain-button {
@@ -539,8 +546,7 @@ details[open] > summary .chevron {
   background: var(--brand-pressed);
 }
 .button.soft {
-  border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--brand-soft);
   color: var(--accent);
 }
 .button.text {
@@ -621,32 +627,6 @@ button.notice .chevron {
 }
 
 /* Main screens */
-.tabs {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-}
-.app .tabs a {
-  display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 4px 0;
-  border-radius: 12px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  text-decoration: none;
-}
-.app .tabs a.active {
-  color: var(--ink);
-  font-weight: 600;
-}
 .logo {
   display: flex;
   align-items: center;
@@ -1017,6 +997,9 @@ video.photo {
   background: none;
   color: var(--ink);
   font: inherit;
+}
+.app .search input:focus-visible {
+  outline: 0;
 }
 .search:focus-within {
   outline: 2px solid var(--brand);
@@ -1687,19 +1670,19 @@ progress.wide::-moz-progress-bar {
 
 /* The plot keeps its natural colours in the dark too, so what is written on it stays dark. */
 .on-plot {
-  color: #1f1a16;
-  --ink: #1f1a16;
-  --wall: #6b5f55;
-  --sheet: #fffdf9;
-  --muted: #6d645b;
-  --brand-soft: #fbe9e1;
+  color: #12282d;
+  --ink: #12282d;
+  --wall: #566b71;
+  --sheet: #fbfdfd;
+  --muted: #566b71;
+  --brand-soft: #dceff1;
 }
 .on-plot text {
-  fill: #1f1a16;
+  fill: #12282d;
 }
 .editor text.on-ground {
-  fill: #1f1a16;
-  stroke: #fffdf9;
+  fill: #12282d;
+  stroke: #fbfdfd;
   stroke-width: 0.22em;
   stroke-linejoin: round;
   paint-order: stroke;
@@ -2340,9 +2323,6 @@ progress.wide::-moz-progress-bar {
     color: var(--accent);
     font-weight: 600;
   }
-  .tabs {
-    display: none;
-  }
   .page {
     max-width: 960px;
   }
@@ -2430,7 +2410,7 @@ progress.wide::-moz-progress-bar {
 .hero {
   position: relative;
   display: grid;
-  background: #1c1712;
+  background: #0c2226;
   color: #fff;
 }
 .hero img {
@@ -2580,7 +2560,7 @@ progress.wide::-moz-progress-bar {
 }
 .landing-end {
   padding: clamp(48px, 6vw, 80px) var(--pad) calc(32px + env(safe-area-inset-bottom));
-  background: #1c1712;
+  background: #0c2226;
   color: #fff;
 }
 .landing-end .band-in {
@@ -2598,10 +2578,10 @@ progress.wide::-moz-progress-bar {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  color: #ffb394;
+  color: #7fd0dc;
 }
 .landing-end small {
-  color: #c9bfb3;
+  color: #b6c8cc;
   font-size: 14px;
 }
 @media (min-width: 700px) {
@@ -2665,55 +2645,59 @@ progress.wide::-moz-progress-bar {
   align-items: center;
   gap: 8px;
 }
-.ask-ai {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--surface);
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-/* Over the sections below, which stay at the bottom too. */
-.page.main > .action {
-  bottom: calc(61px + env(safe-area-inset-bottom));
-  padding-bottom: 12px;
-}
 .chat-log {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 .chat-entry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 8px;
+  gap: 10px;
 }
 .chat-entry.men {
   justify-items: end;
 }
 .bubble {
-  max-width: min(88%, 640px);
-  padding: 12px 16px;
-  border-radius: 18px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+/* The AI writes on the page itself, the customer in a bubble. */
 .bubble.ai {
-  justify-self: start;
-  border-bottom-left-radius: 6px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+  max-width: 680px;
 }
 .bubble.men {
-  border-bottom-right-radius: 6px;
-  background: var(--brand-soft);
+  max-width: min(88%, 560px);
+  padding: 10px 16px;
+  border-radius: 18px 18px 6px;
+  background: var(--chat-out);
+}
+.did {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 14px;
+  list-style: none;
+}
+.did li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.did svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ok);
+}
+.working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
 }
 .photo-mark {
   display: flex;
@@ -2798,54 +2782,7 @@ progress.wide::-moz-progress-bar {
   border-radius: 12px;
   object-fit: cover;
 }
-@media (min-width: 900px) {
-  .page.main:has(.chat-log) {
-    max-width: 860px;
-  }
-  .page.main > .action {
-    bottom: 0;
-  }
-  .page:has(.chat-log) > .action {
-    grid-auto-columns: 1fr;
-    justify-content: stretch;
-  }
-}
 
-/* The chat and what opens in it: white cards, navy and blue. */
-:root[data-look='kok'] {
-  --bg: #f3f6fc;
-  --field: #e9eef8;
-  --line: #dbe3f1;
-  --ink: #0f1b33;
-  --muted: #56627a;
-  --brand: #1f5eff;
-  --brand-pressed: #174bd0;
-  --brand-soft: #e3ebff;
-  --accent: #1a50dc;
-  --navy: #14213d;
-  --shadow: 0 1px 2px rgb(15 27 51 / 5%), 0 6px 18px rgb(15 27 51 / 7%);
-  --sheet: #fbfcff;
-  --grid: #e8eef9;
-}
-:root[data-look='kok'][data-theme='dark'] {
-  --bg: #0b1220;
-  --surface: #151f33;
-  --field: #1e2a43;
-  --line: #2b3a58;
-  --ink: #eef3ff;
-  --muted: #a5b2cb;
-  --brand: #2f68f5;
-  --brand-pressed: #4b7dff;
-  --brand-soft: #1b3163;
-  --accent: #8fb1ff;
-  --navy: #2f68f5;
-  --shadow: 0 1px 2px rgb(0 0 0 / 30%);
-  --sheet: #111a2c;
-  --grid: #1b2740;
-}
-:root[data-look='kok'] .button.main {
-  background: var(--navy);
-}
 .chat-hero {
   position: relative;
   display: grid;
@@ -2853,7 +2790,7 @@ progress.wide::-moz-progress-bar {
   min-height: 300px;
   border-radius: 22px;
   overflow: hidden;
-  background: #14213d;
+  background: #0c2226;
   color: #fff;
 }
 .chat-hero img {
@@ -2868,16 +2805,16 @@ progress.wide::-moz-progress-bar {
   display: grid;
   gap: 8px;
   padding: 90px 18px 18px;
-  background: linear-gradient(transparent, rgb(11 20 40 / 88%) 55%);
+  background: linear-gradient(transparent, rgb(8 30 35 / 90%) 55%);
 }
 .app .chat-hero h2 {
   font-size: 22px;
   line-height: 1.25;
 }
-:root[data-look='kok'] .chat-hero .button {
+.app .chat-hero .button {
   margin-top: 6px;
   background: #fff;
-  color: #14213d;
+  color: #0c2226;
 }
 .quick {
   padding-block: 2px;
@@ -2910,7 +2847,7 @@ progress.wide::-moz-progress-bar {
 }
 /* A mouse has nothing to push a row with. */
 @media (hover: hover) and (pointer: fine) {
-  body:not(:has(.chat-panel)) .quick {
+  .quick {
     flex-wrap: wrap;
   }
   .work > .picks {
@@ -2957,8 +2894,21 @@ progress.wide::-moz-progress-bar {
   justify-content: space-between;
   gap: 8px;
 }
+.work-list summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.work-list[open] summary::after {
+  transform: rotate(-135deg);
+}
 .work-list summary {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   min-height: 44px;
   font-weight: 600;
@@ -2970,7 +2920,134 @@ progress.wide::-moz-progress-bar {
   font-size: 15px;
 }
 
-/* A section over the talk. */
+/* The chat is one window: its own head, the talk, the field at the bottom. */
+.chat-page {
+  --head: calc(56px + var(--inset));
+  min-height: calc(var(--screen) - var(--inset));
+  background: var(--bg);
+}
+.chat-page > .page {
+  max-width: 800px;
+  min-height: calc(var(--screen) - var(--head));
+}
+.chat-page > .page > .action {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  border-top: 0;
+}
+.chat-top {
+  position: sticky;
+  top: var(--inset);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.chat-top .logo {
+  flex: 1;
+  min-width: 0;
+}
+.chat-top .round-button,
+.talks-side .round-button {
+  border: 0;
+  background: none;
+}
+.logo svg {
+  flex-shrink: 0;
+}
+@media (max-width: 420px) {
+  .chat-top .logo span {
+    display: none;
+  }
+}
+.done-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  border: 0;
+  background: var(--scrim);
+}
+.talks-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(304px, 86vw);
+  padding: calc(10px + var(--inset)) 12px calc(16px + env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.app .side:focus {
+  outline: none;
+}
+.app .talks-side h2 {
+  margin: 14px 10px 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.side-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font-size: 16px;
+  text-align: left;
+}
+.side-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-row svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.side-row[aria-current='true'] {
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .side-row:hover {
+    background: var(--field);
+  }
+}
+.talks-side .segments {
+  margin: 0 4px;
+}
+.talks-side .muted {
+  margin: 4px 10px 0;
+  font-size: 14px;
+}
+
+/* A larger piece of work over the talk. */
 .chat-panel {
   --panel-screen: calc(var(--screen) - var(--inset) - 57px);
   position: fixed;
@@ -3014,29 +3091,112 @@ progress.wide::-moz-progress-bar {
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
-.chat-panel .tabs {
-  display: none;
-}
-.chat-panel .page.main > .action {
-  bottom: 0;
-}
-body:has(.chat-panel) {
+body:has(:is(.chat-panel, .pdf-view, .scrim)) {
   overflow: hidden;
+}
+@media (min-width: 1100px) {
+  /* The list of talks stays open beside the talk. */
+  .talks-side.stays {
+    z-index: 2;
+    width: 280px;
+  }
+  .chat-page:has(> .talks-side.stays) {
+    padding-left: 280px;
+  }
 }
 /* Wide enough for both: the talk on the left, the work on the right. */
 @media (min-width: 1280px) {
   .chat-panel {
-    --panel-screen: calc(100vh - var(--head) - 57px);
-    inset: var(--head) 0 0 460px;
+    --panel-screen: calc(100vh - 57px);
+    inset: 0 0 0 460px;
     z-index: 4;
-    padding-top: 0;
     border-left: 1px solid var(--line);
   }
-  body:has(.chat-panel) {
+  body:has(.chat-panel):not(:has(:is(.pdf-view, .scrim))) {
     overflow: auto;
   }
-  .app:has(.chat-panel) .page.main:has(.chat-log) {
+  .chat-page:has(.chat-panel) > :is(.page, .chat-top) {
     width: 460px;
     margin-left: 0;
   }
+}
+
+/* A PDF read inside the app. */
+.pdf-view {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--inset);
+  background: var(--bg);
+}
+.app .pdf-view:focus {
+  outline: none;
+}
+.pdf-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 57px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.pdf-top > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pdf-pages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.pdf-pages canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-page {
+  margin: 0 auto 12px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.pdf-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 14px;
+}
+.work .rows {
+  margin: 0 -16px;
+}
+/* The work of the chat has small headings of its own. */
+.app .work h3 {
+  margin: 4px 0 -4px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.agree {
+  border-color: var(--brand);
+}
+
+.work > div > .total {
+  font-weight: 700;
+}
+.work > .concept,
+.work > img {
+  max-height: 340px;
 }

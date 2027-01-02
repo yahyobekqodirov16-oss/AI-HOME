@@ -56,6 +56,9 @@ const progress = async (db: Database, ids: string[]) => {
     : [];
   return new Map(rows.map((r) => [r.id, r]));
 };
+/** A bot can read files of up to 20 MB back from Telegram; a larger catalog is only in the bot's chat. */
+const MOST_BYTES = 20 * 1024 * 1024;
+const canOpen = (row: Pick<Row, 'fileId' | 'fileSize'>): boolean => Boolean(row.fileId) && (row.fileSize ?? 0) <= MOST_BYTES;
 const view = (row: Row, p?: { all: number; left: number }): CatalogOrder => ({
   id: row.id,
   part: row.part,
@@ -63,8 +66,20 @@ const view = (row: Row, p?: { all: number; left: number }): CatalogOrder => ({
   house: row.house,
   pictures: p?.all ?? 0,
   drawn: p ? p.all - p.left : 0,
+  file: canOpen(row),
   createdAt: row.createdAt.toISOString(),
 });
+/** What the customer has ordered so far, the newest first. */
+export async function ownOrders(db: Database, userId: number): Promise<CatalogOrder[]> {
+  const rows = await db.select().from(catalogOrders).where(eq(catalogOrders.userId, userId)).orderBy(desc(catalogOrders.createdAt)).limit(20);
+  const done = await progress(db, rows.map((r) => r.id));
+  return rows.map((r) => view(r, done.get(r.id)));
+}
+/** Where Telegram keeps the PDF of a finished order. */
+export async function orderFile(db: Database, userId: number, id: string): Promise<string | null> {
+  const [row] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), eq(catalogOrders.userId, userId)));
+  return row && canOpen(row) ? row.fileId : null;
+}
 export async function lastOrder(db: Database, userId: number): Promise<CatalogOrder | null> {
   const [row] = await db.select().from(catalogOrders).where(eq(catalogOrders.userId, userId)).orderBy(desc(catalogOrders.createdAt)).limit(1);
   return row ? view(row, (await progress(db, [row.id])).get(row.id)) : null;
@@ -165,8 +180,10 @@ const MAX_TRIES = 4;
 const MOST_MISSING = 0.1;
 /** again: too many pictures are missing, they are drawn once more. */
 export type Finish = 'sent' | 'again' | 'failed' | 'waiting';
+/** A file as Telegram keeps it. */
+export type SentFile = { id: string; size: number };
 /** Makes the PDF of an order whose pictures are ready, gives it to `send`, and forgets the pictures. */
-export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer, part: CatalogScope) => Promise<void>): Promise<Finish> {
+export async function finishOrder(db: Database, id: string, send: (userId: number, house: House, pdf: Buffer, part: CatalogScope) => Promise<SentFile | null>): Promise<Finish> {
   const [order] = await db.select().from(catalogOrders).where(and(eq(catalogOrders.id, id), inArray(catalogOrders.status, [...OPEN])));
   if (!order) return 'waiting';
   const rows = await db.select().from(catalogPictures).where(eq(catalogPictures.orderId, id));
@@ -186,7 +203,8 @@ export async function finishOrder(db: Database, id: string, send: (userId: numbe
   const files = Object.fromEntries(rows.flatMap((r) => (r.data ? [[r.name, r.data]] : [])));
   let status: Row['status'] = 'yuborildi';
   try {
-    await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part), order.part);
+    const file = await send(order.userId, house, await renderHousePdf(house, { files, marks: pictureMarks(house, order.part) }, order.part), order.part);
+    if (file) await db.update(catalogOrders).set({ fileId: file.id, fileSize: file.size }).where(eq(catalogOrders.id, id));
   } catch (error) {
     // The customer blocked the bot, or the numbers do not agree: asking again would not help. Anything else is tried again later, a few times.
     const { code } = error as { code?: string };

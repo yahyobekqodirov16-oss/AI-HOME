@@ -1,8 +1,8 @@
 import type { Content, GenerateContentParameters, GoogleGenAI } from '@google/genai';
 import { describe, expect, it } from 'vitest';
-import { NO_SUM, geminiChat, inventedSums } from '../server/services/chat.js';
+import { NOT_DONE, NO_SUM, claimsWork, geminiChat, inventedSums } from '../server/services/chat.js';
 import { chatTools, type ChatFacts } from '../server/services/chat-tools.js';
-import { chatInput, wishedHouse, type ChatRequest, cardOf } from '../shared/chat.js';
+import { chatInput, cardOf, joinWishes, openSection, wishedHouse, type ChatRequest } from '../shared/chat.js';
 import { DEMO_LABOUR, DEMO_MATERIALS } from '../shared/demo-data.js';
 import type { Offer } from '../shared/domain.js';
 import { bedroomCount, type HouseInput } from '../shared/house-maker.js';
@@ -87,8 +87,44 @@ describe('AI chat', () => {
     expect(cardOf('/start?goal=tashqi', false)).toEqual({ card: 'boshlash', goal: 'tashqi' });
     expect(cardOf('/start?goal=uy', true)).toEqual({ card: 'uy', tab: 'reja' });
     expect(cardOf('/materials/sement', false)).toEqual({ card: 'narx', id: 'sement' });
+    expect(cardOf('/materials', true)).toEqual({ card: 'royxat', list: 'narxlar' });
+    expect(cardOf('/projects/a', false)).toEqual({ card: 'hammom', id: 'a' });
+    expect(cardOf('/ishlar', false)).toEqual({ card: 'ishlar' });
+    expect(cardOf('/pdf/hovli', true)).toEqual({ card: 'pdf', part: 'hovli' });
+    expect(openSection('tayyor-ishlar', false)).toMatchObject({ to: '/ishlar' });
     // These open over the talk.
-    for (const to of ['/start', '/materials', '/new?step=2', '/tools/calc/boyoq?area=30', '/projects/a']) expect(cardOf(to, true), to).toBeNull();
+    for (const to of ['/new?step=2', '/tools/calc/boyoq?area=30', '/projects/a/edit', '/room/oshxona', '/stories']) expect(cardOf(to, true), to).toBeNull();
+  });
+  it('does several pieces of work at once and tells what it did', async () => {
+    const { chat, requests } = model(
+      { call: ['uyni_ozgartir', { yer_eni: 20, yer_uzunligi: 40, qavat: 2 }] },
+      { call: ['uyni_ozgartir', { hovliga_qosh: ['tandir'] }] },
+      { call: ['uyim', { qism: 'umumiy' }] },
+      { call: ['pdf_katalog', { turi: 'chizma' }] },
+      { say: 'Uyni tuzdim, hovliga tandir qo‘shdim.' },
+    );
+    const answer = await chat(asked('uy tuz, tandir qo‘sh, chizmasini ber', { auto: true }), facts);
+    expect(answer.actions).toMatchObject([{ kind: 'uy', wish: { plotWidth: 20, plotLength: 40, storeys: 2, yardAdd: ['tandir'] } }, { kind: 'pdf', what: 'chizma', part: 'uy' }, { kind: 'och' }]);
+    expect(answer.steps).toEqual(['Yerga va me’yorga sig‘ishini tekshirdim', 'Uyingizni ko‘rdim']);
+    // What is looked up after a change is the changed house.
+    expect(plain((requests[3]!.contents as Content[]).at(-1))).toContain('"qavat":2');
+    expect(String(requests[0]!.config?.systemInstruction)).toContain('darhol o\'zing bajar');
+  });
+  it('never says it did what it did not', async () => {
+    expect(claimsWork('Hovliga garaj qo‘shdim.')).toBe(true);
+    expect(claimsWork('Garaj qo‘shsangiz bo‘ladi. Nimani o‘zgartirish kerak?')).toBe(false);
+    const lazy = { say: 'Hovliga garaj qo‘shdim.' };
+    const second = model(lazy, { call: ['uyni_ozgartir', { hovliga_qosh: ['tandir'] }] }, lazy);
+    expect((await second.chat(asked('garaj qo‘sh', { auto: true, house }), facts)).actions).toMatchObject([{ kind: 'uy', goal: 'hovli' }]);
+    expect(await model(lazy, lazy).chat(asked('garaj qo‘sh', { auto: true, house }), facts)).toMatchObject({ text: NOT_DONE, actions: [] });
+  });
+  it('puts things into the yard and takes them out', () => {
+    const own: HouseInput = { ...house, yard: { things: { tandir: { x: 1000, y: 2000 }, hovuz: {} } } };
+    expect(wishedHouse(own, { yardAdd: ['tandir', 'garaj'], yardRemove: ['hovuz'] })!.input.yard!.things).toEqual({ tandir: { x: 1000, y: 2000 }, hovuz: false, garaj: {} });
+    expect(joinWishes({ storeys: 2, yardAdd: ['garaj', 'hovuz'] }, { storeys: 1, yardRemove: ['hovuz'] })).toEqual({ storeys: 1, yardAdd: ['garaj'], yardRemove: ['hovuz'] });
+    const full = chatTools(asked('x', { house: { ...house, plotWidth: 14, plotLength: 18 } }), facts).get('uyni_ozgartir')!.run({ hovliga_qosh: ['molxona', 'hovuz', 'oshxona', 'maydoncha', 'issiqxona', 'garaj', 'tovuqxona'] });
+    expect(plain(full.answer)).toContain('joy yo‘q');
+    expect(full.actions).toBeUndefined();
   });
   it('survives a wrong call', async () => {
     const { chat, requests } = model({ call: ['narx', {}] }, { call: ['yoq', {}] }, { say: 'Aniqroq yozing.' });
