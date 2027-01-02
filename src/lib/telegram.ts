@@ -15,6 +15,8 @@ interface WebApp {
   isFullscreen?: boolean;
   requestFullscreen?(): void;
   exitFullscreen?(): void;
+  /** Bot API 6.2 and newer. */
+  showConfirm?(message: string, answer: (yes: boolean) => void): void;
   isVersionAtLeast?(version: string): boolean;
   onEvent(event: 'themeChanged' | 'fullscreenChanged', handler: () => void): void;
   offEvent(event: 'themeChanged' | 'fullscreenChanged', handler: () => void): void;

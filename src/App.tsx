@@ -7,6 +7,7 @@ import { TopBar } from './components/TopBar.js';
 import { Failed, Loading } from './components/ui.js';
 import { useAsync } from './hooks/useAsync.js';
 import { Trail } from './lib/back.js';
+import { takeBotHouse } from './lib/bot-house.js';
 import { SessionContext } from './lib/session.js';
 import { webApp } from './lib/telegram.js';
 import { keep, kept, onWeb } from './lib/web.js';
@@ -98,6 +99,7 @@ function Inside() {
   const { data, error, reload } = useAsync(async () => {
     if (!web) {
       const user = await api.signIn(webApp()?.initData ?? '');
+      await takeBotHouse();
       return { user, config: await api.config(), guest: false };
     }
     keep('sessionStorage', ENTERED, '1');

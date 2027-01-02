@@ -44,6 +44,16 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 - Har ekrandagi "AI chat" tugmasi qaysi sahifadan kelganini aytadi (`?dan=`). Yangi bo'lim qo'shsangiz, uni `shared/chat.ts` dagi `CHAT_SECTIONS` va `PLACES` ga ham yozing.
 - Birinchi kirishda rozilik so'raladi. Suhbat faqat telefonda saqlanadi, bazada faqat savollar soni turadi. Bir mijozga kuniga 20 savol (`DAILY_CHAT_LIMIT`).
 
+## Telegram bot
+
+Bot ham AI chatdek gaplashadi (`server/bot/talk.ts`). Javobni ilovadagi chat bilan bitta kod beradi (`server/services/talk.ts`), kunlik savol soni ham umumiy.
+
+- **Suhbat**: birinchi savolda rozilik so'raladi. Oxirgi 12 xabar, botda tuzilgan uy va tugmalarning vazifasi `bot_talks` jadvalida turadi. `/yangi` suhbatni o'chiradi, `/maxfiylik` dagi o'chirish hammasini o'chiradi.
+- **Rasm**: hovli, tom, fasad, xona, hammom, farqi yo'q. Birga yuborilgan rasmlarga (4 tagacha) bitta javob keladi, keyingi savollarda ham oxirgi rasm hisobga olinadi. Rasm hammom katalogiga faqat mijoz tugmani bossa qo'shiladi.
+- **Ish suhbatning o'zida**: uy so'ralsa, darhol tuziladi va chizmalari rasm bo'lib keladi (`server/bot/pictures.ts`), bitta tugma oldingi holatga qaytaradi. Hovli rejasi, material miqdori, narx, uy va hammom PDF katalogi ham shu yerga keladi. 3D, xona bezash va kalkulyator ilovada ochiladi.
+- **Uy ilovada**: botda tuzilgan uy "3D ko'rish" tugmasi bilan ilovaga o'tadi (`src/lib/bot-house.ts`). Ilovada boshqa uy bo'lsa, avval so'raladi. Teskarisi: ilovadan buyurtma qilingan yoki PDF qilib yuborilgan uyni bot ham biladi.
+- `/ishlarim` uy va tayyor kataloglarni ko'rsatadi.
+
 ## Brauzerda va Telegramda
 
 Bitta ilova ikkala joyda ishlaydi, farqi `src/lib/web.ts` da (`onWeb`):

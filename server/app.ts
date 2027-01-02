@@ -27,7 +27,6 @@ import {
   type AdminData,
   type AiDesign,
   type AppConfig,
-  ORDER_STATUS_NAMES,
   type SessionUser,
   type WebLogin,
 } from '../shared/domain.js';
@@ -38,9 +37,10 @@ import type { Database } from './db/client.js';
 import { labourRates, materials, prices, shops } from './db/schema.js';
 import type { Env } from './env.js';
 import { ApiError, errorResponse } from './errors.js';
-import { ApiError as GeminiError } from '@google/genai';
-import { chatInput, type ChatAnswer } from '../shared/chat.js';
-import type { Chat } from './services/chat.js';
+import { chatInput } from '../shared/chat.js';
+import { readTalk } from './services/bot-talk.js';
+import { MISTAKE_TEXT, PDFS_PER_DAY, catalogMistakes } from './services/house-pdf.js';
+import { customerCities, type AnswerChat } from './services/talk.js';
 import { estimate } from '../shared/estimate.js';
 import { cityData, listCities, listLabour, listMaterials, listOffers } from './services/catalog.js';
 import { composeDesign, ruleChoice, type Choice, type ChooseDesign } from './services/design.js';
@@ -75,7 +75,7 @@ import {
 import { makeHouse, type House } from '../shared/house-maker.js';
 import { cancelOrder, createOrder, finishOrder, lastOrder, listOrders, nextJob, repeatOrder, savePicture, skipPicture } from './services/orders.js';
 import { adminLimits, customerPage, listCustomers } from './services/customers.js';
-import { takeQuota, usedToday } from './services/usage.js';
+import { takeQuota } from './services/usage.js';
 import { findUser, upsertUser, type UserRow } from './services/users.js';
 import { finishLogin, startLogin } from './services/web-login.js';
 
@@ -85,8 +85,7 @@ export interface AppDeps {
   bot: AppBot;
   /** null without a Gemini key: simple rules choose instead. */
   design?: ChooseDesign | null;
-  /** null without a Gemini key: then there is no chat. */
-  chat?: Chat | null;
+  answer: AnswerChat;
   /** Lets work finish after the response is sent (waitUntil on Vercel). */
   defer: (work: Promise<unknown>) => void;
 }
@@ -95,7 +94,6 @@ type Bindings = { Variables: { userId: number } };
 /** On the web nothing signs the customer in again by itself, so that session lasts longer. */
 const WEB_SESSION_SECONDS = 30 * 86_400;
 const RECALCULATIONS_PER_DAY = 30;
-const PDFS_PER_DAY = 10;
 const LEADS_PER_DAY = 3;
 const PICTURE_NAME = /^[\p{L}\d_-]{1,40}$/u;
 /** Safari plays a video only in ranges, and a function may not answer with more than 4.5 MB at once. */
@@ -116,13 +114,10 @@ const check = <T extends z.ZodType, K extends 'json' | 'param' | 'query'>(target
   });
 const idParam = z.object({ id: z.uuid('Bunday loyiha topilmadi') });
 
-/** Sample cities are only for trying the app out, so they go away once a real one exists. */
-const customerCities = (cities: AppConfig['cities']) =>
-  cities.some((x) => !x.isDemo) ? cities.filter((x) => !x.isDemo) : cities;
 /** A price typed in by an admin no longer is the one from the web page. */
 const NO_SOURCE = { product: '', note: '', sourceUrl: '', priceFrom: false, undated: false };
 
-export function createApp({ env, db, bot, design = null, chat = null, defer }: AppDeps) {
+export function createApp({ env, db, bot, design = null, answer, defer }: AppDeps) {
   const app = new Hono<Bindings>().basePath('/api');
   const isAdmin = (id: number) => env.ADMIN_TELEGRAM_IDS.includes(id);
   const sessionUser = (row: UserRow): SessionUser => ({ telegramId: row.telegramId, firstName: row.firstName, isAdmin: isAdmin(row.telegramId) });
@@ -260,30 +255,10 @@ export function createApp({ env, db, bot, design = null, chat = null, defer }: A
   app.post('/chat', auth, check('json', chatInput), async (c) => {
     const userId = c.get('userId');
     const asked = c.req.valid('json');
-    if (!chat) throw new ApiError(503, 'ai_off', 'AI xizmati hozir ulanmagan.');
-    if (!(await takeQuota(db, userId, 'chat', env.DAILY_CHAT_LIMIT))) {
-      throw new ApiError(429, 'daily_limit', `Bir kunda ${env.DAILY_CHAT_LIMIT} ta savol berish mumkin. Ertaga davom eting yoki “Yordam so‘rash” orqali odamga yozing.`);
-    }
-    const cities = customerCities(await listCities(db));
-    const city = (cities.find((x) => x.name === asked.city) ?? cities[0])?.name ?? '';
-    const [data, projects, order, used] = await Promise.all([
-      cityData(db, city),
-      listProjects(db, userId),
-      lastOrder(db, userId),
-      usedToday(db, userId, 'chat'),
-    ]);
-    const now = new Date();
-    try {
-      const answer = await chat(asked, { data, city, projects, now, order: order ? `${ORDER_STATUS_NAMES[order.status]}, ${order.drawn} / ${order.pictures} rasm chizilgan` : '' });
-      return c.json({ ...answer, left: Math.max(0, env.DAILY_CHAT_LIMIT - used) } satisfies ChatAnswer);
-    } catch (error) {
-      // Not the message: it can repeat what the customer wrote.
-      console.error('AI chat failed:', error instanceof Error ? error.name : 'unknown', error instanceof GeminiError ? error.status : '');
-      throw error instanceof GeminiError && error.status === 429
-        ? new ApiError(503, 'ai_busy', 'AI’ning bugungi bepul limiti tugadi. Birozdan keyin yoki ertaga urinib ko‘ring.')
-        : new ApiError(502, 'ai_failed', 'AI javob bermadi. Birozdan keyin qayta yuboring.');
-    }
+    return c.json(await answer(userId, asked));
   });
+  /** The house made in the talk with the bot, for the app to show in 3D. */
+  app.get('/bot/house', auth, async (c) => c.json({ house: (await readTalk(db, c.get('userId'))).house }));
 
   app.get('/projects', auth, async (c) => c.json(await listProjects(db, c.get('userId'))));
   app.post('/projects', auth, check('json', projectInput), async (c) => {
@@ -333,18 +308,11 @@ export function createApp({ env, db, bot, design = null, chat = null, defer }: A
     return c.json({ ok: true });
   });
 
-  /** The house is looked through before anything is drawn: nobody should wait a day for a catalog that cannot go out. */
   const refuseMistakes = async (house: House) => {
-    const { mistakes } = await import('../shared/house-check.js');
-    const wrong = mistakes(house);
-    if (!wrong.length) return;
-    console.error('Catalog check failed:', JSON.stringify(house.input), wrong.join(' | '));
-    defer(
-      bot
-        .notifyAdmins(`Katalog tekshiruvdan o‘tmadi, mijozga yuborilmadi.\n${wrong.join('\n')}\n${JSON.stringify(house.input)}`)
-        .catch((error: unknown) => console.error('Check notice failed:', error)),
-    );
-    throw new ApiError(422, 'catalog_mistake', 'Bu uyning hisobida xato topildi, shuning uchun katalog chiqarilmadi. Xabar bizga yetdi, tuzatamiz.');
+    const wrong = await catalogMistakes(house);
+    if (!wrong) return;
+    defer(bot.notifyAdmins(wrong).catch((error: unknown) => console.error('Check notice failed:', error)));
+    throw new ApiError(422, 'catalog_mistake', MISTAKE_TEXT);
   };
   /** Only the drawings, at once. */
   app.post('/houses/pdf', auth, check('json', houseCatalogInput), async (c) => {
