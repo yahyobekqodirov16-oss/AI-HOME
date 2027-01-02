@@ -1,9 +1,10 @@
-import { AppWindow, ArrowLeft, ArrowRight, ArrowUpDown, BrickWall, DoorOpen, Plus, SquareDashed, SquareSplitHorizontal, SquareSplitVertical, Trash2, Undo2 } from 'lucide-react';
+import { AlignVerticalJustifyEnd, AppWindow, ArrowLeft, ArrowRight, ArrowUpDown, BrickWall, DoorOpen, Plus, SquareDashed, SquareSplitHorizontal, SquareSplitVertical, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { furniture, metres, opening } from '../../../shared/drawing.js';
-import { addBeside, freeRooms, freeWalls, joinFree, moveFreeWall, placeGap, placesOf, pushSide, splitFree, stoppedBy, swapFree, toFree, whyNot } from '../../../shared/free-edit.js';
-import type { FreeSide } from '../../../shared/free-plan.js';
+import { addBeside, freeRooms, freeWalls, joinFree, moveFreeWall, placeGap, placesOf, pushSide, setFreeUse, splitFree, stoppedBy, straighten, swapFree, toFree, whyNot } from '../../../shared/free-edit.js';
+import { isPassage, type FreeSide } from '../../../shared/free-plan.js';
 import { formatNumber } from '../../../shared/format.js';
+import { HALL_WAYS, setHall, type HallWay } from '../../../shared/hall-plan.js';
 import {
   ROOM_USES_NAMED,
   addWindow,
@@ -45,7 +46,11 @@ const HINT: Record<Tool, string> = {
   window: 'Derazani xonaning istalgan tashqi devoriga suring. Yana bitta qo‘shish uchun o‘sha devor yoniga bosing.',
   remove: 'Qizil belgilanganini bosing: xona, devor yoki deraza. Xato bo‘lsa, qaytarish mumkin.',
 };
-const USES = Object.entries(ROOM_USES_NAMED) as [PlannedUse, string][];
+const USES = [...Object.entries(ROOM_USES_NAMED), ['hallway', 'Yo‘lak']] as [PlannedUse | 'hallway', string][];
+/** A passage can be cut, turned into a room and taken away like any room. */
+const canChange = (r: HouseSpace) => isMovable(r) || r.id.endsWith('q') || isPassage(r);
+/** The house as a small plan: where the passage goes. */
+const HALL_MARKS: Record<HallWay, string> = { kondalang: 'M1 10H23', boyiga: 'M12 1V19', burilgan: 'M8 19V9H23', tarmoqli: 'M1 12H23M12 12V1', kalta: 'M7 10H17', yoq: '' };
 const SIDES = ['orqa', 'ong', 'old', 'chap'] as const;
 const SIDE_WORDS: Record<FreeSide, string> = { orqa: 'hovli tomoniga', ong: 'o‘ng yoniga', old: 'ko‘cha tomoniga', chap: 'chap yoniga' };
 const NO_PLACE = 'Bunday qilib bo‘lmaydi: joy yetmaydi.';
@@ -177,7 +182,7 @@ export function PlanEditor({ house: given, floor: level, change }: { house: Hous
     if (tool === 'room') return setPicked(room.id);
     if (tool === 'window') return commit(addWindow(house, room.id, at.x, at.y), `${room.name}: bu yerga yana deraza sig‘maydi.`);
     if (tool !== 'wall') return;
-    if (!isMovable(room)) return setSaid(`${room.name} bo‘linmaydi: undan o‘tib yuriladi.`);
+    if (!canChange(room)) return setSaid(`${room.name} bo‘linmaydi: undan o‘tib yuriladi.`);
     const way = room.w >= room.d ? 'x' : 'y';
     setSpot({ room: room.id, way, at: Math.round((way === 'x' ? at.x - room.x : at.y - room.y) / 50) * 50 });
   };
@@ -203,6 +208,10 @@ export function PlanEditor({ house: given, floor: level, change }: { house: Hous
           }),
     [house, level, tool],
   );
+  /** The outer walls without the small steps that were left in them. */
+  /** On a phone the plan may be above the screen when the whole of it changes. */
+  const look = () => void svg.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const even = useMemo(() => straighten(house), [house]);
   const moving = drag.current?.kind === 'room' && over !== null;
 
   /** A dimension line along the drawing: ticks at every point, the metres between them. */
@@ -356,11 +365,13 @@ export function PlanEditor({ house: given, floor: level, change }: { house: Hous
             floor.gaps.filter((g) => (g.kind === 'window') === (tool === 'window') && gapRules(shown, g.id)).map((g) => (
               <g key={g.id} className="handle" role="button" aria-label={tool === 'door' ? 'Eshik' : 'Deraza'} onPointerDown={grab({ kind: 'gap', id: g.id })} onClick={(e) => e.stopPropagation()}>
                 <rect {...bar(g, Math.max(g.width, 40 * u), 40 * u)} fill="transparent" />
-                <rect {...bar(g, g.width, 10 * u)} rx={3 * u} fill={picked === g.id ? 'var(--brand)' : 'var(--brand-soft)'} stroke="var(--brand)" strokeWidth={2 * u} />
+                {/* As thick as the wall and as long as the opening, so that the leaf beside it stays to be seen. */}
+                <rect {...bar(g, g.width, thickness.get(g.wall) ?? o)} fill={picked === g.id ? 'var(--brand)' : 'var(--brand-soft)'} stroke="var(--brand)" strokeWidth={1.5 * u} />
+                {picked === g.id && <circle cx={g.x} cy={g.y} r={3.5 * u} fill="var(--on-brand)" pointerEvents="none" />}
               </g>
             ))}
           {tool === 'remove' && [
-            ...floor.rooms.filter((r) => isMovable(r) || r.id.endsWith('q')).map((r) => cross(r.id, r.x + r.w / 2, r.y + r.d / 2 - 24 * u, `${r.name}ni o‘chirish`, () => commit(removeRoom(house, r.id), whyNot(`${r.name}ni o‘chirib bo‘lmaydi.`)))),
+            ...floor.rooms.filter(canChange).map((r) => cross(r.id, r.x + r.w / 2, r.y + r.d / 2 - 24 * u, `${r.name}ni o‘chirish`, () => commit(removeRoom(house, r.id), whyNot(`${r.name}ni o‘chirib bo‘lmaydi.`)))),
             ...joins.map(({ w, edit }) => cross(w.id, w.way === 'x' ? w.at : (w.from + w.to) / 2, w.way === 'x' ? (w.from + w.to) / 2 : w.at, 'Devorni o‘chirish', () => commit(edit))),
             ...floor.gaps.filter((g) => g.kind === 'window' && removeWindow(shown, g.id)).map((g) => cross(g.id, g.x, g.y, 'Derazani o‘chirish', () => commit(removeWindow(house, g.id)))),
           ]}
@@ -431,9 +442,35 @@ export function PlanEditor({ house: given, floor: level, change }: { house: Hous
         ) : (
           !said && <p className="muted">{HINT[tool]}</p>
         )}
+        {tool === 'room' && !adding && (!chosenRoom || isPassage(chosenRoom)) && <HallPanel onPick={(way) => (commit(setHall(house, way), way === 'yoq' && house.floors.length > 1 ? 'Ikki qavatli uyda zina oldida yo‘lak kerak. “Kalta” yoki “Burilgan”ni tanlang.' : 'Xonalar bunday yo‘lakka sig‘madi: uyni kattalashtiring yoki xonani kamaytiring.'), setPicked(null), look())} />}
+        {tool === 'room' && !chosenRoom && !adding && even && (
+          <button type="button" className="chip with-icon" onClick={() => (commit(even), look())}>
+            <AlignVerticalJustifyEnd size={18} aria-hidden="true" /> Devordagi kichik zinapoyani tekislash
+          </button>
+        )}
         {tool === 'room' && !chosenRoom && !adding && <Counts house={house} onCount={(use, count) => commit(setCount(house, use, count), 'Shuncha xona sig‘maydi: yer yoki uy kichik. Uyni kattalashtiring yoki 2 qavat qiling.')} />}
       </div>
       </div>
+    </div>
+  );
+}
+
+function HallPanel({ onPick }: { onPick: (way: HallWay) => void }) {
+  return (
+    <div className="stack tight">
+      <b>Yo‘lak qanday tursin?</b>
+      <div className="chips">
+        {HALL_WAYS.map(({ id, name }) => (
+          <button key={id} type="button" className="chip with-icon" onClick={() => onPick(id)}>
+            <svg viewBox="0 0 24 20" width="22" height="18" fill="none" stroke="currentColor" aria-hidden="true">
+              <rect x="1" y="1" width="22" height="18" rx="2" strokeWidth="1.6" />
+              <path d={HALL_MARKS[id]} strokeWidth="4" stroke="var(--brand)" />
+            </svg>
+            {name}
+          </button>
+        ))}
+      </div>
+      <p className="muted">Xonalar yangi yo‘lak atrofida qayta joylashadi, uy maydoni deyarli o‘zgarmaydi. Har bir xonani “Yo‘lak”ka aylantirish ham mumkin.</p>
     </div>
   );
 }
@@ -489,8 +526,8 @@ type Commit = (edit: HouseEdit | null, no?: string) => void;
 function RoomPanel({ house, level, room, commit, onGone }: { house: House; level: number; room: HouseSpace; commit: Commit; onGone: () => void }) {
   const [name, setName] = useState(room.name);
   useEffect(() => setName(room.name), [room.name]);
-  const free = isMovable(room) || room.id.endsWith('q');
-  const passage = room.id.startsWith('yolak');
+  const free = canChange(room);
+  const passage = isPassage(room);
   const windows = windowCount(house, room.id);
   const [left, right, over] = useMemo(() => [shiftRoom(house, room.id, 'chap'), shiftRoom(house, room.id, 'ong'), shiftRoom(house, room.id, 'narigi')], [house, room.id]);
   const about = `${formatNumber((room.w * room.d) / 1e6, 1)} m²`;
@@ -522,21 +559,25 @@ function RoomPanel({ house, level, room, commit, onGone }: { house: House; level
           <b>Bu xona nima bo‘lsin?</b>
           <div className="chips">
             {USES.map(([use, text]) => (
-              <button key={use} type="button" className="chip" aria-pressed={room.use === use} onClick={() => room.use !== use && commit(setRoomUse(house, room.id, use), whyNot(`${text} uchun joy yetmaydi.`))}>
+              <button key={use} type="button" className="chip" aria-pressed={room.use === use} onClick={() => room.use !== use && commit(use === 'hallway' || passage ? setFreeUse(house, room.id, use) : setRoomUse(house, room.id, use), whyNot(`${text} uchun joy yetmaydi.`))}>
                 {text}
               </button>
             ))}
           </div>
         </div>
       )}
-      {!passage && room.use !== 'stairs' && <div className="chips">
-        <button type="button" className="chip with-icon" disabled={!left} onClick={() => commit(left)}>
-          <ArrowLeft size={18} aria-hidden="true" /> Chapga
-        </button>
-        <button type="button" className="chip with-icon" disabled={!right} onClick={() => commit(right)}>
-          O‘ngga <ArrowRight size={18} aria-hidden="true" />
-        </button>
-        {free && (
+      {room.use !== 'stairs' && <div className="chips">
+        {!passage && (
+          <>
+            <button type="button" className="chip with-icon" disabled={!left} onClick={() => commit(left)}>
+              <ArrowLeft size={18} aria-hidden="true" /> Chapga
+            </button>
+            <button type="button" className="chip with-icon" disabled={!right} onClick={() => commit(right)}>
+              O‘ngga <ArrowRight size={18} aria-hidden="true" />
+            </button>
+          </>
+        )}
+        {free && !passage && (
           <button type="button" className="chip with-icon" disabled={!over} onClick={() => commit(over)}>
             <ArrowUpDown size={18} aria-hidden="true" /> Yo‘lakning narigi tomoniga
           </button>

@@ -10,7 +10,7 @@ import { THING_KINDS } from './yard-things.js';
 import { z } from 'zod';
 import { FIXED, PIECES, lookInput, lookOf, modelOf, type ModelId } from './house-look.js';
 import { readyOf } from './ready-models.js';
-import { freeNotches, outerWalls, type Notch } from './house-shape.js';
+import { freeNotches, outerWalls, roofed, type Notch } from './house-shape.js';
 import { FREE_LEAST, FREE_REACH, FREE_SIDES, NoPlan, freeInput, freeShape, normal, type Contact, type FreeSpace, type Span } from './free-plan.js';
 import { outsideInput, slopeOf, type OutsideWish, type RoofKind } from './outside-look.js';
 import { SETBACK, cornersInput, cornersOf, cornersProblem, groundOf, isOwnShape, placeOf } from './plot-shape.js';
@@ -989,10 +989,11 @@ function freeBuilt(input: HouseInput): House | null {
           if (!c.beside || !reached.has(c.beside)) continue;
           const from = f.rooms.find((r) => r.id === c.beside)!;
           const flight = from.use === 'stairs' || room.use === 'stairs';
+          const turn = !flight && !c.wall;
           // One goes from the stairs, and to them, only over their open side.
           if (flight && (from.use === 'stairs' ? c.side !== 'orqa' || room.use !== 'hallway' : c.side !== 'old')) continue;
           const through = flight ? 0 : THROUGH[from.use];
-          if (through === undefined || (!flight && long(c) < (room.use === 'bathroom' || room.use === 'storage' ? 700 : 800) + 200)) continue;
+          if (through === undefined || (!flight && !turn && long(c) < (room.use === 'bathroom' || room.use === 'storage' ? 700 : 800) + 200)) continue;
           const start = SIDE_WALL[c.side] ? room.y : room.x;
           const asked = own?.side === c.side && (own.at === undefined || (start + own.at >= c.from - 50 && start + own.at <= c.to + 50));
           const cost = through * 10 + (room.use === 'hallway' || flight ? 0 : 3) + (room.use === 'bathroom' && from.use !== 'hallway' ? 30 : 0) + (SIDE_WALL[c.side] ? 1 : 0) - (asked ? 200 : 0) - long(c) / 1e5;
@@ -1006,7 +1007,8 @@ function freeBuilt(input: HouseInput): House | null {
       const entrance = room.use === 'hallway' && room.id !== 'kirish' && c.beside === 'kirish' ? f.rooms.find((r) => r.id === 'kirish') : undefined;
       const own = entrance?.contacts.find((x) => x.beside === room.id && long(x) >= 1000);
       if (entrance && own && !f.rooms.some((r) => r.use === 'hallway' && r !== room && r !== entrance && reached.has(r.id))) [room, c] = [entrance, own];
-      if (room.use === 'stairs' || f.rooms.find((r) => r.id === c.beside)!.use === 'stairs') continue;
+      // Stairs are open to the passage, and so is the turn of a passage.
+      if (!c.wall || room.use === 'stairs' || f.rooms.find((r) => r.id === c.beside)!.use === 'stairs') continue;
       const width = Math.min(doorWide(room), Math.floor((long(c) - 200) / 10) * 10);
       const door = put(room, c, `${room.id}-eshik`, 'door', width, 0, 2100, c.from + 150 + width / 2);
       if (!door) return no(`${room.name}ga eshik sig‘maydi`);
@@ -1026,7 +1028,7 @@ function freeBuilt(input: HouseInput): House | null {
         open.filter((c) => long(c) >= 1100).forEach((c, i) => {
           const passage = room.id.startsWith('yolak');
           const width = Math.min(SIDE_WALL[c.side] || !passage ? 900 : 1500, Math.floor((long(c) - 300) / 100) * 100);
-          const window = put(room, c, passage ? `yolak-${c.side}${i + 1}` : `${room.id}-deraza${i ? i + 1 : ''}`, 'window', width, 900, 1500, (c.from + c.to) / 2);
+          const window = put(room, c, passage ? `${room.id === 'yolak2' ? 'yolak' : room.id}-${c.side}${i + 1}` : `${room.id}-deraza${i ? i + 1 : ''}`, 'window', width, 900, 1500, (c.from + c.to) / 2);
           if (window) gaps.push(window);
         });
         continue;
@@ -1069,7 +1071,7 @@ function freeBuilt(input: HouseInput): House | null {
   });
   const { roof: kind } = frontOf({ input });
   const own = input.outside?.roof;
-  const notched = notches.length > 0;
+  const notched = roofed({ w, d, notches, ring }).size.notches.length > 0;
   const shown: RoofKind = notched && !own?.kind && kind === 'gable' ? 'hip' : kind;
   // In a narrow court the eaves of both sides leave the sky between them.
   const eaves = Math.min(own?.eaves ?? EAVES, notched ? 700 : 2000);

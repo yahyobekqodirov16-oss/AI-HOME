@@ -5,7 +5,7 @@ import { bodies, entryFace, faceOf, faces, outline, parapet, ring, sideOf, solid
 import { pitchedRoof, roofFaces } from '../../shared/house-stages.js';
 import { archPoints, archRise, frontOf, ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
 import { coverOf, wallWish, type CoverId, type RoofSide } from '../../shared/outside-look.js';
-import { eavesBoards, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
+import { eavesBoards, lowEdges, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
 import { finishLook } from './looks.js';
 import type { Stage } from './stage.js';
 
@@ -330,8 +330,8 @@ function freeRoof(st: Stage, house: House): void {
   const top = wallTop(house);
   const low = top + 30;
   const shape = COVER_SHAPE[coverOf(house).id];
-  const slopes = slopesOf(made);
-  made.pieces.forEach((piece, i) => {
+  const slopes = [...slopesOf(made), ...slopesOf({ ...made, pieces: made.under })];
+  [...made.pieces, ...made.under].forEach((piece, i) => {
     const f = slopes[i]!;
     const k = Math.hypot(1, f.slope);
     const [first, last] = [f.seen[0]!.at, f.seen.at(-1)!.at];
@@ -363,7 +363,7 @@ function freeRoof(st: Stage, house: House): void {
       if (!Number.isFinite(row)) break;
     }
     // A board where nothing goes on beside the piece.
-    for (const [a, b] of roofEdges(made, piece)) st.bar('trim', [a[0], low + a[2] - 72, a[1]], [b[0], low + b[2] - 72, b[1]], 34, 160);
+    for (const [a, b] of i < made.pieces.length ? roofEdges(made, piece) : lowEdges(piece)) st.bar('trim', [a[0], low + a[2] - 72, a[1]], [b[0], low + b[2] - 72, b[1]], 34, 160);
   });
   for (const l of made.lines) {
     if (l.kind === 'siniq') continue;

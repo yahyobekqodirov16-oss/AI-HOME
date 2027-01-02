@@ -5,7 +5,7 @@
  */
 import type { House } from './house-maker.js';
 import { ROOF_ADDS, clampTo, slopeOf, type RoofAdd, type RoofKind, type RoofSide } from './outside-look.js';
-import { bodies, spansOf, type Rect } from './house-shape.js';
+import { bodies, roofed, spansOf, type Rect } from './house-shape.js';
 import { WALL } from './wall.js';
 
 type Point = [number, number];
@@ -61,8 +61,12 @@ export interface RoofShape {
   slope: number;
   height: number;
   eaves: number;
+  /** Small steps of the outline that lie under the eaves. */
+  covered: Rect[];
   bodies: RoofBody[];
   pieces: RoofPiece[];
+  /** What of a lower roof goes on under the end of a higher one, as far as the wall there. */
+  under: RoofPiece[];
   lines: RoofLine[];
   walls: RoofWall[];
   things: RoofThing[];
@@ -178,7 +182,9 @@ export const isFreeRoof = (input: House['input'], kind: RoofKind, notched: boole
 function shape(house: House): RoofShape {
   const wish = house.input.outside?.roof;
   const { kind, eaves: e } = house.roof;
-  const notched = house.notches.length > 0;
+  // Small steps of the walls lie under straight eaves.
+  const { size, over: covered } = roofed(house);
+  const notched = size.notches.length > 0;
   const turn = wish?.turn ?? 0;
   const list: RoofBody[] = [];
   let slope = slopeOf(kind, wish);
@@ -188,8 +194,8 @@ function shape(house: House): RoofShape {
       // One plane over the whole house, also over its wings.
       const all = { x: -WALL.outer - e, y: -WALL.outer - e, w: house.outerW + 2 * e, d: house.outerD + 2 * e };
       const [one] = over(kind, all, slope, false, e, turn) as [RoofBody];
-      for (const rect of bodies(house, e)) list.push({ ...one, rect });
-    } else for (const rect of spansOf(house, e)) list.push(...over(kind, rect, slope, notched ? rect.w < rect.d : turn % 2 === 1, e, 0));
+      for (const rect of bodies(size, e)) list.push({ ...one, rect });
+    } else for (const rect of spansOf(size, e)) list.push(...over(kind, rect, slope, notched ? rect.w < rect.d : turn % 2 === 1, e, 0));
     return Math.max(...list.map((b) => b.ridge));
   };
   const first = build();
@@ -273,7 +279,7 @@ function shape(house: House): RoofShape {
     return { ...base, up: own, left: !fits, x, y, z, rise: s, glass };
   });
   const pieces = cut(list);
-  return { kind, slope, height, eaves: e, bodies: list, pieces, lines: linesOf(pieces), walls: wallsOf(list), things, gutters: guttersOf(list, pieces), rise };
+  return { kind, slope, height, covered, eaves: e, bodies: list, pieces, under: underOf(list), lines: linesOf(pieces), walls: wallsOf(list), things, gutters: guttersOf(list, pieces), rise };
 }
 
 /** Where every plane is seen from above. */
@@ -310,6 +316,27 @@ function cut(list: RoofBody[]): RoofPiece[] {
       return parts.filter((p) => p.length > 2 && areaOf(p) > SMALL).map((points): RoofPiece => ({ points, plane, body: i, slope }));
     }),
   );
+}
+
+function underOf(list: RoofBody[]): RoofPiece[] {
+  let number = 0;
+  const planes = list.flatMap((b, i) => b.planes.map((plane, j) => ({ b, i, j, plane, slope: number++ })));
+  return list.flatMap((b, i) => {
+    if (!b.inset || b.of === 'dormer') return [];
+    const { x, y, w, d } = b.rect;
+    const k = b.inset;
+    const ends: [RoofSide, Rect][] = [['ong', { x: x + w - k, y, w: k, d }], ['chap', { x, y, w: k, d }], ['old', { x, y: y + d - k, w, d: k }], ['orqa', { x, y, w, d: k }]];
+    return ends.flatMap(([side, r]) =>
+      planes.flatMap((p): RoofPiece[] => {
+        const o = p.b.rect;
+        const past = side === 'ong' ? o.x + o.w - x - w : side === 'chap' ? x - o.x : side === 'old' ? o.y + o.d - y - d : y - o.y;
+        if (p.i === i || p.b.of === 'dormer' || past < 5) return [];
+        let points: Point[] = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.d], [r.x, r.y + r.d]];
+        for (const limit of [...inRect(o), ...p.b.planes.filter((_, j) => j !== p.j).map((q) => less(q, p.plane)), ...b.planes.map((q) => less(q, p.plane))]) points = clip(points, limit);
+        return points.length > 2 && areaOf(points) > SMALL ? [{ points, plane: p.plane, body: p.i, slope: p.slope }] : [];
+      }),
+    );
+  });
 }
 
 /** Ridges, hips, valleys and breaks: where two slopes meet at one height. */
@@ -391,6 +418,7 @@ const edgesOf = (r: Rect, inset: number): [RoofSide, Point, Point][] => [
   ['ong', [r.x + r.w - inset, r.y], [r.x + r.w - inset, r.y + r.d]],
   ['chap', [r.x + inset, r.y], [r.x + inset, r.y + r.d]],
 ];
+const OUT: Record<RoofSide, Point> = { old: [0, 1], orqa: [0, -1], ong: [1, 0], chap: [-1, 0] };
 /** Upright walls under the open ends of the roof: gables, the cheeks of a dormer, a step between two heights. */
 function wallsOf(list: RoofBody[]): RoofWall[] {
   return list.flatMap((b, i) =>
@@ -402,7 +430,7 @@ function wallsOf(list: RoofBody[]): RoofWall[] {
       const long = Math.hypot(z[0] - a[0], z[1] - a[1]);
       const put = (t: number): Point => [a[0] + ((z[0] - a[0]) * t) / long, a[1] + ((z[1] - a[1]) * t) / long];
       // Every height along this line is straight between the places where two of them cross.
-      const lines = list.flatMap((o) => o.planes.map((pl): [number, number] => [at(pl, ...put(0)), (at(pl, ...put(long)) - at(pl, ...put(0))) / long]));
+      const lines = list.flatMap((o) => o.planes.flatMap((pl) => [[a, z], [p, q]].map(([f, t]): [number, number] => [at(pl, ...f!), (at(pl, ...t!) - at(pl, ...f!)) / long])));
       const stops = new Set([0, long]);
       for (const o of list) for (const v of k < 2 ? [o.rect.x - a[0], o.rect.x + o.rect.w - a[0]] : [o.rect.y - a[1], o.rect.y + o.rect.d - a[1]]) if (v > 0 && v < long) stops.add(v);
       lines.push([0, 0]);
@@ -424,7 +452,12 @@ function wallsOf(list: RoofBody[]): RoofWall[] {
         const [t0, t1] = [places[n - 1]!, places[n]!];
         if (t1 - t0 < 0.01) continue;
         const mid = put((t0 + t1) / 2);
-        if (heightOf(b, ...mid) - others(...mid) < 2) {
+        // Where nothing goes on past the edge of this roof, a lower one that ends here too is hidden under it, and all that
+        // is seen of this one at the edge has its wall: it stands on the walls of the house.
+        const [ox, oy] = [OUT[side][0] * b.inset, OUT[side][1] * b.inset];
+        const last = b.inset > 0 && !list.some((o, n) => n !== i && within(o, mid[0] + ox * 1.01, mid[1] + oy * 1.01, 0.01));
+        const rim: Point = last ? [mid[0] + ox * 0.999, mid[1] + oy * 0.999] : mid;
+        if (heightOf(b, ...mid) - others(...rim) < 2) {
           close();
           continue;
         }
@@ -434,6 +467,7 @@ function wallsOf(list: RoofBody[]): RoofWall[] {
           return [put(t), others(x, y), heightOf(b, x, y)];
         };
         const [l, r] = [near(t0, 1), near(t1, -1)];
+        if (last) l[1] = r[1] = 0;
         low.push([...l[0], l[1]], [...r[0], r[1]]);
         high.push([...l[0], l[2]], [...r[0], r[2]]);
         area += ((l[2] - l[1] + r[2] - r[1]) / 2) * (t1 - t0);
@@ -512,15 +546,20 @@ export function roofEdges(roof: RoofShape, p: RoofShape['pieces'][number]): [Vec
     return free ? [[[a[0], a[1], heightAt(p, a)], [b[0], b[1], heightAt(p, b)]]] : [];
   });
 }
+/** The edges of a piece at the height of the eaves. */
+export const lowEdges = (p: RoofPiece): [Vec3, Vec3][] =>
+  p.points.flatMap((a, i): [Vec3, Vec3][] => {
+    const b = p.points[(i + 1) % p.points.length]!;
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) > 60 && Math.max(Math.abs(heightAt(p, a)), Math.abs(heightAt(p, b))) < 3 ? [[[a[0], a[1], 0], [b[0], b[1], 0]]] : [];
+  });
 /** Boards under the overhang: along the edges where the water runs off. An end wall goes up to the roof and has none. */
 export function eavesBoards(roof: RoofShape): Rect[] {
-  if (roof.eaves <= 20) return [];
   const deep = roof.eaves - 12;
-  return roof.gutters.flatMap(([a, b]): Rect[] => {
+  return [...roof.covered, ...(roof.eaves <= 20 ? [] : roof.gutters).flatMap(([a, b]): Rect[] => {
     const [x0, x1, y0, y1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
     if (Math.max(Math.abs(a[2]), Math.abs(b[2])) > 60) return [];
     const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
     if (x1 - x0 > y1 - y0) return [{ x: x0 + 12, y: roof.rise(x, y + 60) > roof.rise(x, y - 60) ? y0 + 12 : y0 - deep - 12, w: x1 - x0 - 24, d: deep }];
     return [{ x: roof.rise(x + 60, y) > roof.rise(x - 60, y) ? x0 + 12 : x0 - deep - 12, y: y0 + 12, w: deep, d: y1 - y0 - 24 }];
-  });
+  })];
 }
