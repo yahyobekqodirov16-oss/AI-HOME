@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { metres, placeOnPlot, plotOutline } from '../../../shared/drawing.js';
 import type { House, StreetSide } from '../../../shared/house-maker.js';
+import type { Corner } from '../../../shared/plot-shape.js';
 
 /** A drawing with the sizes standing beside the sides they belong to. */
 export function Sided({ children, left, under, leftName, underName }: { children: ReactNode; left: ReactNode; under: ReactNode; leftName: string; underName: string }) {
@@ -21,7 +22,7 @@ export function Sided({ children, left, under, leftName, underName }: { children
 
 const NORTH: Record<StreetSide, number> = { janub: 0, shimol: 180, garb: 90, sharq: -90 };
 /** The plot as it lies: the street below, the house under the finger. */
-export function PlotPlan({ house, w, d, street, onHome }: { house: House | null; w: number; d: number; street: StreetSide | null; onHome?: (home: { x: number; y: number }) => void }) {
+export function PlotPlan({ house, w, d, street, corners, onHome }: { house: House | null; w: number; d: number; street: StreetSide | null; corners?: Corner[] | undefined; onHome?: (home: { x: number; y: number }) => void }) {
   const svg = useRef<SVGSVGElement>(null);
   const [home, setHome] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
@@ -29,6 +30,7 @@ export function PlotPlan({ house, w, d, street, onHome }: { house: House | null;
   const place = shown && placeOnPlot(shown);
   // A long narrow plot still has to leave the screen some room.
   const u = Math.max(w / 220, d / 260);
+  const edge = corners ? `M${corners.join('L')}Z` : `M0 0H${w}V${d}H0Z`;
   const [road, pad] = [34 * u, 8 * u];
   const point = (event: PointerEvent) => {
     const matrix = svg.current?.getScreenCTM()?.inverse();
@@ -88,8 +90,8 @@ export function PlotPlan({ house, w, d, street, onHome }: { house: House | null;
       <text x={w / 2} y={d + road - 5 * u} fontSize={10 * u} className="soft">
         Ko‘cha
       </text>
-      <rect width={w} height={d} fill="var(--ground)" />
-      <rect width={w} height={d} fill="url(#yer-metr)" stroke="var(--wall)" strokeWidth={2.5 * u} />
+      <path d={edge} fill="var(--ground)" />
+      <path d={edge} strokeLinejoin="round" fill="url(#yer-metr)" stroke="var(--wall)" strokeWidth={2.5 * u} />
       {street && (
         <g transform={`translate(${w - 17 * u} ${17 * u}) rotate(${NORTH[street]})`} className="north">
           <circle r={12 * u} />

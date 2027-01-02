@@ -12,6 +12,7 @@ import {
   LatheGeometry,
   Matrix3,
   Matrix4,
+  Path,
   Shape,
   SphereGeometry,
   Vector2,
@@ -198,8 +199,10 @@ export class Stage {
     this.add(new LatheGeometry(points.map(([r, h]) => new Vector2(r, h)), sides), material, own, true);
   }
   /** A flat outline pulled up from the ground: [x, y] of the plan. */
-  slab(material: string, outline: [number, number][], up: number, h: number): void {
-    const shape = new Shape(outline.map(([x, y]) => new Vector2(x, -y)));
+  slab(material: string, outline: readonly [number, number][], up: number, h: number, holes: readonly [number, number][][] = []): void {
+    const flat = (list: readonly [number, number][]) => list.map(([x, y]) => new Vector2(x, -y));
+    const shape = new Shape(flat(outline));
+    for (const q of holes) shape.holes.push(new Path(flat(q)));
     const own = new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, up, 0);
     this.add(new ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }), material, own);
   }

@@ -30,6 +30,9 @@ import { FOR_ENGINEER, quantities, roomRows } from '../../shared/house-lists.js'
 import { FRONTS, bedroomCount, frontOf, livingArea, makeHouse, plotSotix, type House } from '../../shared/house-maker.js';
 import { materialInfo } from '../../shared/raw-materials.js';
 import { THINGS, THING_KINDS } from '../../shared/yard-things.js';
+import { FENCES, GATES } from '../../shared/fence-look.js';
+import { COLOUR_NAMES, COVERS, FINISHES, ROOFS, ROOF_ADDS, ROOF_KINDS } from '../../shared/outside-look.js';
+import { PLOT_SHAPES, isOwnShape, plotWords } from '../../shared/plot-shape.js';
 import { makeYard, yardList } from '../../shared/yard.js';
 
 export interface ChatFacts {
@@ -329,12 +332,33 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             yer_uzunligi: number('ichkariga, metr'),
             hovliga_qosh: { type: Type.ARRAY, items: oneOf(THING_KINDS, 'hovlidagi narsa'), description: THING_KINDS.map((k) => `${k}: ${THINGS[k].name}`).join(', ') },
             hovlidan_ol: { type: Type.ARRAY, items: oneOf(THING_KINDS, 'hovlidagi narsa'), description: 'keraksiz narsalar' },
+            tom: oneOf(ROOF_KINDS, ROOF_KINDS.map((k) => `${k}: ${ROOFS[k].name}`).join(', ')),
+            tom_qiyaligi: number('gradus'),
+            tom_qoplamasi: oneOf(COVERS.map((c) => c.id), COVERS.map((c) => `${c.id}: ${c.name}`).join(', ')),
+            tom_rangi: oneOf(COLOUR_NAMES, 'tom rangi'),
+            tomga_qosh: { type: Type.ARRAY, items: oneOf(Object.keys(ROOF_ADDS), 'tomdagi narsa'), description: Object.entries(ROOF_ADDS).map(([k, v]) => `${k}: ${v.name}`).join(', ') },
+            devor_pardozi: oneOf(FINISHES.map((f) => f.id), 'uy devori: ' + FINISHES.map((f) => `${f.id}: ${f.words}`).join(', ')),
+            devor_rangi: oneOf(COLOUR_NAMES, 'uy devori rangi'),
+            rom_rangi: oneOf(COLOUR_NAMES, 'deraza romi rangi'),
+            eshik_rangi: oneOf(COLOUR_NAMES, 'kirish eshigi rangi'),
+            ayvon: { type: Type.BOOLEAN, description: 'old ayvon bo‘lsinmi' },
+            yer_shakli: oneOf(PLOT_SHAPES.map((s) => s.id), PLOT_SHAPES.map((s) => `${s.id}: ${s.name}`).join(', ')),
+            hovli_devori: oneOf(FENCES.map((f) => f.id), FENCES.map((f) => `${f.id}: ${f.name}`).join(', ')),
+            hovli_devori_rangi: oneOf(COLOUR_NAMES, 'hovli devori rangi'),
+            hovli_devori_balandligi: number('metr, 0.6 dan 3 gacha'),
+            darvoza: oneOf(GATES.map((g) => g.id), GATES.map((g) => `${g.id}: ${g.name}`).join(', ')),
+            darvoza_rangi: oneOf(COLOUR_NAMES, 'darvoza rangi'),
+            darvoza_tomi: { type: Type.BOOLEAN, description: 'darvoza ustida kichik tom bo‘lsinmi' },
+            darvoza_tomoni: oneOf(['chap', 'ong'], 'ko‘chadan qaraganda'),
             maqsad: oneOf(['uy', 'tashqi', 'hovli'], 'mijozga nima kerak: butun uy, faqat tashqi ko‘rinish yoki faqat hovli'),
           },
         },
       },
       run(args) {
         const given = z.object({ yotoqxona: z.number(), hammom: z.number(), qavat: z.number(), korinish: z.string(), shift: z.number(), yer_eni: z.number(), yer_uzunligi: z.number(), maqsad: z.string(), hovliga_qosh: z.array(z.string()), hovlidan_ol: z.array(z.string()) }).partial().parse(args);
+        const more = z.object({ tom: z.string(), tom_qiyaligi: z.number(), tom_qoplamasi: z.string(), tom_rangi: z.string(), tomga_qosh: z.array(z.string()), devor_pardozi: z.string(), devor_rangi: z.string(), rom_rangi: z.string(), eshik_rangi: z.string(), ayvon: z.boolean(), yer_shakli: z.string(), hovli_devori: z.string(), hovli_devori_rangi: z.string(), hovli_devori_balandligi: z.number(), darvoza: z.string(), darvoza_rangi: z.string(), darvoza_tomi: z.boolean(), darvoza_tomoni: z.string() }).partial().parse(args);
+        const look = defined({ roof: more.tom, pitch: more.tom_qiyaligi === undefined ? undefined : Math.round(more.tom_qiyaligi), cover: more.tom_qoplamasi, roofColour: more.tom_rangi, roofAdd: more.tomga_qosh?.length ? more.tomga_qosh : undefined, finish: more.devor_pardozi, wallColour: more.devor_rangi, frameColour: more.rom_rangi, doorColour: more.eshik_rangi, porch: more.ayvon });
+        const yardLook = defined({ plotShape: more.yer_shakli, fence: more.hovli_devori, fenceColour: more.hovli_devori_rangi, fenceHeight: more.hovli_devori_balandligi === undefined ? undefined : Math.round(more.hovli_devori_balandligi * 1000), gate: more.darvoza, gateColour: more.darvoza_rangi, gateRoof: more.darvoza_tomi, gateSide: more.darvoza_tomoni });
         const wish = houseWish.safeParse(
           defined({
             bedrooms: given.yotoqxona,
@@ -346,9 +370,11 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
             plotLength: given.yer_uzunligi,
             yardAdd: given.hovliga_qosh?.length ? given.hovliga_qosh : undefined,
             yardRemove: given.hovlidan_ol?.length ? given.hovlidan_ol : undefined,
+            look: Object.keys(look).length ? look : undefined,
+            yardLook: Object.keys(yardLook).length ? yardLook : undefined,
           }),
         );
-        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom, hovliga faqat ro‘yxatdagi narsalar');
+        if (!wish.success) return notFound('Bunday qiymat mumkin emas: 1–2 qavat, yer tomoni 8–100 m, 1–8 yotoqxona, 1–4 hammom, hovliga faqat ro‘yxatdagi narsalar, tom, qoplama, pardoz, rang, hovli devori va darvoza faqat ro‘yxatdagi nom bilan, hovli devori 0,6–3 m');
         if (Object.keys(wish.data).length === 0) return notFound('Nimani o‘zgartirish aytilmagan');
         if (!house && !(wish.data.plotWidth && wish.data.plotLength)) return { ...notFound('Mijozda uy yo‘q. Yangi uy uchun yer eni va uzunligini so‘ra'), actions: [openSection('uyim', false)] };
         const next = wishedHouse(house ? house.input : null, wish.data);
@@ -357,7 +383,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
         const noPlace = (wish.data.yardAdd ?? []).filter((k) => !NO_SPOT.includes(k) && !spots?.includes(k));
         if (noPlace.length) return notFound(`Hovlida bo‘sh joy yo‘q: ${noPlace.map((k) => THINGS[k].name).join(', ')}. Hech narsa o‘zgarmadi. Boshqa narsani olib tashlashni yoki kamroq qo‘shishni taklif qil`);
         wished = joinWishes(wished, wish.data);
-        goal = given.maqsad ?? goal ?? (Object.keys(wished).every((k) => k.startsWith('yard')) ? 'hovli' : undefined);
+        goal = given.maqsad ?? goal ?? (Object.keys(wished).every((k) => k.startsWith('yard')) ? 'hovli' : Object.keys(wished).every((k) => k === 'look' || k === 'front') ? 'tashqi' : undefined);
         // What is looked up next is looked up in the new house.
         house = next;
         return {
@@ -443,7 +469,7 @@ function defined<T extends object>(value: T): Partial<T> {
 function aboutHouse(house: House) {
   const { input } = house;
   return {
-    yer: `${shown(input.plotWidth)} × ${shown(input.plotLength)} m, ${formatNumber(plotSotix(input), 1)} sotix`,
+    yer: `${isOwnShape(input) ? plotWords(input) : `${shown(input.plotWidth)} × ${shown(input.plotLength)} m`}, ${formatNumber(plotSotix(input), 1)} sotix`,
     uy: sizeText(house.outerW, house.outerD),
     qavat: input.storeys,
     yotoqxona: bedroomCount(input),

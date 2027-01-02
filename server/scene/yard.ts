@@ -5,9 +5,11 @@ import { faceOf } from '../../shared/house-shape.js';
 import { placeOnPlot } from '../../shared/drawing.js';
 import { blocksOfBuilding, planOf } from '../../shared/buildings.js';
 import { isBuilding, type Building } from '../../shared/yard-things.js';
-import { DRIVE, cutOut, makeYard, type Rect4, type Yard, type YardGate, type YardShed } from '../../shared/yard.js';
+import { fenceSides } from '../../shared/fence-blocks.js';
+import { isInside, isRect, rectInside, type Corner } from '../../shared/plot-shape.js';
+import { DRIVE, cutOut, makeYard, type Rect4, type Yard, type YardArea, type YardShed } from '../../shared/yard.js';
 import { COVERS, car, extra } from './yard-extras.js';
-import { looks } from './looks.js';
+import { fenceLook, looks } from './looks.js';
 import { outside } from './outside.js';
 import { Stage, type SceneFile } from './stage.js';
 
@@ -31,79 +33,39 @@ function street(st: Stage, y: Yard): void {
   for (let x = a; x < a + long; x += 6000) st.box('white', x, -40, ditch + s.ditch + s.road / 2 - 50, 3000, 4, 100);
 }
 
-function gate(st: Stage, y: Yard, g: YardGate): void {
-  const { D, fence } = y;
-  const z = D - fence.thick;
-  const h = g.kind === 'darvoza' ? 2250 : 2150;
-  const [x0, x1] = [g.x - g.w / 2, g.x + g.w / 2];
-  const p = 420;
-  for (const x of [x0 - p, x1]) {
-    st.box('fenceStone', x, 0, z - 85, p, 2550, p);
-    st.box('trim', x - 40, 2550, z - 125, p + 80, 70, p + 80, 14);
-    st.box('trim', x + 60, 2620, z - 25, p - 120, 130, p - 120, 20);
-    st.ball('lampshade', [x + p / 2, 2840, z + p / 2 - 85], 105);
-  }
-  const n = g.kind === 'darvoza' ? 2 : 1;
-  const leaf = g.w / n;
-  for (let i = 0; i < n; i++) {
-    const x = x0 + i * leaf + 15;
-    const w = leaf - 30;
-    const at = z + 80;
-    st.box('gate', x, 60, at, w, h, 50, 6);
-    // Raised frames, a lattice above and brass studs.
-    for (const [up, high] of [[170, h * 0.42], [h * 0.42 + 260, h * 0.24]] as const)
-      for (const [m, more, out] of [['trim', 0, 18], ['gate', 60, 26]] as const) st.box(m, x + 110 + more, up + more, at + 45, w - 220 - 2 * more, high - 2 * more, out, 8);
-    const top = h * 0.42 + 260 + h * 0.24 + 90;
-    const bars = Math.round((w - 220) / 110);
-    st.box('dark', x + 110, top, at + 46, w - 220, h - top - 50, 6);
-    for (let k = 0; k <= bars; k++) st.rod('brass', [x + 110 + ((w - 220) * k) / bars, top, at + 62], [x + 110 + ((w - 220) * (bars - k)) / bars, h - 50, at + 62], 9, 9, 8);
-    const hx = i ? x + 90 : x + w - 110;
-    st.box('brass', hx - 14, 980, at + 50, 30, 330, 12, 6);
-    st.rod('brass', [hx, 1010, at + 95], [hx, 1280, at + 95], 13);
-  }
-  if (g.kind === 'darvoza') {
-    // A small tiled roof over the gate.
-    st.box('trim', x0 - 140, 2560, z - 60, g.w + 280, 160, 380, 10);
-  }
-}
-
+/** The fence and the gates: the same blocks as on the phone, with softer edges. */
 function fence(st: Stage, y: Yard): void {
-  const { W, D, fence: f, gates } = y;
-  const run = (from: number, to: number, high: number, put: (a: number, len: number) => [number, number, number, number], front = false) => {
-    if (to - from < 50) return;
-    const n = Math.max(1, Math.round((to - from) / 3200));
-    const step = (to - from) / n;
-    for (let i = 0; i < n; i++) {
-      const [x, z, w, d] = put(from + i * step, step);
-      st.box('fenceStone', x - (front ? 0 : 15), -200, z - 15, w + (front ? 0 : 30), 650, d + 30);
-      st.box('fence', x, 450, z, w, high - 450, d);
-      if (front) {
-        st.box('trim', x + 260, 700, z + d - 4, w - 520, 40, 34, 8);
-        st.box('trim', x + 260, high - 330, z + d - 4, w - 520, 40, 34, 8);
-        for (const a of [x + 260, x + w - 300]) st.box('trim', a, 700, z + d - 4, 40, high - 1000, 34, 8);
+  for (const side of fenceSides(y))
+    st.inside(side.at[0], 0, side.at[1], side.turn, () => {
+      for (const b of side.blocks) {
+        const look = fenceLook(st, b.paint, b.colour);
+        const mid: [number, number, number] = [b.x + b.w / 2, b.up + b.h / 2, b.t + b.d / 2];
+        if (b.ball) st.ball(look, mid, [b.w / 2, b.h / 2, b.d / 2]);
+        else if (b.tilt) st.tilted(look, mid, [b.w, b.h, b.d], [(b.tilt * Math.PI) / 180, 0, 0], 8);
+        else st.box(look, b.x, b.up, b.t, b.w, b.h, b.d, b.paint === 'suvoq' || b.paint === 'gisht' ? 0 : 6);
       }
-    }
-    // Beside the gate there is room for one pillar only: two would stand in each other and be drawn black.
-    const posts: [number, number][] = to - from < 700 ? [[from, to - from]] : Array.from({ length: n + 1 }, (_, i) => [from + Math.min(i * step, to - from - 300), 300]);
-    for (const [a, long] of posts) {
-      const [x, z, w, d] = put(a, long);
-      st.box('fenceStone', x - 30, -200, z - 45, front ? w : Math.min(w, 400) + 60, high + 300, front ? d + 90 : Math.min(d, 400));
-      st.box('trim', x - 60, high + 100, z - 75, w + 120, 60, (front ? d : 300) + 150, 12);
-    }
-    const [x, z, w, d] = put(from, to - from);
-    st.box('trim', x - 25, high, z - 25, w + 50, 55, d + 50, 10);
-  };
-  const t = f.thick;
-  run(0, D - t, f.height, (a, len) => [0, a, t, len]);
-  run(0, D - t, f.height, (a, len) => [W - t, a, t, len]);
-  run(t, W - t, f.height, (a, len) => [a, 0, len, t], true);
-  let at = 0;
-  for (const g of [...gates].sort((a, b) => a.x - b.x)) {
-    run(at, g.x - g.w / 2 - 420, f.frontHeight, (a, len) => [a, D - t, len, t], true);
-    at = g.x + g.w / 2 + 420;
-  }
-  run(at, W, f.frontHeight, (a, len) => [a, D - t, len, t], true);
-  for (const g of gates) gate(st, y, g);
+    });
+}
+/** Lawns of a plot that is not a rectangle: rows of a metre, as far as they lie on it. */
+function lawnsOn(corners: readonly Corner[], free: Rect4[]): Rect4[] {
+  const step = 500;
+  return free.flatMap(([x, y, w, d]) => {
+    const rows: Rect4[] = [];
+    const [nx, ny] = [Math.ceil(w / step), Math.ceil(d / step)];
+    const [a, b] = [w / nx, d / ny];
+    for (let j = 0; j < ny; j++)
+      for (let i = 0, from = -1; i <= nx; i++) {
+        const on = i < nx && rectInside(corners, { x: x + i * a, y: y + j * b, w: a, d: b }, 200);
+        if (on && from < 0) from = i;
+        if (on || from < 0) continue;
+        const row: Rect4 = [x + from * a, y + j * b, (i - from) * a, b];
+        const above = rows.find((r) => r[0] === row[0] && r[2] === row[2] && Math.abs(r[1] + r[3] - row[1]) < 1);
+        if (above) above[3] += b;
+        else rows.push(row);
+        from = -1;
+      }
+    return rows;
+  });
 }
 
 /** A building of the yard: the same blocks as on the phone, with softer edges and real things around it. */
@@ -219,29 +181,35 @@ export function plotStage(house: House, more: { house?: boolean; fence?: boolean
   st.at = new Matrix4().makeScale(0.001, 0.001, 0.001).multiply(new Matrix4().makeTranslation(-W / 2, 0, -D / 2));
   street(st, yard);
   // The ground of the plot and of the neighbours.
-  for (const r of cutOut([0, 0, W, D], yard.sheds.filter((s) => s.kind === 'hovuz').map((s): Rect4 => [s.x, s.y, s.w, s.d]))) st.box('orchard', r[0], -400, r[1], r[2], 400, r[3]);
+  const own = !isRect(yard.corners);
+  const pools = yard.sheds.filter((s) => s.kind === 'hovuz').map((s): Rect4 => [s.x, s.y, s.w, s.d]);
+  for (const r of cutOut([0, 0, W, D], pools)) st.box(own ? 'lawn' : 'orchard', r[0], own ? -420 : -400, r[1], r[2], 400, r[3]);
+  if (own) st.slab('orchard', yard.corners, -400, 400, pools.map(([x, y, w, d]): Corner[] => [[x, y], [x + w, y], [x + w, y + d], [x, y + d]]));
+  const flat = (look: string, a: YardArea, h: number) => (a.poly ? st.slab(look, a.poly, -100, h) : st.box(look, a.x, -100, a.y, a.w, h, a.d));
   for (const [x, y, w, d] of [[-60_000, -60_000, 60_000, 60_000 + D], [W, -60_000, 60_000, 60_000 + D], [0, -60_000, W, 60_000]] as const) st.box('lawn', x, -420, y, w, 400, d);
   neighbours(st, yard);
   const hard: Rect4[] = [[0, 0, W, 200], [0, 0, 200, D], [W - 200, 0, 200, D], [0, D - 250, W, 250], [yard.house.x, yard.house.y, yard.house.w, yard.house.d]];
   for (const a of yard.areas) if (a.kind === 'maydon' || a.kind === 'yo‘lak' || a.kind === 'gulzor' || a.kind === 'ekin') hard.push([a.x - 60, a.y - 60, a.w + 120, a.d + 120]);
   for (const s of yard.sheds) if (s.kind === 'qozonxona' || isBuilding(s.kind)) hard.push([s.x - 60, s.y - 60, s.w + 120, s.d + 120]);
   for (const s of yard.extras) if (COVERS.has(s.kind)) hard.push([s.x - 30, s.y - 30, s.w + 60, s.d + 60]);
-  for (const r of cutOut([0, 0, W, D], hard)) st.lawn(...r);
+  const free = cutOut([0, 0, W, D], hard);
+  for (const r of own ? lawnsOn(yard.corners, free) : free) st.lawn(...r);
   for (const a of yard.areas) {
     if (a.kind === 'maydon') {
-      st.box('drive', a.x, -100, a.y, a.w, 100 + BED, a.d);
-      for (const x of [a.x - 80, a.x + a.w]) st.box('curb', x, -100, a.y, 80, 100 + BED + 30, a.d, 8);
+      flat('drive', a, 100 + BED);
+      if (!a.poly) for (const x of [a.x - 80, a.x + a.w]) st.box('curb', x, -100, a.y, 80, 100 + BED + 30, a.d, 8);
     }
-    if (a.kind === 'yo‘lak') st.box('pavers', a.x, -100, a.y, a.w, 100 + BED - (a.name === 'Otmostka' ? 6 : 0), a.d);
+    if (a.kind === 'yo‘lak') flat('pavers', a, 100 + BED - (a.name === 'Otmostka' ? 6 : 0));
     if (a.kind === 'ko‘cha-bog‘') st.lawn(-20_000, a.y, W + 40_000, a.d - 100);
     if (a.kind === 'gulzor') {
-      st.box('earth', a.x, -100, a.y, a.w, 130, a.d);
-      st.box('curb', a.x, -100, a.y - 70, a.w, 180, 70, 10);
-      for (let i = 0; i < a.w / 420; i++) st.model(i % 2 ? 'periwinkle_plant' : 'flower_gazania', a.x + 200 + i * 420, 20, a.y + (i % 2 ? 200 : a.d - 220), i * 77, i % 2 ? 0.75 : 1.2);
+      const on = (x: number, y: number) => !a.poly || isInside(a.poly, x, y);
+      flat('earth', a, 130);
+      if (!a.poly) st.box('curb', a.x, -100, a.y - 70, a.w, 180, 70, 10);
+      for (let i = 0; i < a.w / 420; i++) if (on(a.x + 200 + i * 420, a.y + a.d / 2)) st.model(i % 2 ? 'periwinkle_plant' : 'flower_gazania', a.x + 200 + i * 420, 20, a.y + (i % 2 ? 200 : a.d - 220), i * 77, i % 2 ? 0.75 : 1.2);
     }
     if (a.kind === 'ekin') {
-      st.box('earth', a.x, -100, a.y, a.w, 210, a.d);
-      for (const [x, y, w, d] of [[a.x - 50, a.y - 50, a.w + 100, 50], [a.x - 50, a.y + a.d, a.w + 100, 50], [a.x - 50, a.y, 50, a.d], [a.x + a.w, a.y, 50, a.d]] as const) st.box('oak', x, -60, y, w, 230, d, 6);
+      flat('earth', a, 210);
+      if (!a.poly) for (const [x, y, w, d] of [[a.x - 50, a.y - 50, a.w + 100, 50], [a.x - 50, a.y + a.d, a.w + 100, 50], [a.x - 50, a.y, 50, a.d], [a.x + a.w, a.y, 50, a.d]] as const) st.box('oak', x, -60, y, w, 230, d, 6);
       st.plant('ekin', a.x + a.w / 2, 110, a.y + a.d / 2, { w: a.w / 1000, d: a.d / 1000, seed: 5 });
     }
   }

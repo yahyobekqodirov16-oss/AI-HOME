@@ -1,13 +1,24 @@
 /** The house from outside for the catalog pictures: the same walls, openings, veranda and roof as on the drawings, with the small parts that make it look real. */
 import { ExtrudeGeometry, Matrix4, Shape, Vector2 } from 'three';
-import { columns, wallTop } from '../../shared/drawing.js';
-import { bodies, faceOf, outline, parapet, ring, solids, wings } from '../../shared/house-shape.js';
+import { chimneyTop, columns, hasCanopy, wallLook, wallTop } from '../../shared/drawing.js';
+import { bodies, faceOf, outline, parapet, ring, sideOf, solids, wings } from '../../shared/house-shape.js';
 import { pitchedRoof, roofFaces } from '../../shared/house-stages.js';
 import { archPoints, archRise, frontOf, ENTRY_STEPS, PLINTH, SLAB, WALL, leavesOf, type House, type HouseFloor, type HouseGap } from '../../shared/house-maker.js';
+import { coverOf, wallWish, type CoverId, type RoofSide } from '../../shared/outside-look.js';
+import { eavesBoards, roofEdges, roofShape, slopesOf } from '../../shared/roof-shape.js';
+import { finishLook } from './looks.js';
 import type { Stage } from './stage.js';
 
 const o = WALL.outer;
 type Vec = [number, number, number];
+
+/** The material of one side of one storey. */
+function wallOf(st: Stage, house: House, storey: number, side: RoofSide): string {
+  const own = wallWish(house.input.outside, storey, side);
+  if (!own.finish && !own.colour) return 'wall';
+  const { finish, colour } = wallLook(house, storey, side);
+  return finishLook(st, finish, colour);
+}
 
 /** Pieces of a wall around its openings. */
 export function wallPieces(gaps: HouseGap[], from: number, to: number, high: number, put: (a: number, b: number, len: number, h: number) => void): void {
@@ -64,7 +75,7 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
         st.profile(material, points, thick, new Matrix4().makeTranslation(g.vertical ? (outward > 0 ? across : across + thick) : g.x, bottom, g.vertical ? g.y : outward > 0 ? across - thick : across).multiply(turn));
       };
       for (const [corner, side] of [[[-half, g.height], arc.slice(0, mid + 1)], [[half, g.height], arc.slice(mid)]] as [[number, number], [number, number][]][]) {
-        lay([corner, ...side], 'wall', 0, o - 20);
+        lay([corner, ...side], wallOf(st, house, base > 0 ? 1 : 0, sideOf(g.wall)), 0, o - 20);
         lay([corner, ...side], 'inner', o - 20, 20);
       }
       // The frame follows the arch.
@@ -83,10 +94,10 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
     put('frame', half - 70, 0, 120, 70, g.height, 110, 6);
     put('frame', -half, g.height - 70, 120, g.width, 70, 110, 6);
     put('steel', -half, 0, 90, g.width, 14, o - 90);
-    put('accent', -half + 70, 10, 150, g.width - 140, g.height - 80, 60, 5);
+    put('door', -half + 70, 10, 150, g.width - 140, g.height - 80, 60, 5);
     const inner = g.width - 140;
     for (const [k, h] of [[0.07, 0.38], [0.52, 0.4]] as const)
-      for (const [m, more, out] of [['frame', 0, 0], ['accent', 45, 8]] as const)
+      for (const [m, more, out] of [['frame', 0, 0], ['door', 45, 8]] as const)
         put(m, -half + 70 + inner * 0.14 + more, g.height * k + more, 140 - out, inner * 0.72 - 2 * more, g.height * h - 2 * more, 16, 8);
     put('brass', half - 150, g.height / 2 - 160, 118, 34, 320, 12, 5);
     put('brass', half - 142, g.height / 2 - 130, 88, 18, 260, 18, 8);
@@ -96,7 +107,7 @@ export function openingParts(st: Stage, house: House, g: HouseGap, base: number,
         st.box('concrete', x, up, d + o, wide, 124, deep);
         st.box('marble', x - 15, up + 124, d + o, wide + 30, 26, deep + 15, 6);
       }
-    if (!porch) {
+    if (hasCanopy(house)) {
       // A canopy over the door.
       put(rich ? 'trim' : 'paintedSteel', -half - 500, g.height + 150, -1100, g.width + 1000, 140, 1100, 8);
       put('soffit', -half - 480, g.height + 138, -1080, g.width + 960, 12, 1070);
@@ -186,6 +197,7 @@ function roof(st: Stage, house: House): void {
     for (const q of bodies(house, -190)) st.box('gravel', q.x, top, q.y, q.w, 90, q.d);
     return;
   }
+  if (house.input.outside?.roof || (r.kind !== 'hip' && r.kind !== 'gable')) return freeRoof(st, house);
   if (house.notches.length) return valleyRoof(st, house);
   const e = r.eaves;
   const [cx, cy] = [w / 2, d / 2];
@@ -210,7 +222,7 @@ function roof(st: Stage, house: House): void {
       // The gable stands on the side wall.
       const flat = high - 60;
       const t = (flat - top) / (high - low);
-      st.add(gable(outerD - 2, (r.height * outerD) / (outerD + 2 * e), o), 'wall', new Matrix4().makeRotationY(-Math.PI / 2).setPosition(x + o, top, -o + 1));
+      st.add(gable(outerD - 2, (r.height * outerD) / (outerD + 2 * e), o), wallOf(st, house, house.floors.length - 1, x < 0 ? 'chap' : 'ong'), new Matrix4().makeRotationY(-Math.PI / 2).setPosition(x + o, top, -o + 1));
       void t;
       const side = x < 0 ? x0 : x1 - 40;
       for (const z of [z0, z1]) st.bar('trim', [side + 20, low - 90, z], [side + 20, high - 90, cy], 40, 200);
@@ -303,6 +315,127 @@ function valleyRoof(st: Stage, house: House): void {
     st.box('paintedSteel', vx - 330, head, vy - 330, 660, 50, 660, 8);
   }
 }
+/** The side view of a covering over a wave: its length, the height at `u` and the rows that lie on each other. Usual sizes, millimetres. */
+const COVER_SHAPE: Record<CoverId, { wave: number; places: readonly number[]; high: (u: number) => number; row: number; step: number }> = {
+  cherepitsa: { wave: 185, places: [0, 31, 62, 93, 123, 154], high: (u) => 24 * Math.pow(0.5 + 0.5 * Math.cos((u / 185) * 2 * Math.PI), 1.4), row: 350, step: 18 },
+  profnastil: { wave: 200, places: [0, 70, 90, 180], high: (u) => (u < 80 ? 0 : 21), row: Infinity, step: 0 },
+  falts: { wave: 430, places: [0, 412, 413, 424, 425], high: (u) => (u > 412.5 && u < 424.5 ? 25 : 0), row: Infinity, step: 0 },
+  sopol: { wave: 300, places: [0, 30, 75, 120, 150, 190, 225, 260], high: (u) => (u < 150 ? 45 * Math.sin((u / 150) * Math.PI) : -12 * Math.sin(((u - 150) / 150) * Math.PI)), row: 340, step: 22 },
+  bitum: { wave: 1000, places: [0], high: () => 0, row: 145, step: 6 },
+  shifer: { wave: 150, places: [0, 25, 50, 75, 100, 125], high: (u) => 20 + 20 * Math.cos((u / 150) * 2 * Math.PI), row: 1600, step: 8 },
+};
+/** Any roof from its exact pieces, the same ones as on the drawings and on the phone. */
+function freeRoof(st: Stage, house: House): void {
+  const made = roofShape(house);
+  if (!made) return;
+  const top = wallTop(house);
+  const low = top + 30;
+  const shape = COVER_SHAPE[coverOf(house).id];
+  const slopes = slopesOf(made);
+  made.pieces.forEach((piece, i) => {
+    const f = slopes[i]!;
+    const k = Math.hypot(1, f.slope);
+    const [first, last] = [f.seen[0]!.at, f.seen.at(-1)!.at];
+    const waves = Array.from({ length: Math.ceil(last / shape.wave) + 1 }, (_, n) => shape.places.map((q) => n * shape.wave + q)).flat();
+    const places = [...new Set([...waves.filter((u) => u > first && u < last), ...f.seen.map((q) => q.at)])].sort((a, b) => a - b);
+    let part = 0;
+    const cut = places.map((u) => {
+      while (part < f.seen.length - 2 && u > f.seen[part + 1]!.at) part++;
+      const [a, b] = [f.seen[part]!, f.seen[Math.min(part + 1, f.seen.length - 1)]!];
+      const t = (u - a.at) / (b.at - a.at || 1);
+      return [a.from + (b.from - a.from) * t, a.to + (b.to - a.to) * t] as const;
+    });
+    const [s0, s1] = [Math.min(...cut.map((q) => q[0])), Math.max(...cut.map((q) => q[1]))];
+    const row = shape.row / k;
+    const point = (n: number, s: number, lift: number): Vec => {
+      const own = Math.max(cut[n]![0], Math.min(cut[n]![1], s));
+      const u = places[n]!;
+      const h = shape.high(u % shape.wave) + lift;
+      const back = (h * f.slope) / k;
+      return [f.low[0] + f.along[0] * u + f.up[0] * (own - back), low + f.base + own * f.slope + h / k, f.low[1] + f.along[1] * u + f.up[1] * (own - back)];
+    };
+    const n = places.length - 1;
+    for (let q = Math.floor(s0 / row) || 0; q * (Number.isFinite(row) ? row : 0) < s1; q++) {
+      const [a, b] = Number.isFinite(row) ? [q * row, (q + 1) * row] : [s0, s1];
+      if (!cut.every(([from, to]) => to - from < 1 || b <= from || a >= to)) {
+        st.sheet('roof', n, 1, (u, v) => point(Math.round(u * n), v ? b : a, v ? 2 : 2 + shape.step));
+        st.sheet('roof', n, 1, (u, v) => point(Math.round(u * n), a, v ? 2 + shape.step : 0));
+      }
+      if (!Number.isFinite(row)) break;
+    }
+    // A board where nothing goes on beside the piece.
+    for (const [a, b] of roofEdges(made, piece)) st.bar('trim', [a[0], low + a[2] - 72, a[1]], [b[0], low + b[2] - 72, b[1]], 34, 160);
+  });
+  for (const l of made.lines) {
+    if (l.kind === 'siniq') continue;
+    const valley = l.kind === 'yondova';
+    const wide = valley ? 90 : 95;
+    const lift = valley ? 30 : 18;
+    st.rod(valley ? 'paintedSteel' : 'roof', [l.a[0], low + l.a[2] + lift, l.a[1]], [l.b[0], low + l.b[2] + lift, l.b[1]], wide, wide, 10);
+  }
+  const storey = house.floors.length - 1;
+  for (const w of made.walls) {
+    const way: Vec = { old: [0, 0, 1], orqa: [0, 0, -1], ong: [1, 0, 0], chap: [-1, 0, 0] }[w.side] as Vec;
+    const p = w.points.map(([x, y, up]): Vec => [x, top + Math.max(Math.min(up, 0), up - 5), y]);
+    const [a, b, c] = p as [Vec, Vec, Vec];
+    const turn = ((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])) * way[0] + ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * way[2];
+    if (turn < 0) p.reverse();
+    st.faces(w.of === 'dormer' ? 'trim' : wallOf(st, house, storey, w.side), p.slice(2).flatMap((q, n) => [p[0]!, p[n + 1]!, q]));
+  }
+  const e = made.eaves;
+  for (const q of eavesBoards(made)) st.box('soffit', q.x, top - 20, q.y, q.w, 20, q.d);
+  // Gutters where the water runs off, and a pipe near both ends of each long one at the walls.
+  const g = 62;
+  for (const [a, b] of made.gutters) {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let out: [number, number] = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long];
+    if (made.rise(mid[0] + out[0] * 60, mid[1] + out[1] * 60) > made.rise(mid[0] - out[0] * 60, mid[1] - out[1] * 60)) out = [-out[0], -out[1]];
+    const off = g + 14;
+    st.rod('paintedSteel', [a[0] + out[0] * off, low + a[2] - 42, a[1] + out[1] * off], [b[0] + out[0] * off, low + b[2] - 42, b[1] + out[1] * off], g, g, 12);
+    if (long < 4000) continue;
+    for (const t of [(e + 120) / long, 1 - (e + 120) / long]) {
+      const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const up = low + a[2];
+      const wall: [number, number] = [x - out[0] * (e - 60), y - out[1] * (e - 60)];
+      const porch = house.porch > 0 && out[1] > 0.5;
+      st.rod('paintedSteel', [x + out[0] * off, up - 60, y + out[1] * off], [wall[0], up - 420, wall[1]], 42);
+      st.rod('paintedSteel', [wall[0], up - 420, wall[1]], [wall[0], porch ? 200 : -PLINTH + 200, wall[1]], 42);
+    }
+  }
+  for (const t of made.things) {
+    if (t.left) continue;
+    if (t.kind === 'mori') {
+      const head = chimneyTop(house, t);
+      const foot = t.z - t.w * t.rise - 50;
+      st.box(finishLook(st, 'gisht', '#b4694a'), t.x - t.w / 2, top + foot, t.y - t.w / 2, t.w, head - foot, t.w);
+      st.box('paintedSteel', t.x - t.w / 2 - 70, top + head, t.y - t.w / 2 - 70, t.w + 140, 50, t.w + 140, 8);
+      continue;
+    }
+    if (!t.glass) continue;
+    const k = Math.hypot(1, t.rise);
+    const way: Vec = t.kind === 'oyna' ? [(-t.up_[0] * t.rise) / k, 1 / k, (-t.up_[1] * t.rise) / k] : [-t.up_[0], 0, -t.up_[1]];
+    const over = t.kind === 'oyna' ? 62 : 0;
+    const at = (q: readonly number[], by: number): Vec => [q[0]! + way[0] * by, top + q[2]! + way[1] * by, q[1]! + way[2] * by];
+    const glass = t.glass;
+    glass.forEach((q, i) => st.bar('frame', at(q, over + 30), at(glass[(i + 1) % glass.length]!, over + 30), 80, 80));
+    const mid = (i: number) => at([0, 1, 2].map((n) => (glass[i]![n]! + glass[(i + 1) % glass.length]![n]!) / 2), over + 30);
+    if (glass.length === 4) st.bar('frame', mid(0), mid(2), 50, 60);
+    const pane = glass.map((q) => at(q, over + 25));
+    st.faces('glass', [pane[0]!, pane[1]!, pane[2]!, pane[0]!, pane[2]!, pane[3]!]);
+    // It is dark behind the glass: the roof goes on under a window that lies in it.
+    const back = glass.map((q) => at(q, over + 4));
+    st.faces('dark', [back[0]!, back[1]!, back[2]!, back[0]!, back[2]!, back[3]!]);
+  }
+  const bath = house.floors[0]?.rooms.find((q) => q.use === 'bathroom');
+  if (bath) {
+    const [vx, vy] = [bath.x + bath.w / 2, bath.y + bath.d / 2];
+    const head = top + made.rise(vx, vy) + 900;
+    const foot = top + made.rise(vx, vy) - 260 * made.slope - 100;
+    st.box(finishLook(st, 'boyoq', '#e9e7e2'), vx - 260, Math.max(top, foot), vy - 260, 520, head - Math.max(top, foot), 520);
+    st.box('paintedSteel', vx - 330, head, vy - 330, 660, 50, 660, 8);
+  }
+}
 const gable = (wide: number, high: number, thick: number) => new ExtrudeGeometry(new Shape([new Vector2(0, 0), new Vector2(wide, 0), new Vector2(wide / 2, high)]), { depth: thick, bevelEnabled: false });
 
 /** The carved veranda of the "milliy" front: turned columns on stone feet, brackets, a beam and a low railing. */
@@ -369,8 +502,9 @@ export function outside(st: Stage, house: House): void {
     const high = ceiling + SLAB;
     for (const x of solids(house)) {
       const gaps = floor.gaps.filter((g) => g.wall === x.id);
-      if (x.vertical) wallPieces(gaps, x.y, x.y + x.d, high, (a, b, len, h) => st.box('wall', x.x, base + b, a, o, h, len));
-      else wallPieces(gaps, x.x, x.x + x.w, high, (a, b, len, h) => st.box('wall', a, base + b, x.y, len, h, o));
+      const wall = wallOf(st, house, i, sideOf(x.id));
+      if (x.vertical) wallPieces(gaps, x.y, x.y + x.d, high, (a, b, len, h) => st.box(wall, x.x, base + b, a, o, h, len));
+      else wallPieces(gaps, x.x, x.x + x.w, high, (a, b, len, h) => st.box(wall, a, base + b, x.y, len, h, o));
     }
     for (const q of bodies(house, -o)) {
       st.box('ceiling', q.x, base + ceiling, q.y, q.w, SLAB, q.d);
@@ -387,7 +521,7 @@ export function outside(st: Stage, house: House): void {
       for (const q of ring(house, 45)) st.box('trim', q.x, base - 170, q.y, q.w, 130, q.d, 8);
     }
   });
-  if (front === 'zamonaviy' || front === 'hitek' || front === 'skandinav') {
+  if (!house.input.outside?.walls && (front === 'zamonaviy' || front === 'hitek' || front === 'skandinav')) {
     // Wooden cladding between the windows of the front.
     const windows = house.floors.flatMap((f, i) => f.gaps.filter((g) => g.wall === 'janub' && g.kind === 'window' && g.height > 1000).map((g) => ({ g, i })));
     const first = windows.at(-1);

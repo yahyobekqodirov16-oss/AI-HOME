@@ -2,36 +2,55 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import type { House, HouseItem, HouseSpace } from '../../shared/house-maker.js';
 import type { Building } from '../../shared/yard-things.js';
 import { showHouse, viewerUrl, waitForViewer, type HouseViewer, type Part, type Way } from '../lib/house-pictures.js';
+import type { Grip, OutsidePart, OutsideView, OutsideWants } from '../three/house-outside.js';
 import { Spinner } from './Button.js';
 
 const NO_3D = '3D ko‘rinish ochilmadi. Internetni tekshirib, qayta kiring. Chizmalar 3D siz ham to‘liq.';
 
-/** The outside: three.js is loaded only here. */
-export function Outside3D({ house, yard }: { house: House; yard?: 'hovli' | Building }) {
+const NONE: Grip[] = [];
+/** The outside: three.js is loaded only here. A change of the same house is shown without moving the camera. */
+export function Outside3D({ house, yard, picked = null, grips = NONE, onPick, onGrip }: { house: House; yard?: 'hovli' | Building; picked?: OutsidePart | null; grips?: Grip[] } & OutsideWants) {
   const host = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'wait' | 'ready' | 'failed'>('wait');
+  const [view, setView] = useState<OutsideView | null>(null);
+  const [failed, setFailed] = useState(false);
+  const shown = useRef(house);
+  const wants = useRef<OutsideWants>({});
+  wants.current = { onPick, onGrip };
+  // Another size needs another place of the camera.
+  const { plotWidth, plotLength, storeys } = house.input;
+  const size = [house.outerW, house.outerD, storeys, plotWidth, plotLength, yard].join();
   useEffect(() => {
-    let close: (() => void) | undefined;
+    let own: OutsideView | undefined;
     let gone = false;
     import('../three/house-outside.js')
       .then(({ showOutside }) => {
         if (gone || !host.current) return;
-        ({ close } = showOutside(host.current, house, yard));
-        setState('ready');
+        own = showOutside(host.current, shown.current, yard, () => wants.current);
+        setView(own);
       })
       .catch((error: unknown) => {
         console.error('3D view failed:', error);
-        if (!gone) setState('failed');
+        if (!gone) setFailed(true);
       });
     return () => {
       gone = true;
-      close?.();
+      own?.close();
+      setView(null);
     };
-  }, [house, yard]);
-  if (state === 'failed') return <p className="error">{NO_3D}</p>;
+  }, [size]);
+  const drawn = useRef<[OutsideView | null, House]>([null, house]);
+  useEffect(() => {
+    shown.current = house;
+    // A new view has drawn this house already.
+    if (view && drawn.current[0] === view && drawn.current[1] !== house) view.show(house);
+    drawn.current = [view, house];
+  }, [view, house]);
+  useEffect(() => view?.pick(picked), [view, picked]);
+  useEffect(() => view?.grips(grips), [view, grips]);
+  if (failed) return <p className="error">{NO_3D}</p>;
   return (
-    <div ref={host} className="view3d" role="img" aria-label={yard ? 'Hovlining 3D ko‘rinishi' : 'Uyning tashqi 3D ko‘rinishi'} aria-busy={state === 'wait'}>
-      {state === 'wait' && (
+    <div ref={host} className="view3d outside" role={onPick ? 'group' : 'img'} aria-label={yard ? 'Hovlining 3D ko‘rinishi' : 'Uyning tashqi 3D ko‘rinishi'} aria-busy={!view}>
+      {!view && (
         <div className="center">
           <Spinner />
         </div>

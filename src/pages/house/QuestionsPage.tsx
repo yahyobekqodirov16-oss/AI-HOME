@@ -1,6 +1,7 @@
 import { ArrowRight, RotateCw } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { PLOT_SHAPES, cornersOf, groundOf, isOwnShape, shapedPlot } from '../../../shared/plot-shape.js';
 import { placeOnPlot, sizeText } from '../../../shared/drawing.js';
 import { formatNumber } from '../../../shared/format.js';
 import { setCount } from '../../../shared/house-edit.js';
@@ -50,6 +51,10 @@ export function HouseQuestionsPage() {
   };
   const plot = { w: input.success ? input.data.plotWidth * 1000 : 20_000, d: input.success ? input.data.plotLength * 1000 : 30_000 };
 
+  const own = { plotWidth: plot.w / 1000, plotLength: plot.d / 1000, yard: draft.yard };
+  const corners = isOwnShape(own) ? cornersOf(own) : undefined;
+  const ground = corners ? groundOf(corners) : plot.w * plot.d;
+
   function next(event: FormEvent) {
     event.preventDefault();
     if (step === 1) return navigate(`${pathname}?step=2`);
@@ -79,11 +84,25 @@ export function HouseQuestionsPage() {
               underName="Ko‘cha bo‘ylab"
               under={<Stepper bare="under" name="Yerning ko‘cha bo‘ylab eni" value={plot.w} range={PLOT_SIDE} step={500} onChange={(v) => set({ plotWidth: typed(v) })} />}
             >
-              <PlotPlan house={null} w={plot.w} d={plot.d} street={draft.street} />
+              <PlotPlan house={null} w={plot.w} d={plot.d} street={draft.street} corners={corners} />
             </Sided>
             <p className="total">
-              <b>{formatNumber((plot.w * plot.d) / 1e8, 1)} sotix</b> <span className="muted">{formatNumber((plot.w * plot.d) / 1e6, 0)} m²</span>
+              <b>{formatNumber(ground / 1e8, 1)} sotix</b> <span className="muted">{formatNumber(ground / 1e6, 0)} m²</span>
             </p>
+            <section className="group">
+              <h2>Yerning shakli</h2>
+              <div className="picks roofs">
+                {PLOT_SHAPES.map((s) => (
+                  <button key={s.id} type="button" className="style-pick" onClick={() => set({ yard: { ...draft.yard, home: undefined, corners: s.id === PLOT_SHAPES[0].id ? undefined : shapedPlot(s.id, plot.w, plot.d) } })}>
+                    <svg viewBox="-2 -2 44 34" aria-hidden="true">
+                      <path d={`M${s.make(40, 30).join('L')}Z`} />
+                    </svg>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+              <p className="muted">Har bir burchakni keyin, Hovli qadamida barmoq bilan surasiz.</p>
+            </section>
             </div>
             <div className="side-part">
             <section className="group">
@@ -172,7 +191,7 @@ function HouseStep({ house, draft, plot, set, said, say }: { house: House; draft
     <div className="side-by-side">
       <div className="side-part">
       <Sided leftName={left.name} left={<Stepper bare="beside" {...left} />} underName={under.name} under={<Stepper bare="under" {...under} />}>
-        <PlotPlan house={house} w={plot.w} d={plot.d} street={draft.street} onHome={({ x, y }) => home(x, y)} />
+        <PlotPlan house={house} w={plot.w} d={plot.d} street={draft.street} corners={isOwnShape(input) ? cornersOf(input) : undefined} onHome={({ x, y }) => home(x, y)} />
       </Sided>
       <p className="total">
         <b>{sizeText(house.outerW, house.outerD)}</b>

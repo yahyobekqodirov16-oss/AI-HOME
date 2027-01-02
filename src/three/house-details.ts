@@ -1,7 +1,7 @@
 /** Every part of the house alone in 3D: windows, doors, stairs, floors and the wall, made from the sizes in shared/house-details.ts. */
 import { BoxGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Shape, Texture, Vector3, type Material } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { FRONT_LOOK } from '../../shared/drawing.js';
+import { frontLook } from '../../shared/drawing.js';
 import { LAYER_INK } from '../../shared/detail-drawings.js';
 import { frameOf, openingsLook } from '../../shared/house-look.js';
 import { DOOR, ENTRY, FRAME, RAIL_STEP, doorParts, sashes, windowParts, type Detail, type LayerLook } from '../../shared/house-details.js';
@@ -287,7 +287,7 @@ function layerPaint(b: Part, look: LayerLook, house: House): Paint {
   if (look === 'laminate' && b.maps.laminate) return { material: new MeshStandardMaterial({ map: b.maps.laminate, roughness: 0.5 }), size: photoSize('laminate') };
   if (look === 'tile') return tilePaint(b);
   if (look === 'brick') return { material: matte('#ffffff', b.maps.brick), size: [0.52, 0.3] };
-  if (look === 'paint') return { material: matte(String(FRONT_LOOK[house.input.front].wall), b.maps.fine), size: 0.8 };
+  if (look === 'paint') return { material: matte(String(frontLook(house).wall), b.maps.fine), size: 0.8 };
   if (look === 'gravel' || look === 'soil' || look === 'fill') return { material: matte(color, b.maps.rough), size: 0.5 };
   if (look === 'seal') return { material: new MeshStandardMaterial({ color, roughness: 0.35 }) };
   return { material: matte(color, b.maps.fine), size: 0.9 };

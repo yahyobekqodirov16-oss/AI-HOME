@@ -128,7 +128,7 @@ export function openPlan(house: House, name = 'Uyim'): Record<string, unknown> {
       annotations: [],
       textAnnotations: [],
       groups: [],
-      ...(top && { roof: { shape: house.roof.kind, pitch: 22, overhang: cm(house.roof.eaves) } }),
+      ...(top && { roof: { shape: (['flat', 'hip', 'gable'] as const).find((k) => k === house.roof.kind) ?? 'gable', pitch: Math.min(45, Math.round((Math.atan(house.roof.slope) * 180) / Math.PI)), overhang: cm(house.roof.eaves) } }),
     };
   });
   const area = (r: HouseSpace) => ({ name: r.name, x: cm(r.x), y: cm(r.y), w: cm(r.w), d: cm(r.d) });
