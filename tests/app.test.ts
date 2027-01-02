@@ -7,7 +7,8 @@ import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createOrder, finishOrder, lastOrder, nextJob } from '../server/services/orders.js';
+import { tidyFiles, type Files } from '../server/services/files.js';
+import { createOrder, finishOrder, lastOrder, nextJob, savePicture } from '../server/services/orders.js';
 import { makeHouse } from '../shared/house-maker.js';
 import { gunzipSync } from 'node:zlib';
 import type { AdminLimits, AdminOrder, CatalogOrder, Customer, CustomerPage, AdminData, AdminStats, AiNotes, HomeData, Lead, MaterialsData, Project, Story } from '../shared/domain.js';
@@ -933,6 +934,83 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect(limits.drawing.waiting).toBe(again!.pictures);
     expect(JSON.stringify(limits)).not.toContain(env.BOT_TOKEN);
     await db.delete(schema.catalogOrders).where(eq(schema.catalogOrders.userId, 81));
+  }, 60_000);
+  it('keeps pictures in the file storage, moves the old ones there and leaves nothing behind', async () => {
+    const kept = new Map<string, Buffer>();
+    let down = false;
+    const files: Files = {
+      folder: 'production',
+      put: async (key, data) => {
+        if (down) throw new Error('down');
+        kept.set(key, data);
+      },
+      get: async (key) => kept.get(key) ?? null,
+      remove: async (key) => void kept.delete(key),
+    };
+    const jobs: Promise<unknown>[] = [];
+    const stored = createApp({ env, db, files, bot, answer, defer: (p) => void jobs.push(p) });
+    const ask = async (method: string, path: string, token: string, body?: unknown) => {
+      const res = await stored.request(`/api${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
+      await Promise.all(jobs.splice(0));
+      return res;
+    };
+    const inDatabase = async () => (await pool.query<{ n: number }>('select (select count(data) from story_media)::int + (select count(data) from catalog_pictures)::int n')).rows[0]!.n;
+    const [user, admin] = [await signIn(91), await signIn(99)];
+    const jpeg = await sharpDot();
+    const photo = { stage: 'keyin', photo: `data:image/jpeg;base64,${jpeg.toString('base64')}` };
+    const { id } = (await (await ask('POST', '/stories', user, { name: 'Aziza', city: 'Farg‘ona', text: 'Hammomimiz juda chiroyli chiqdi.', rating: 5, consent: true })).json()) as { id: string };
+    const media = async () => ((await (await ask('GET', '/stories/mine', user)).json()) as Story[])[0]!.media;
+
+    // One from before the storage, one while it is down, one as usual.
+    await call('POST', `/stories/${id}/photos`, user, photo);
+    down = true;
+    expect((await ask('POST', `/stories/${id}/photos`, user, photo)).status).toBe(201);
+    down = false;
+    expect([await inDatabase(), kept.size]).toEqual([2, 0]);
+    await ask('POST', `/stories/${id}/photos`, user, photo);
+    expect([await inDatabase(), kept.size]).toEqual([2, 1]);
+    await ask('GET', '/admin/limits', admin);
+    expect([await inDatabase(), kept.size]).toEqual([0, 3]);
+    expect(((await (await ask('GET', '/admin/limits', admin)).json()) as AdminLimits).storage).toEqual({ on: true, files: 3, bytes: 3 * jpeg.length });
+    for (const m of await media()) expect(Buffer.from(await (await stored.request(m.url)).arrayBuffer())).toEqual(jpeg);
+    await ask('DELETE', `/stories/${id}/media/${(await media())[0]!.id}`, user);
+    expect(kept.size).toBe(2);
+
+    // A catalog: drawn into the storage, one picture is lost there and drawn again, then all are deleted.
+    const house = makeHouse({ plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 2, front: 'zamonaviy' });
+    const order = house && (await createOrder(db, 91, house, 'eksteryer'));
+    if (!order) throw new Error('No order');
+    const rows = await db.select().from(schema.catalogPictures);
+    for (const r of rows) expect(await savePicture(db, order, r.name, jpeg, files)).toBe(true);
+    expect([await inDatabase(), kept.size]).toEqual([0, 2 + rows.length]);
+    expect(await savePicture(db, order, 'yo-q', jpeg, files)).toBe(false);
+    expect(kept.size).toBe(2 + rows.length);
+    expect(await nextJob(db)).toMatchObject({ kind: 'finish', order });
+    const [one] = await db.select().from(schema.catalogPictures).limit(1);
+    kept.delete(one!.fileKey!);
+    const send = async () => ({ id: 'f', size: 1 });
+    expect(await finishOrder(db, order, send, files)).toBe('again');
+    expect(await nextJob(db)).toMatchObject({ kind: 'draw', names: [one!.name] });
+    await savePicture(db, order, one!.name, jpeg, files);
+    expect(await finishOrder(db, order, send, files)).toBe('sent');
+    // Files of another deployment are left to it.
+    await db.insert(schema.oldFiles).values({ key: 'preview/katalog/x.jpg' });
+    await tidyFiles(db, files);
+    expect(kept.size).toBe(2);
+    expect(await db.select().from(schema.oldFiles)).toEqual([{ key: 'preview/katalog/x.jpg' }]);
+
+    // Whoever deletes their data takes the photos along.
+    await stored.request('/api/telegram', {
+      method: 'POST',
+      headers: { 'X-Telegram-Bot-Api-Secret-Token': env.TELEGRAM_WEBHOOK_SECRET },
+      body: JSON.stringify({ update_id: 900_001, callback_query: { id: '1', chat_instance: '1', from: from(91), data: 'wipe:yes', message: { message_id: 1, date: 1, chat: { id: 91, type: 'private', first_name: 'T' } } } }),
+    });
+    await Promise.all(jobs);
+    expect(kept.size).toBe(0);
   }, 60_000);
   it('gives the key of the drawing computer only to an admin', async () => {
     calls.length = 0;

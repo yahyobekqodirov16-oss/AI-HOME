@@ -32,6 +32,11 @@ export const envSchema = z.object({
     .default('')
     .transform((s) => [...new Set(s.split(/[\s,;]+/).filter(Boolean))]),
   GEMINI_MODEL: z.preprocess(emptyToUndefined, z.string().default('gemini-3.5-flash-lite')),
+  /** Storage for the pictures, collected by withDefaults from S3_ENDPOINT and the other three. Without it they stay in the database. */
+  FILES: z
+    .object({ endpoint: z.string(), bucket: z.string(), id: z.string(), secret: z.string(), region: z.string().optional() })
+    .optional(),
+  FILES_FOLDER: z.string().default('local'),
   DAILY_CATALOG_LIMIT: z.coerce.number().int().positive().default(3),
   DAILY_AI_LIMIT: z.coerce.number().int().positive().default(3),
   /** Questions of one customer in the AI chat. */
@@ -49,11 +54,25 @@ function geminiKeyList(source: Record<string, string | undefined>): string {
     .join(',');
 }
 
+/** All four or nothing: a half entered storage must not stop the app. */
+function fileStorage(source: Record<string, string | undefined>): Env['FILES'] {
+  const [address, bucket, id, secret] = ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].map((name) => source[name]?.trim());
+  if (!address && !bucket && !id && !secret) return undefined;
+  // Cloudflare shows the address with the bucket at its end, and some copy it without https.
+  const url = URL.parse(/^https?:/.test(address ?? '') ? (address ?? '') : `https://${address}`);
+  if (!address || !url || !bucket || !id || !secret) {
+    console.warn('File storage is off: S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are all needed');
+    return undefined;
+  }
+  const region = source.S3_REGION?.trim();
+  return { endpoint: url.origin, bucket, id, secret, ...(region && { region }) };
+}
+
 /**
  * Fills in what the deployment already knows, so that only the bot token has to be entered by hand.
  * The two secrets are derived one-way from the token: as private as the token, and changed together with it.
  */
-export function withDefaults(source: Record<string, string | undefined>): Record<string, string | undefined> {
+export function withDefaults(source: Record<string, string | undefined>): Record<string, unknown> {
   // A pasted line break would still reach Telegram but break every signature check.
   const token = source.BOT_TOKEN?.trim();
   const derive = (name: string) => (token ? createHmac('sha256', token).update(`ai-home:${name}`).digest('hex') : undefined);
@@ -62,6 +81,8 @@ export function withDefaults(source: Record<string, string | undefined>): Record
     ...source,
     BOT_TOKEN: token,
     GEMINI_API_KEYS: geminiKeyList(source),
+    FILES: fileStorage(source),
+    FILES_FOLDER: source.VERCEL_ENV || undefined,
     APP_URL: source.APP_URL || (host ? `https://${host}` : undefined),
     JWT_SECRET: source.JWT_SECRET || derive('jwt'),
     WORKER_KEY: source.WORKER_KEY || derive('worker'),

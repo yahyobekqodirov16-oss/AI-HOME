@@ -155,7 +155,7 @@ export const stories = pgTable(
   },
   (t) => [index('stories_status_idx').on(t.status, t.createdAt), index('stories_user_idx').on(t.userId)],
 );
-/** Photos are kept here, made small on the phone. Videos stay in Telegram. */
+/** Photos, made small on the phone, are in the file storage. Videos stay in Telegram. */
 export const storyMedia = pgTable(
   'story_media',
   {
@@ -165,7 +165,11 @@ export const storyMedia = pgTable(
       .references(() => stories.id, { onDelete: 'cascade' }),
     kind: mediaKindEnum('kind').notNull(),
     stage: photoStageEnum('stage'),
+    /** Waits here only while the file storage has no keys or does not answer, see services/files.ts. */
     data: bytea('data'),
+    /** Where the file storage keeps it. */
+    fileKey: text('file_key'),
+    fileBytes: integer('file_bytes'),
     fileId: text('file_id'),
     createdAt: createdAt(),
   },
@@ -272,7 +276,7 @@ export const catalogOrders = pgTable(
   },
   (t) => [index('catalog_orders_status_idx').on(t.status, t.createdAt), index('catalog_orders_user_idx').on(t.userId, t.createdAt)],
 );
-/** The pictures wait here only until the PDF is sent, then they are deleted: the database is small. */
+/** The pictures wait here only until the PDF is sent, then they are deleted. */
 export const catalogPictures = pgTable(
   'catalog_pictures',
   {
@@ -283,10 +287,16 @@ export const catalogPictures = pgTable(
     /** Pictures of one scene are drawn together. */
     scene: text('scene').notNull(),
     sort: integer('sort').notNull(),
+    /** Waits here only while the file storage has no keys or does not answer, see services/files.ts. */
     data: bytea('data'),
+    /** Where the file storage keeps it. */
+    fileKey: text('file_key'),
+    fileBytes: integer('file_bytes'),
     /** Could not be drawn: the catalog goes without it. */
     skipped: boolean('skipped').notNull().default(false),
     takenAt: timestamp('taken_at', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.name] })],
 );
+/** Files whose rows are gone. Triggers (migration 0009) write here, so that no way of deleting a row leaves its file behind. */
+export const oldFiles = pgTable('old_files', { key: text('key').primaryKey() });

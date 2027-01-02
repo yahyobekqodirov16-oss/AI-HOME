@@ -503,6 +503,8 @@ export interface CustomerPage extends Customer {
 /** Only what the app can measure by itself; the rest is read on the pages of the services. */
 export interface AdminLimits {
   database: { bytes: number; tables: { name: string; bytes: number }[] };
+  /** Pictures outside the database. */
+  storage: { on: boolean; files: number; bytes: number };
   ai: { model: string; keys: number; today: number; month: number };
   /** Questions in the AI chat; one question can take several requests to Gemini. */
   chat: { today: number; month: number };

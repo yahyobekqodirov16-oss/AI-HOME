@@ -12,6 +12,7 @@ import {
 } from '../../shared/domain.js';
 import type { Database } from '../db/client.js';
 import { stories, storyMedia, usageEvents } from '../db/schema.js';
+import type { Kept } from './files.js';
 
 const MAX_VIDEOS = 2;
 export const MAX_OWN_STORIES = 3;
@@ -27,7 +28,7 @@ export function isMediaKey(id: string, key: string | undefined, secret: string):
 
 async function withMedia(db: Database, rows: (typeof stories.$inferSelect)[], secret: string): Promise<Story[]> {
   if (rows.length === 0) return [];
-  // The pictures themselves stay in the database: only their addresses are needed here.
+  // Not the pictures themselves: only their addresses are needed here.
   const files = await db
     .select({ id: storyMedia.id, storyId: storyMedia.storyId, kind: storyMedia.kind, stage: storyMedia.stage })
     .from(storyMedia)
@@ -107,7 +108,7 @@ export async function chooseVideoStory(db: Database, id: string, userId: number)
   return (await db.update(stories).set({ updatedAt: new Date() }).where(mine).returning({ id: stories.id })).length > 0;
 }
 
-type NewFile = { kind: 'rasm'; stage: PhotoStage; data: Buffer } | { kind: 'video'; fileId: string };
+type NewFile = ({ kind: 'rasm'; stage: PhotoStage } & Kept) | { kind: 'video'; fileId: string };
 /** Adds a file, or returns false when there are enough. What a customer adds later has to be approved again. */
 export async function addStoryFile(db: Database, storyId: string, file: NewFile, isAdmin: boolean): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -136,7 +137,7 @@ export async function addVideo(db: Database, userId: number, fileId: string, isA
 }
 export async function findFile(db: Database, id: string) {
   const [row] = await db
-    .select({ kind: storyMedia.kind, data: storyMedia.data, fileId: storyMedia.fileId, status: stories.status })
+    .select({ kind: storyMedia.kind, data: storyMedia.data, fileKey: storyMedia.fileKey, fileId: storyMedia.fileId, status: stories.status })
     .from(storyMedia)
     .innerJoin(stories, eq(storyMedia.storyId, stories.id))
     .where(eq(storyMedia.id, id));
