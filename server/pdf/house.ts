@@ -72,7 +72,8 @@ export interface HousePictures {
 }
 export type { CatalogPart };
 
-const INKS: Partial<Record<Ink, string>> = {
+/** On white paper. */
+export const INKS: Partial<Record<Ink, string>> = {
   ink: '#0a0a0a',
   soft: '#6b6b6b',
   line: '#d0d0d0',

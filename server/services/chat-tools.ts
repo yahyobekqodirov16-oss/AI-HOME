@@ -10,6 +10,7 @@ import {
   houseWish,
   wishText,
   wishedHouse,
+  type BathWish,
   type ChatAction,
   type ChatInput,
   type ChatSection,
@@ -32,6 +33,10 @@ export interface ChatFacts {
   /** Status of the last catalog order in words, empty without one. */
   order: string;
   now: Date;
+  /** JPEGs in base64 that go along with the last message. `before`: they came with an earlier one. */
+  photos?: { list: string[]; before: boolean };
+  /** The talk is in the Telegram bot: it has buttons, no cards, and makes the house itself. */
+  bot?: boolean;
 }
 type Found = { answer: unknown; actions?: ChatAction[] };
 interface Tool {
@@ -198,7 +203,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
       run(args) {
         const given = z.object({ uzunlik: z.number(), kenglik: z.number(), balandlik: z.number().optional(), tur: z.string().optional(), uslub: z.string().optional() }).parse(args);
         const bath = bathWish.parse({ length: given.uzunlik, width: given.kenglik, height: given.balandlik, wet: given.tur, style: given.uslub });
-        const room = projectInput.safeParse({ city, level: 'ortacha', style: 'oq-minimal', wet: 'dush', height: 2.7, doorWidth: 0.7, doorHeight: 2, ...defined(bath) });
+        const room = bathRoom(bath, city);
         if (!room.success) return notFound(room.error.issues[0]?.message ?? 'O‘lcham noto‘g‘ri');
         if (data.offers.length === 0) return notFound('Bu shahar uchun narxlar yo‘q');
         const result = estimate(room.data, data, now);
@@ -325,7 +330,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
         const next = wishedHouse(house ? house.input : null, wish.data);
         if (!next) return notFound('Bu o‘zgarish shu yerga yoki uyga sig‘maydi. 2 qavat yoki kamroq xona taklif qil');
         return {
-          answer: { holat: 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak', yangiUy: aboutHouse(next) },
+          answer: { holat: facts.bot ? 'Sig‘di. Dastur bajardi, chizmalarini mijozga yuboradi' : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak', yangiUy: aboutHouse(next) },
           actions: [{ kind: 'uy', name: house ? `O‘zgartirish: ${wishText(wish.data)}` : `Uy tuzish: ${wishText(wish.data)}`, wish: wish.data, ...((given.maqsad === 'tashqi' || given.maqsad === 'hovli') && { goal: given.maqsad }) }],
         };
       },
@@ -359,6 +364,10 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'>, facts: Chat
   };
   return new Map(Object.entries(tools));
 }
+
+/** A bathroom from what the customer has said; the rest is usual. */
+export const bathRoom = (bath: BathWish, city: string) =>
+  projectInput.safeParse({ city, level: 'ortacha', style: 'oq-minimal', wet: 'dush', height: 2.7, doorWidth: 0.7, doorHeight: 2, ...defined(bath) });
 
 /** Without the keys nobody filled in, so that they do not cover the usual values. */
 function defined<T extends object>(value: T): Partial<T> {

@@ -66,6 +66,13 @@ describe('AI chat', () => {
     expect((await chat(asked('Loyiham?'), facts)).text).toBe('Loyihangiz yo‘q.');
     expect(requests).toHaveLength(5);
   });
+  it('looks at every photo, and in the bot says that the house is made', async () => {
+    const { chat, requests } = model({ call: ['uyni_ozgartir', { yer_eni: 20, yer_uzunligi: 30 }] }, { say: 'Uyingiz tayyor.' });
+    await chat(asked('Shu yerga uy tuz'), { ...facts, bot: true, photos: { list: ['AA==', 'BB=='], before: true } });
+    expect((requests[0]!.contents as Content[])[0]!.parts!.map((p) => p.inlineData?.data ?? p.text)).toEqual(['AA==', 'BB==', 'Shu yerga uy tuz']);
+    expect(String(requests[0]!.config?.systemInstruction)).toMatch(/Telegram botda[^]*oldinroq yuborilgan/);
+    expect(plain(requests[1]!.contents)).toContain('Dastur bajardi');
+  });
   it('never speaks of a button that is not there', async () => {
     const question = asked('menga 10 sotok li uy uchun tashqi hovli dizayni kerak');
     const words = 'Hovlingizni loyihalash uchun quyidagi tugmani bosing.';

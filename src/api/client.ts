@@ -1,3 +1,4 @@
+import type { HouseInput } from '../../shared/house-maker.js';
 import type {
   AdminData,
   AdminLimits,
@@ -122,6 +123,7 @@ export const api = {
   materials: (city: string) => request<MaterialsData>('GET', `/materials?city=${encodeURIComponent(city)}`),
   design: (input: AiDesignInput) => request<Project>('POST', '/design', input),
   chat: (asked: ChatRequest) => request<ChatAnswer>('POST', '/chat', asked),
+  botHouse: () => request<{ house: HouseInput | null }>('GET', '/bot/house'),
   askHelp: (lead: LeadInput) => request<void>('POST', '/lead', lead),
   myStories: () => own<Story[]>('/stories/mine', []),
   addStory: (story: StoryInput) => request<{ id: string }>('POST', '/stories', story),

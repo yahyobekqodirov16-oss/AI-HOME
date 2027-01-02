@@ -21,6 +21,7 @@ import fargona from '../data/fargona.json' with { type: 'json' };
 import type { Chat } from '../server/services/chat.js';
 import type { ChooseDesign } from '../server/services/design.js';
 import { loadCollection, seed } from '../server/services/seed.js';
+import { chatAnswers } from '../server/services/talk.js';
 import { takeQuota, tashkentDayStart } from '../server/services/usage.js';
 import { NotBathroomError, parseAnswer } from '../server/services/vision.js';
 
@@ -97,10 +98,13 @@ describe.skipIf(!url)('app with Postgres', () => {
     createdAt: new Date().toISOString(),
   };
 
+  const answer = chatAnswers(db, (x, facts) => chat(x, facts), env.DAILY_CHAT_LIMIT);
   const bot = createBot({
     env,
     db,
     analyse: () => analyse(),
+    answer,
+    albumWait: 50,
     renderPdf: renderCatalogPdf,
     downloadPhoto: async () => ({ mimeType: 'image/jpeg', base64: 'AA==' }),
     openFile: async (_id, range) => {
@@ -113,7 +117,7 @@ describe.skipIf(!url)('app with Postgres', () => {
         return (telegramError ? { ok: false, ...telegramError } : { ok: true, result: { message_id: 1 } }) as never;
       }),
   });
-  const app = createApp({ env, db, bot, design: (x) => design(x), chat: (x, facts) => chat(x, facts), defer: (p) => void work.push(p) });
+  const app = createApp({ env, db, bot, design: (x) => design(x), answer, defer: (p) => void work.push(p) });
 
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(`/api${path}`, {
@@ -156,6 +160,17 @@ describe.skipIf(!url)('app with Postgres', () => {
         message: { message_id: 1, date: 1, chat: { id, type: 'private', first_name: 'T' } },
       },
     });
+
+  /** Allows the AI in the bot. */
+  const agreed = async (id: number) => {
+    await command(id, '/start');
+    await press(id, 'suhbat:ha');
+  };
+  /** What the newest button with these words does. */
+  const button = (name: string): string =>
+    calls
+      .flatMap((c) => ((c.payload.reply_markup as { inline_keyboard?: { text: string; callback_data?: string }[][] } | undefined)?.inline_keyboard ?? []).flat())
+      .findLast((b) => b.text.includes(name) && b.callback_data)?.callback_data ?? '';
 
   beforeAll(async () => {
     await pool.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public');
@@ -280,7 +295,10 @@ describe.skipIf(!url)('app with Postgres', () => {
     const newer = await create(token);
     expect((await call('POST', `/projects/${older.id}/photo-target`, await signIn(6))).status).toBe(404);
     expect((await call('POST', `/projects/${older.id}/photo-target`, token)).status).toBe(200);
+    await agreed(5);
+    chat = async () => ({ text: 'Bu hammom', actions: [] });
     await photo(5, 'f1');
+    await press(5, button('katalogiga'));
     const count = async (id: string) => ((await (await call('GET', `/projects/${id}`, token)).json()) as Project).photoCount;
     expect([await count(older.id), await count(newer.id)]).toEqual([1, 0]);
     expect(texts().at(-1)).toContain('Marmar');
@@ -349,61 +367,149 @@ describe.skipIf(!url)('app with Postgres', () => {
     expect(JSON.stringify(calls[0]?.payload)).toContain('https://example.test');
   });
 
-  it('analyses a photo only after consent', async () => {
-    let analysed = 0;
-    analyse = async () => {
-      analysed++;
-      return notes;
+  it('asks for permission once, then answers what was asked before it', async () => {
+    const asked: Parameters<Chat>[] = [];
+    chat = async (...given) => {
+      asked.push(given);
+      return { text: 'Hovlingiz keng, tom yaxshi.', actions: [] };
     };
-    await photo(5, 'f0');
-    expect(texts().at(-1)).toContain('Avval xona');
+    // A bathroom catalog is there, but the photo is of a yard: it must not go into it.
     const token = await signIn(5);
     const project = await create(token);
-    await photo(5, 'f1');
+    await photo(5, 'hovli');
     expect(texts().at(-1)).toContain('Google Gemini');
-    expect(analysed).toBe(0);
-    await press(5, `ai:run:${project.id}`);
-    expect(analysed).toBe(0);
-    await press(5, `ai:yes:${project.id}`);
-    expect(analysed).toBe(1);
-    const saved = (await (await call('GET', `/projects/${project.id}`, token)).json()) as Project;
-    expect(saved.aiNotes?.summary).toBe('Izoh');
-    expect(saved.photoCount).toBe(1);
+    expect(asked).toHaveLength(0);
+    await press(5, 'suhbat:ha');
+    expect(texts().at(-1)).toContain('Hovlingiz keng');
+    expect(asked[0]![1]).toMatchObject({ bot: true, photos: { list: ['AA=='], before: false } });
+    expect(calls.at(-1)?.payload.reply_markup).toBeUndefined();
+    expect(((await (await call('GET', `/projects/${project.id}`, token)).json()) as Project).photoCount).toBe(0);
+
+    // The next question is still about the same photo and the same talk.
+    await message(5, { text: 'Qanday daraxt ekay?' });
+    expect(asked[1]![0].messages.map((m) => m.from)).toEqual(['men', 'ai', 'men']);
+    expect(asked[1]![1].photos).toEqual({ list: ['AA=='], before: true });
+    await command(5, '/yangi');
+    await message(5, { text: 'Salom' });
+    expect(asked[2]![0].messages).toHaveLength(1);
+    expect(asked[2]![1].photos).toBeUndefined();
   });
 
-  it('never analyses after a refusal, or a photo of another user', async () => {
-    analyse = async () => {
+  it('sends nothing to the AI after a refusal', async () => {
+    chat = async () => {
       throw new Error('must not run');
     };
-    const project = await create(await signIn(5));
-    await photo(5, 'f1');
-    await press(5, `ai:no:${project.id}`);
-    await photo(5, 'f2');
-    expect(texts().at(-1)).toContain('Tahlil o‘chirilgan');
-    await press(6, `ai:yes:${project.id}`);
-    expect(texts().at(-1)).toContain('rasm yo‘q');
+    await message(5, { text: 'Sement qancha?' });
+    await press(5, 'suhbat:yoq');
+    expect(texts().at(-1)).toContain('hech narsa yuborilmaydi');
+    await message(5, { text: 'Sement qancha?' });
+    expect(texts().at(-1)).toContain('Rozimisiz');
+    await press(5, 'ai:on');
+    expect(texts().at(-1)).toContain('Rozimisiz');
   });
 
-  it('keeps the catalog usable when Gemini fails or the daily limit is reached', async () => {
+  it('answers an album once, with all its photos', async () => {
+    const asked: Parameters<Chat>[] = [];
+    chat = async (...given) => {
+      asked.push(given);
+      return { text: 'Javob', actions: [] };
+    };
+    await agreed(5);
+    const one = (file: string, caption?: string) => message(5, { photo: [{ file_id: file, file_unique_id: file, width: 9, height: 9 }], media_group_id: 'g1', ...(caption && { caption }) });
+    await Promise.all([one('a', 'Tomni qanday yopay?'), one('b'), one('c')]);
+    await Promise.all(work);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]![0].messages.at(-1)?.text).toBe('Tomni qanday yopay?');
+    expect(asked[0]![1].photos?.list).toHaveLength(3);
+  });
+
+  it('makes the house in the talk, sends its drawings and the PDF, and takes a change back', async () => {
+    const wish = async (w: object) => {
+      chat = async () => ({ text: 'Tayyor', actions: [{ kind: 'uy', name: 'x', wish: w }] });
+      calls.length = 0;
+      await message(5, { text: 'Uy tuz' });
+    };
+    const token = await signIn(5);
+    const house = async () => ((await (await call('GET', '/bot/house', token)).json()) as { house: { storeys: number; front: string } | null }).house;
+    const sent = (method: string) => calls.filter((c) => c.method === method);
+    await agreed(5);
+    expect(await house()).toBeNull();
+    await wish({ plotWidth: 20, plotLength: 30, storeys: 2 });
+    expect(await house()).toMatchObject({ storeys: 2, front: 'zamonaviy' });
+    // Two storeys and the front.
+    expect(sent('sendMediaGroup')[0]?.payload.media).toHaveLength(3);
+    await wish({ front: 'milliy' });
+    expect(await house()).toMatchObject({ front: 'milliy' });
+    await press(5, button('qaytarish'));
+    expect(await house()).toMatchObject({ front: 'zamonaviy' });
+    await press(5, button('Hovli'));
+    expect(sent('sendPhoto')).toHaveLength(1);
+    expect(texts().at(-1)).toContain('1. Darvoza');
+    await press(5, button('Material'));
+    expect(texts().at(-1)).toContain('Uyga ketadigan material');
+    const pdf = button('PDF');
+    await press(5, pdf);
+    expect(sent('sendDocument')[0]?.payload.caption).toContain('Uy loyihasi katalogi');
+    await command(5, '/ishlarim');
+    expect(texts().at(-1)).toContain('2 qavat');
+    // Buttons belong to their owner.
+    await press(6, pdf);
+    expect(texts().at(-1)).toContain('eskirgan');
+  }, 60_000);
+
+  it('makes a bathroom catalog in the talk and sends its PDF', async () => {
+    chat = async () => ({ text: 'Hisobladim', actions: [{ kind: 'hammom', name: 'Shu hammomga katalog tuzish', bath: { length: 2.5, width: 2 } }] });
+    await agreed(5);
+    await message(5, { text: '2,5 x 2 hammom' });
+    await press(5, button('katalog'));
+    expect(calls.find((c) => c.method === 'sendDocument')?.payload.caption).toContain('Hammom katalogi');
+    chat = async () => ({
+      text: 'Narxi bor',
+      actions: [
+        { kind: 'och', name: 'Yelim: narx', to: '/materials/yelim' },
+        { kind: 'och', name: 'Kalkulyator', to: '/tools/calc' },
+      ],
+    });
+    await message(5, { text: 'Yelim qancha?' });
+    expect(JSON.stringify(calls.at(-1)?.payload.reply_markup)).toContain('https://example.test/?och=%2Ftools%2Fcalc');
+    await press(5, button('Yelim'));
+    expect(texts().at(-1)).toMatch(/Plitka yelimi[^]*so‘m/);
+  }, 60_000);
+
+  it('says why there is no answer, and stops at the daily limit', async () => {
+    await agreed(5);
+    chat = async () => {
+      throw new Error('off');
+    };
+    await message(5, { text: 'Savol' });
+    expect(texts().at(-1)).toContain('AI javob bermadi');
+    for (let i = 1; i < env.DAILY_CHAT_LIMIT; i++) await takeQuota(db, 5, 'chat', env.DAILY_CHAT_LIMIT);
+    await message(5, { text: 'Savol' });
+    expect(texts().at(-1)).toContain('ta savol berish mumkin');
+  });
+
+  it('puts bathroom photos into the catalog on request and looks them through, at most three', async () => {
+    const token = await signIn(5);
+    const project = await create(token);
+    await agreed(5);
+    chat = async () => ({ text: 'Bu hammom', actions: [] });
+    for (const f of ['1', '2', '3', '4']) {
+      await photo(5, f);
+      await press(5, button('katalogiga'));
+    }
+    expect(texts().at(-1)).toContain('3 ta rasm bor');
+    await press(5, `ai:run:${project.id}`);
+    expect(((await (await call('GET', `/projects/${project.id}`, token)).json()) as Project).aiNotes?.summary).toBe('Izoh');
     analyse = async () => {
       throw new Error('quota');
     };
-    const token = await signIn(5);
-    const project = await create(token);
-    await photo(5, 'f1');
-    await press(5, `ai:yes:${project.id}`);
+    await press(5, `ai:run:${project.id}`);
     expect(texts().at(-1)).toContain('tahlilsiz ham tayyor');
     await press(5, `ai:run:${project.id}`);
     await press(5, `ai:run:${project.id}`);
-    await press(5, `ai:run:${project.id}`);
     expect(texts().at(-1)).toContain('Bir kunda 3 marta');
-    expect((await call('POST', `/projects/${project.id}/pdf`, token, {})).status).toBe(200);
-  });
-
-  it('stores at most three photos', async () => {
-    const project = await create(await signIn(5));
-    for (const f of ['1', '2', '3', '4']) await photo(5, f);
-    expect(texts().at(-1)).toContain('3 ta rasm yetarli');
+    await press(6, `ai:run:${project.id}`);
+    expect(texts().at(-1)).toContain('Bir kunda 3 marta');
     await press(5, `photos:clear:${project.id}`);
     const { rows } = await pool.query('select photo_file_ids from projects');
     expect(rows[0].photo_file_ids).toEqual([]);

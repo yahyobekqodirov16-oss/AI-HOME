@@ -12,10 +12,13 @@ import type { Env } from '../env.js';
 import { ApiError } from '../errors.js';
 import { addPhoto, clearPhotos, findProject, photoProject, MAX_PHOTOS, saveNotes } from '../services/projects.js';
 import { addVideo } from '../services/stories.js';
+import { remember } from '../services/bot-talk.js';
+import type { AnswerChat } from '../services/talk.js';
 import { takeQuota } from '../services/usage.js';
 import { confirmLogin, loginChoices } from '../services/web-login.js';
-import { deleteUser, setAiConsent, upsertUser } from '../services/users.js';
+import { deleteUser, upsertUser } from '../services/users.js';
 import { NotBathroomError, type AnalysePhotos, type Photo } from '../services/vision.js';
+import { botTalk } from './talk.js';
 
 export interface AppBot {
   aiEnabled: boolean;
@@ -35,6 +38,9 @@ interface Deps {
   env: Env;
   db: Database;
   analyse: AnalysePhotos | null;
+  /** null without a Gemini key: then the bot only points to the app. */
+  answer?: AnswerChat | null;
+  albumWait?: number;
   renderPdf: (project: Project, picture?: string) => Promise<Buffer>;
   downloadPhoto?: (fileId: string) => Promise<Photo>;
   openFile?: AppBot['openFile'];
@@ -42,11 +48,6 @@ interface Deps {
 }
 
 const ROOM_FILES = { living: 'mehmonxona', bedroom: 'yotoqxona', kitchen: 'oshxona', office: 'ish-xonasi' } as const;
-const CONSENT_TEXT =
-  'Rasmni sun’iy intellekt ko‘rib, qisqa izoh yozib berishi mumkin.\n\n' +
-  'Buning uchun rasm Google Gemini xizmatiga yuboriladi. Google bepul tarifdagi ma’lumotlardan o‘z mahsulotlarini yaxshilashda foydalanadi. ' +
-  'Rasmda odamlar, hujjatlar yoki shaxsiy narsalar bo‘lmasin.\n\nRozimisiz? Rozi bo‘lmasangiz ham katalog to‘liq tayyorlanadi.';
-
 export function notesText(notes: AiNotes): string {
   const list = (title: string, items: string[]) => (items.length ? `\n\n${title}\n${items.map((x) => `• ${x}`).join('\n')}` : '');
   return (
@@ -56,7 +57,7 @@ export function notesText(notes: AiNotes): string {
   ).slice(0, 4000);
 }
 
-export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile, configure }: Deps): AppBot {
+export function createBot({ env, db, analyse, answer = null, albumWait, renderPdf, downloadPhoto, openFile, configure }: Deps): AppBot {
   // Only the id is needed here; giving it avoids a getMe call on every cold start.
   const botInfo = {
     id: Number(env.BOT_TOKEN.split(':')[0]),
@@ -67,8 +68,6 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   const bot = new Bot(env.BOT_TOKEN, { botInfo });
   configure?.(bot);
 
-  // Not in the address hash: Telegram writes its own data there.
-  const chatButton = () => new InlineKeyboard().webApp('AI chatni ochish', `${env.APP_URL}/?bolim=chat`).row().webApp('Ilovani ochish', env.APP_URL);
   const openButton = () => new InlineKeyboard().webApp('Ilovani ochish', env.APP_URL);
   const fetchPhoto =
     downloadPhoto ??
@@ -95,9 +94,6 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
 
   const named = ({ input }: Pick<Project, 'input'>) =>
     `“${formatNumber(input.length, 2)} × ${formatNumber(input.width, 2)} m, ${styleById(input.style).name}”`;
-  const consentButtons = (projectId: string) =>
-    new InlineKeyboard().text('Roziman', `ai:yes:${projectId}`).text('Yo‘q, kerak emas', `ai:no:${projectId}`);
-
   async function runAnalysis(ctx: Context, userId: number, projectId: string): Promise<void> {
     if (!analyse) return;
     const project = await findProject(db, projectId, userId);
@@ -127,6 +123,10 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
   }
 
   const chat = bot.chatType('private');
+  const talk =
+    answer &&
+    botTalk({ env, db, answer, fetchPhoto, sendCatalog, sendHouse: (chatId, house, pdf) => sendHouse(chatId, house, pdf, 'uy'), notifyAdmins, photosAdded, ...(albumWait !== undefined && { albumWait }) });
+
 
   /** The web page has no Telegram data of its own, so the bot says who is signing in there. */
   async function askLogin(ctx: Context, from: { id: number; first_name: string; username?: string | undefined }, code: string): Promise<void> {
@@ -146,13 +146,19 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     if (code) return askLogin(ctx, ctx.from, code);
     await upsertUser(db, ctx.from, ctx.match);
     await ctx.reply(
-      'Assalomu alaykum! AI HOME hammom ta’miriga nima kerak va qancha turishini aytib beradi.\n\n' +
-        '1. Hammom o‘lchamini yozasiz\n' +
-        '2. Ko‘rinishini tanlaysiz yoki tanlashni dasturga topshirasiz\n' +
-        '3. PDF katalog olasiz: materiallar, taxminiy narx, do‘konlar, ish tartibi',
+      talk
+        ? 'Assalomu alaykum! Men AI HOME yordamchisiman. Uy, hovli, ta’mir va narx haqida shu yerda gaplashamiz.\n\n' +
+            'Nima kerakligini oddiy so‘z bilan yozing:\n' +
+            '• 20 × 30 m yerga 2 qavatli uy tuz\n' +
+            '• Sement qancha turadi?\n' +
+            '• 2,5 × 2 m hammom qancha turadi?\n\n' +
+            'Hovli, tom, fasad yoki xona rasmini ham yuboring, unga qarab maslahat beraman. Reja, ko‘rinish va PDF katalog shu suhbatga keladi.'
+        : 'Assalomu alaykum! AI HOME uy loyihasi, material narxi va hammom ta’miri hisobini tayyorlab beradi. Ilovani oching.',
       { reply_markup: openButton() },
     );
   });
+  chat.command('ishlarim', (ctx) => (talk ? upsertUser(db, ctx.from).then(() => talk.mine(ctx)) : ctx.reply('Ishlaringiz ilovada turadi.', { reply_markup: openButton() })));
+  chat.command('yangi', (ctx) => (talk ? upsertUser(db, ctx.from).then(() => talk.fresh(ctx)) : ctx.reply('Ilovani oching.', { reply_markup: openButton() })));
   // The number an admin needs for ADMIN_TELEGRAM_IDS.
   chat.command('id', (ctx) => ctx.reply(`Telegram ID raqamingiz: ${ctx.from.id}`));
   // What the drawing program on the admin's computer needs: a file to put beside it.
@@ -167,52 +173,34 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     const user = await upsertUser(db, ctx.from);
     const status = user.aiConsent ? 'yoqilgan' : 'o‘chirilgan';
     const keyboard = new InlineKeyboard();
-    if (analyse)
+    if (talk)
       keyboard
-        .text(user.aiConsent ? 'Rasm tahlilini o‘chirish' : 'Rasm tahliliga rozilik berish', user.aiConsent ? 'ai:off' : 'ai:on')
+        .text(user.aiConsent ? 'AI’ga yuborishni o‘chirish' : 'AI’ga yuborishga rozilik berish', user.aiConsent ? 'ai:off' : 'ai:on')
         .row();
     keyboard.text('Barcha ma’lumotlarimni o‘chirish', 'wipe:ask');
     await ctx.reply(
-      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, AI’ga yozgan istagingiz, rasmlarga havola, ariza qoldirgan bo‘lsangiz telefon raqamingiz, fikr yozgan bo‘lsangiz fikringiz, rasm va videolaringiz. AI chatdagi suhbat bazaga yozilmaydi, u faqat telefoningizda turadi.\n\nRasm tahlili (Google Gemini): ${status}.`,
+      `Saqlanadigan ma’lumotlar: ismingiz, Telegram raqamingiz (ID), xona o‘lchamlari, AI’ga yozgan istagingiz, rasmlarga havola, botdagi suhbatning oxirgi 12 xabari va botda tuzilgan uy, ariza qoldirgan bo‘lsangiz telefon raqamingiz, fikr yozgan bo‘lsangiz fikringiz, rasm va videolaringiz. Ilovadagi AI chat suhbati bazaga yozilmaydi, u faqat telefoningizda turadi. Botdagi suhbatni /yangi buyrug‘i o‘chiradi.\n\nBotda AI (Google Gemini): ${status}.`,
       { reply_markup: keyboard },
     );
   });
 
+  async function photosAdded(ctx: Context, project: Pick<Project, 'id' | 'input'>, total: number): Promise<void> {
+    await ctx.reply(`Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}).`, {
+      ...(analyse && { reply_markup: new InlineKeyboard().text('Hammomni tahlil qilish', `ai:run:${project.id}`) }),
+    });
+  }
   chat.on('message:photo', async (ctx) => {
-    const user = await upsertUser(db, ctx.from);
-    const project = await photoProject(db, ctx.from.id);
-    if (!project) {
-      await ctx.reply('Avval xona o‘lchamlarini kiriting, keyin rasm yuboring.', { reply_markup: openButton() });
-      return;
-    }
+    await upsertUser(db, ctx.from);
     const best = ctx.message.photo.at(-1);
-    const total = best ? await addPhoto(db, project.id, best.file_id) : null;
-    if (total === null) {
-      await ctx.reply(`${named(project)} katalogiga ${MAX_PHOTOS} ta rasm yetarli.`, {
-        reply_markup: new InlineKeyboard().text('Rasmlarni almashtirish', `photos:clear:${project.id}`),
-      });
-      return;
-    }
-    if (!analyse) {
-      await ctx.reply(`Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}).`);
-    } else if (user.aiConsent === null) {
-      // An album arrives as separate messages; ask only on its first photo.
-      if (total === 1)
-        await ctx.reply(`Rasm ${named(project)} katalogiga biriktirildi.\n\n${CONSENT_TEXT}`, {
-          reply_markup: consentButtons(project.id),
-        });
-    } else if (user.aiConsent) {
-      await ctx.reply(
-        `Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}). Yana yuborishingiz yoki tahlilni boshlashingiz mumkin.`,
-        {
-          reply_markup: new InlineKeyboard().text('Tahlil qilish', `ai:run:${project.id}`),
-        },
-      );
-    } else {
-      await ctx.reply(
-        `Rasm ${named(project)} katalogiga biriktirildi (${total}/${MAX_PHOTOS}). Tahlil o‘chirilgan, uni /maxfiylik orqali yoqish mumkin.`,
-      );
-    }
+    if (!best) return;
+    if (talk) return talk.photo(ctx, best.file_id, ctx.message.caption ?? '', ctx.message.media_group_id);
+    const project = await photoProject(db, ctx.from.id);
+    if (!project) return void (await ctx.reply('Avval xona o‘lchamlarini kiriting, keyin rasm yuboring.', { reply_markup: openButton() }));
+    const total = await addPhoto(db, project.id, best.file_id);
+    if (total !== null) return photosAdded(ctx, project, total);
+    await ctx.reply(`${named(project)} katalogiga ${MAX_PHOTOS} ta rasm yetarli.`, {
+      reply_markup: new InlineKeyboard().text('Rasmlarni almashtirish', `photos:clear:${project.id}`),
+    });
   });
   chat.on('message:video', async (ctx) => {
     const { file_id, file_size = 0 } = ctx.message.video;
@@ -249,35 +237,25 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     const right = await confirmLogin(db, ctx.match[1] ?? '', Number(ctx.match[2]), ctx.from.id);
     await ctx.reply(right ? 'Tayyor. Saytga qayting, u o‘zi ochiladi.' : 'Kirish bekor qilindi. Kerak bo‘lsa, saytda “Kirish” tugmasini qayta bosing.');
   });
-  bot.callbackQuery(/^ai:(yes|no|run):([0-9a-f-]{36})$/, async (ctx) => {
+  bot.callbackQuery(/^ai:run:([0-9a-f-]{36})$/, async (ctx) => {
     await ctx.answerCallbackQuery();
-    const [, action, projectId = ''] = ctx.match;
-    // Take the buttons away first, so a second tap does not start a second analysis.
+    // Take the button away first, so a second tap does not start a second analysis.
     await ctx.editMessageReplyMarkup().catch(() => undefined);
     const user = await upsertUser(db, ctx.from);
-    if (action === 'no') {
-      await setAiConsent(db, ctx.from.id, false);
-      await ctx.reply('Yaxshi, rasm hech qayerga yuborilmaydi. Fikringiz o‘zgarsa, /maxfiylik buyrug‘ini bosing.');
-      return;
-    }
-    if (action === 'yes') await setAiConsent(db, ctx.from.id, true);
-    else if (!user.aiConsent) return;
-    await runAnalysis(ctx, ctx.from.id, projectId);
+    if (user.aiConsent) await runAnalysis(ctx, ctx.from.id, ctx.match[1] ?? '');
   });
-  bot.callbackQuery(/^ai:(on|off)$/, async (ctx) => {
+  bot.callbackQuery(/^(?:suhbat:(ha|yoq)|ai:(on|off))$/, async (ctx) => {
     await ctx.answerCallbackQuery();
+    // A second tap would ask the same question twice.
+    await ctx.editMessageReplyMarkup().catch(() => undefined);
     await upsertUser(db, ctx.from);
-    if (ctx.match[1] === 'on') {
-      const project = await photoProject(db, ctx.from.id);
-      if (project) {
-        await ctx.reply(CONSENT_TEXT, { reply_markup: consentButtons(project.id) });
-      } else {
-        await ctx.reply('Avval katalog tayyorlang, rasm yuborganingizda rozilik so‘raladi.', { reply_markup: openButton() });
-      }
-      return;
-    }
-    await setAiConsent(db, ctx.from.id, false);
-    await ctx.reply('Rasm tahlili o‘chirildi.');
+    if (ctx.match[2] === 'on') return void (await talk?.askConsent(ctx));
+    await talk?.consent(ctx, ctx.match[1] === 'ha');
+  });
+  bot.callbackQuery(/^ish:([0-9a-f]{12})$/, async (ctx) => {
+    await ctx.answerCallbackQuery({ text: 'Tayyorlanmoqda…' });
+    await upsertUser(db, ctx.from);
+    await talk?.press(ctx, ctx.match[1] ?? '');
   });
   bot.callbackQuery(/^photos:clear:([0-9a-f-]{36})$/, async (ctx) => {
     await ctx.answerCallbackQuery();
@@ -298,11 +276,14 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     await ctx.reply('Barcha ma’lumotlaringiz o‘chirildi.');
   });
 
-  chat.on('message', (ctx) =>
-    ctx.reply(`${analyse ? 'Savolingizga AI chat javob beradi: narx, material va uyingiz haqida so‘rang. ' : ''}Katalog tayyorlash uchun ilovani oching. Hammom rasmini shu yerga yuborishingiz ham mumkin.`, {
-      reply_markup: analyse ? chatButton() : openButton(),
-    }),
-  );
+  chat.on('message:text', async (ctx) => {
+    await upsertUser(db, ctx.from);
+    if (talk && !ctx.message.text.startsWith('/')) return talk.ask(ctx, { text: ctx.message.text, photos: [] });
+    await ctx.reply(talk ? 'Bunday buyruq yo‘q. Nima kerakligini oddiy so‘z bilan yozing.' : 'Uy, narx va kataloglar ilovada. Hammom rasmini shu yerga yuborishingiz ham mumkin.', { reply_markup: openButton() });
+  });
+  chat.on('message', (ctx) => ctx.reply('Men hozircha yozuv va rasmni tushunaman. Savolingizni yozib yuboring.'));
+  // A button of an older version: without an answer it would keep turning.
+  bot.on('callback_query', (ctx) => ctx.answerCallbackQuery({ text: 'Bu tugma eskirgan. Kerakli narsani yozib so‘rang.' }));
 
   async function notifyAdmins(text: string): Promise<void> {
     const sent = await Promise.allSettled(env.ADMIN_TELEGRAM_IDS.map((id) => bot.api.sendMessage(id, text)));
@@ -324,6 +305,32 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
     }
   }
 
+  async function sendCatalog(chatId: number, project: Project, picture?: string): Promise<void> {
+    const pdf = await renderPdf(project, picture);
+    const level = project.result.levels[project.input.level];
+    const caption =
+      `Hammom katalogi: ${styleById(project.input.style).name}, ${project.input.length} × ${project.input.width} m\n` +
+      `${totalName(level)}: ${formatRange(level.total)}` +
+      (level.missingPrices > 0 ? `\nYana ${level.missingPrices} ta material narxi topilmagan, jamiga kirmagan.` : '') +
+      (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '') +
+      (project.result.labourIsDemo ? '\n\nIsh haqi namuna raqam, ustadan so‘rang.' : '');
+    await sendPdf(chatId, pdf, 'hammom-katalogi.pdf', caption);
+  }
+  async function sendHouse(chatId: number, house: House, pdf: Buffer, part: CatalogPart): Promise<void> {
+    const { storeys, plotWidth, plotLength, yard } = house.input;
+    const size = isBuilding(part) ? sized(part, yard?.things?.[part] || undefined) : { w: 0, d: 0 };
+    const [what, file] = isBuilding(part)
+      ? [`${THINGS[part].name} loyihasi: ${sizeText(size.w, size.d)}`, `${part}-loyihasi.pdf`]
+      : part === 'xona' && house.floors[0]?.rooms[0]
+        ? [`${house.floors[0].rooms[0].name} loyihasi: ${sizeText(house.floors[0].rooms[0].w, house.floors[0].rooms[0].d)}`, `${ROOM_FILES[house.input.room?.use ?? 'living']}-loyihasi.pdf`]
+      : part === 'hovli'
+        ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
+        : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedroomCount(house.input)} yotoqxona`, 'uy-loyihasi.pdf'];
+    await sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
+    // The talk goes on about the house whose drawings have just come.
+    if (answer && !isBuilding(part) && part !== 'xona') await remember(db, chatId, { house: house.input }).catch(() => undefined);
+  }
+
   let name = env.BOT_USERNAME;
   return {
     aiEnabled: analyse !== null,
@@ -338,28 +345,7 @@ export function createBot({ env, db, analyse, renderPdf, downloadPhoto, openFile
         (lead.note ? `\n\nIzoh: ${lead.note}` : '');
       await notifyAdmins(text);
     },
-    async sendCatalog(chatId, project, picture) {
-      const pdf = await renderPdf(project, picture);
-      const level = project.result.levels[project.input.level];
-      const caption =
-        `Hammom katalogi: ${styleById(project.input.style).name}, ${project.input.length} × ${project.input.width} m\n` +
-        `${totalName(level)}: ${formatRange(level.total)}` +
-        (level.missingPrices > 0 ? `\nYana ${level.missingPrices} ta material narxi topilmagan, jamiga kirmagan.` : '') +
-        (project.result.isDemo ? '\n\nDiqqat: narxlar NAMUNA, haqiqiy emas.' : '') +
-        (project.result.labourIsDemo ? '\n\nIsh haqi namuna raqam, ustadan so‘rang.' : '');
-      await sendPdf(chatId, pdf, 'hammom-katalogi.pdf', caption);
-    },
-    async sendHouse(chatId, house, pdf, part) {
-      const { storeys, plotWidth, plotLength, yard } = house.input;
-      const size = isBuilding(part) ? sized(part, yard?.things?.[part] || undefined) : { w: 0, d: 0 };
-      const [what, file] = isBuilding(part)
-        ? [`${THINGS[part].name} loyihasi: ${sizeText(size.w, size.d)}`, `${part}-loyihasi.pdf`]
-        : part === 'xona' && house.floors[0]?.rooms[0]
-          ? [`${house.floors[0].rooms[0].name} loyihasi: ${sizeText(house.floors[0].rooms[0].w, house.floors[0].rooms[0].d)}`, `${ROOM_FILES[house.input.room?.use ?? 'living']}-loyihasi.pdf`]
-        : part === 'hovli'
-          ? [`Hovli loyihasi katalogi: ${sizeText(plotWidth * 1000, plotLength * 1000)}`, 'hovli-loyihasi.pdf']
-          : [`Uy loyihasi katalogi: ${sizeText(house.outerW, house.outerD)}, ${storeys} qavat, ${bedroomCount(house.input)} yotoqxona`, 'uy-loyihasi.pdf'];
-      await sendPdf(chatId, pdf, file, `${what}\n\n${part === 'xona' ? 'Bu eskiz. Material va mebel olishdan oldin xonani joyida qayta o‘lchang.' : 'Bu eskiz. Qurilishdan oldin arxitektor va muhandis tasdiqlashi shart.'}`);
-    },
+    sendCatalog,
+    sendHouse,
   };
 }

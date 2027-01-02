@@ -9,11 +9,13 @@ export async function setupBot(env: Env) {
     allowed_updates: ['message', 'callback_query'],
   });
   await bot.api.setMyCommands([
-    { command: 'start', description: 'Katalog tayyorlash' },
-    { command: 'maxfiylik', description: 'Ma’lumotlarim va rasm tahlili' },
+    { command: 'start', description: 'Boshlash' },
+    { command: 'ishlarim', description: 'Uyim va tayyor kataloglarim' },
+    { command: 'yangi', description: 'Yangi suhbat' },
+    { command: 'maxfiylik', description: 'Ma’lumotlarim va AI roziligi' },
   ]);
   await bot.api.setChatMenuButton({
-    menu_button: { type: 'web_app', text: 'Katalog', web_app: { url: env.APP_URL } },
+    menu_button: { type: 'web_app', text: 'Ilova', web_app: { url: env.APP_URL } },
   });
   return (await bot.api.getMe()).username;
 }
