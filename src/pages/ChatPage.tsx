@@ -1,4 +1,4 @@
-import { ArrowUp, Camera, Check, ChevronRight, FolderCheck, Menu as MenuIcon, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Camera, Check, ChevronRight, FolderCheck, Menu as MenuIcon, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { CHAT_TEXT, cardOf, questionsFor, type ChatAction } from '../../shared/chat.js';
@@ -6,7 +6,7 @@ import { errorText } from '../api/client.js';
 import { Spinner } from '../components/Button.js';
 import { FullscreenButton } from '../components/FullscreenButton.js';
 import { Logo } from '../components/Logo.js';
-import { Problem } from '../components/ui.js';
+import { Problem, Tabs } from '../components/ui.js';
 import { ask, askAgain, doWork, show, useChat, type ChatEntry } from '../lib/chat.js';
 import { useCity } from '../lib/city.js';
 import { sameHouse, savedHouse, useHouseDraft, type HouseDraft } from '../lib/house.js';
@@ -32,13 +32,13 @@ const QUICK = [
 const AGREED = 'ai-home:chat-rozi';
 const HERE = 'Marhamat:';
 
-/** The whole app in one window: the talk, the work in it, and what was made. */
-export function ChatPage() {
+/** The AI chat: the talk, and the work of every other section in it, for those who would rather write than press. */
+export function ChatPage({ onBack }: { onBack: (() => void) | null }) {
   const navigate = useNavigate();
   const { search: query, state, key: turn } = useLocation();
   const over = panelAddress(query);
   // What was open last is what "this" means in the next question.
-  const [seen, setSeen] = useState<string | null>(null);
+  const [seen, setSeen] = useState(() => new URLSearchParams(query).get('dan'));
   const place = seen ?? '';
   const house = useHouseDraft();
   const before = useRef<HouseDraft | null>(null);
@@ -140,6 +140,8 @@ export function ChatPage() {
     put(question);
     setText('');
     setWrong(null);
+    // The keyboard of a phone would lie over the answer.
+    if (window.matchMedia('(pointer: coarse)').matches) box.current?.blur();
   }
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -162,6 +164,11 @@ export function ChatPage() {
     <div className="chat-page">
       {(menu || (wide && !over)) && <Menu stays={wide && !over} onClose={() => setMenu(false)} open={open} go={go} />}
       <header className="chat-top">
+        {onBack && (
+          <button type="button" className="round-button" aria-label="Orqaga" onClick={onBack}>
+            <ArrowLeft size={22} aria-hidden="true" />
+          </button>
+        )}
         {(!wide || over) && (
           <button type="button" className="round-button" aria-label="Menyu va suhbatlar" onClick={() => setMenu(true)}>
             <MenuIcon size={22} aria-hidden="true" />
@@ -182,7 +189,7 @@ export function ChatPage() {
                   <img src={`${import.meta.env.BASE_URL}sayt/uy-kichik.webp`} alt="" />
                   <div>
                     <h1>Nima quramiz?</h1>
-                    <p>Yozing, men tuzaman: reja, 3D, tashqi ko‘rinish, hovli, narx va PDF. Hammasi shu oynada.</p>
+                    <p>Yozing, men tuzaman: reja, 3D, tashqi ko‘rinish, hovli, narx va PDF. Yozishni istamasangiz, hamma bo‘lim o‘zi ham ochiladi.</p>
                     <button type="button" className="button main" disabled={busy} onClick={() => go(house.done ? 'Uyimni ko‘rsat' : 'Uy tuzmoqchiman', '/house/plan')}>
                       {house.done ? 'Uyimni davom ettirish' : 'Uy tuzishni boshlash'} <ChevronRight size={20} aria-hidden="true" />
                     </button>
@@ -248,7 +255,8 @@ export function ChatPage() {
           )}
         </main>
         <div className="action">
-          <form className="composer" onSubmit={send}>
+          {/* A press beside the field leaves the keyboard where it is, so that nothing moves from under the finger. */}
+          <form className="composer" onSubmit={send} onMouseDown={(e) => e.target !== box.current && e.preventDefault()}>
             <Problem text={wrong} />
             {photo && (
               <span className="composer-photo">
@@ -305,6 +313,7 @@ export function ChatPage() {
               </button>
             </div>
           </form>
+          <Tabs />
         </div>
       </div>
       {over && <Panel to={over} turn={turn} onClose={close} onPlace={setSeen} />}

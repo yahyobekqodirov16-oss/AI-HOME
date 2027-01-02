@@ -1,7 +1,8 @@
-import { ChevronRight, Info, TriangleAlert } from 'lucide-react';
+import { ChevronRight, FolderKanban, House, Info, LayoutGrid, MessageCircle, Tag, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { AskAi } from './AskAi.js';
 import { Button, Spinner } from './Button.js';
 import { FullscreenButton } from './FullscreenButton.js';
 
@@ -16,7 +17,7 @@ export function Page({
   title?: string;
   about?: string;
   action?: ReactNode;
-  /** One of the lists people come to first. */
+  /** The main screens show the way to each other. */
   tabs?: boolean;
   children: ReactNode;
 }) {
@@ -28,6 +29,7 @@ export function Page({
             <div className="between">
               <h1>{title}</h1>
               <span className="title-buttons">
+                {!tabs && <AskAi />}
                 <FullscreenButton />
               </span>
             </div>
@@ -37,7 +39,29 @@ export function Page({
         {children}
       </main>
       {action && <div className="action">{action}</div>}
+      {tabs && <Tabs />}
     </div>
+  );
+}
+
+/** The sections of the app. The AI chat is one of them. */
+export const TABS = [
+  ['/', 'Bosh sahifa', House],
+  ['/house', 'Loyiham', FolderKanban],
+  ['/chat', 'AI chat', MessageCircle],
+  ['/materials', 'Narxlar', Tag],
+  ['/tools', 'Yana', LayoutGrid],
+] as const;
+export function Tabs() {
+  return (
+    <nav className="tabs" aria-label="Asosiy bo‘limlar">
+      {TABS.map(([to, name, Icon]) => (
+        <NavLink key={to} to={to} end replace state={{ tab: true }}>
+          <Icon size={24} aria-hidden="true" />
+          {name}
+        </NavLink>
+      ))}
+    </nav>
   );
 }
 

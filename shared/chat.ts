@@ -66,6 +66,8 @@ export const houseWish = z.object({
   yardRemove: z.array(z.enum(THING_KINDS)).max(THING_KINDS.length).optional(),
   look: lookWish.optional(),
   yardLook: yardLookWish.optional(),
+  /** The house there is now does not fit: a new one is made in its place. */
+  fresh: z.literal(true).optional(),
 });
 export type HouseWish = z.infer<typeof houseWish>;
 
@@ -114,10 +116,11 @@ export function wishedHouse(base: HouseInput | null, wish: HouseWish): House | n
   return typeof result === 'string' ? null : result;
 }
 /** The same, but what does not fit comes back as words, empty when there are none. */
-export function tryWish(base: HouseInput | null, wish: HouseWish): House | string {
-  const { bedrooms, bathrooms, rooms, shape, yardAdd = [], yardRemove = [], look, yardLook, ...plain } = wish;
+export function tryWish(now: HouseInput | null, wish: HouseWish): House | string {
+  const base = wish.fresh ? null : now;
+  const { fresh: _, bedrooms, bathrooms, rooms, shape, yardAdd = [], yardRemove = [], look, yardLook, ...plain } = wish;
   if (!base && !(wish.plotWidth && wish.plotLength)) return '';
-  const start: HouseInput = base ?? { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy' };
+  const start: HouseInput = base ?? { plotLength: 30, plotWidth: 20, storeys: 1, bedrooms: 3, front: 'zamonaviy', ...(now?.street && { street: now.street }) };
   const named = Object.fromEntries(Object.entries(plain).filter(([, v]) => v !== undefined)) as Partial<HouseInput>;
   let input: HouseInput = { ...start, ...named, ...(shape ? { ...AFRESH, notch: undefined, shape } : {}) };
   if (wish.storeys && wish.storeys !== start.storeys) {
@@ -185,6 +188,7 @@ export function wishText(wish: HouseWish): string {
   const { look = {}, yardLook = {} } = wish;
   const named = <T extends { id: string; name: string }>(list: readonly T[], id: string | undefined) => list.find((x) => x.id === id)?.name.toLowerCase();
   return [
+    wish.fresh ? 'eskisining o‘rniga yangi uy' : '',
     wish.plotWidth && wish.plotLength ? `yer ${wish.plotWidth} × ${wish.plotLength} m`.replaceAll('.', ',') : '',
     wish.plotWidth && !wish.plotLength ? `yer eni ${String(wish.plotWidth).replace('.', ',')} m` : '',
     wish.plotLength && !wish.plotWidth ? `yer uzunligi ${String(wish.plotLength).replace('.', ',')} m` : '',

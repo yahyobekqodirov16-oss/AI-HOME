@@ -19,7 +19,8 @@ AI rasmi ishlatilmaydi. Uy javoblari telefonda saqlanadi, bazaga faqat buyurtma 
 
 ## Bo'limlar
 
-- **AI chat** (`/chat`): mijozning yagona oynasi. Ilova shu yerda ochiladi, qolgan hamma bo'lim uning ichida: pastda.
+- **Bosh sahifa** (`/`): ilova shu yerda ochiladi. Uy, yangi loyiha va hamma bo'limga yo'l. Asosiy bo'limlar (`TABS`, `src/components/ui.tsx`) telefonda pastda, kompyuterda tepada turadi: Bosh sahifa, Loyiham, AI chat, Narxlar, Yana.
+- **AI chat** (`/chat`): bo'limlardan biri, yagona oyna emas. Har bo'lim chatsiz ham to'liq ishlaydi. Yozishni afzal ko'rgan mijoz esa hamma ishni chatdan chiqmay bitirsa ham bo'ladi.
 - **Tayyor ishlar** (`/ishlar`): saqlangan uy, xona, bino, hammom kataloglari, buyurtmalar va PDF lar.
 - **Sizga nima kerak?** (`/start`): butun uy, faqat interyer, faqat eksteryer, faqat hovli, bitta bino yoki bitta bo'lim.
 - **Loyiham** (`/house`): uy loyihasi 5 qadamda (o'lcham, xonalar, tashqi, hovli, katalog). Alohida xona, bino va hammom kataloglari ham shu yerdan ochiladi.
@@ -39,7 +40,7 @@ Mijozlar fikri faqat haqiqiy odamlarniki bo'lsin: mijoz rozilik beradi, admin "K
 - **AI ishni o'zi bajaradi** (menyuda "O'zi qiladi", so'rovda `auto`): uyni va hovlini o'zgartiradi, PDF tayyorlaydi, rasmli katalogni buyurtma qiladi. Serverning o'zi hech narsani o'zgartirmaydi: u nima qilishni va bosqichlarni qaytaradi, ishni ilova bajaradi (`doWork`, `src/lib/chat.ts`). Har o'zgarish kartada qaytariladi. "Avval so'raydi" tanlansa, har ish tugma bo'lib chiqadi. Hammom katalogi doim tugma bilan tuziladi.
 - AI bajarmagan ishini "qildim" desa, server uni funksiya chaqirishga majburlaydi, bo'lmasa "bajara olmadim" deb yozadi (`claimsWork`).
 - AI matnda tugmani tilga olib, uni qo‘ymagan bo‘lsa, server AI dan yana bir marta so‘raydi. Shunda ham bo‘lmasa, bo‘limni suhbatdagi so‘zlardan o‘zi tanlaydi (`sectionsIn`, `shared/chat.ts`). Uyi yo‘q mijozga bo‘sh ekran emas, loyihani boshlash ochiladi.
-- **Hamma ish chatning ichida.** Javobdagi manzil karta bo'lib chiqadi (`cardOf`, `shared/chat.ts`; `src/pages/chat/Cards.tsx`): uy (loyihaning o'sha qadam ekranlarining o'zi), material miqdori, narxlar, hammom katalogi, tanlov ro'yxatlari, tayyor ishlar, katalog buyurtmasi. Uy qadamlari 1280 px dan keng oynada chat yonida ochiladi (`/chat?och=...`, `src/pages/chat/Panel.tsx`), torroq oynada suhbatdagi kartaning ichida (`InTalk`). Kartadan hech narsa chiqib ketmasligi kerak (`.in-talk`: `position: relative`, `isolation: isolate`). Hamma o'zgarish uchun bitta "Qaytarish" tugmasi bor: qo'lda qilingani ham, AI qilgani ham (`changeHouse`, `undoHouse`, `src/lib/house.ts`). Bo'limlar ro'yxati bitta: `src/Sections.tsx`. Boshqa har qanday manzil (`#/house/plan`) ham chatning ichida ochiladi (`src/App.tsx`).
+- **Chatda boshlangan ish chatning ichida tugaydi.** Javobdagi manzil karta bo'lib chiqadi (`cardOf`, `shared/chat.ts`; `src/pages/chat/Cards.tsx`): uy (loyihaning o'sha qadam ekranlarining o'zi), material miqdori, narxlar, hammom katalogi, tanlov ro'yxatlari, tayyor ishlar, katalog buyurtmasi. Uy qadamlari 1280 px dan keng oynada chat yonida ochiladi (`/chat?och=...`, `src/pages/chat/Panel.tsx`), torroq oynada suhbatdagi kartaning ichida (`InTalk`). Kartadan hech narsa chiqib ketmasligi kerak (`.in-talk`: `position: relative`, `isolation: isolate`). Hamma o'zgarish uchun bitta "Qaytarish" tugmasi bor: qo'lda qilingani ham, AI qilgani ham (`changeHouse`, `undoHouse`, `src/lib/house.ts`). Bo'limlar ro'yxati bitta: `src/Sections.tsx`. Shu ekranlarning o'zi alohida manzilda (`#/house/plan`) chatsiz ochiladi. Bo'lim ekranidagi "AI chat" tugmasi chatga qaysi ekrandan kelinganini aytadi (`/chat?dan=...`).
 - **PDF ilovada o'qiladi** (`src/components/PdfView.tsx`, pdf.js): chizmalar va hammom katalogi shu zahoti yasaladi, rasmli katalog Telegram'dan olinadi (buyurtmada uning `file_id` si turadi, 20 MB gacha). Kattarog'i faqat botda.
 - Suhbatlar telefonda 15 tagacha saqlanadi.
 - Maydon ustidagi tez tugmalar AI ni chaqirmaydi va kunlik savol sonini kamaytirmaydi.
@@ -64,6 +65,7 @@ Bitta ilova ikkala joyda ishlaydi, farqi `src/lib/web.ts` da (`onWeb`):
 - **Brauzer**: avval tanishtiruv sahifasi (`/sayt`, `src/pages/LandingPage.tsx`), keyin ilova. Kirmasdan ham loyiha tuzsa bo'ladi. Katalog olish yoki saqlashda Telegram orqali kirish so'raladi (`src/components/SignIn.tsx`): sayt raqam ko'rsatadi, bot shu raqamni tanlashni so'raydi, keyin boshlangan ish o'zi davom etadi. Kod 10 daqiqa yashaydi (`server/services/web-login.ts`). Sessiya 30 kun, adminniki 12 soat.
 - **Telegram**: tanishtiruvsiz, darhol ilova ochiladi.
 - **To'liq ekran** (`src/lib/fullscreen.ts`): Telegram 8.0 va yangisida hamda brauzerda. iPhone brauzeri buni qo'llamaydi, u yerda tugma chiqmaydi.
+- 900 px dan keng oynada va brauzerda tepada bo'limlar paneli bor (`src/components/TopBar.tsx`), telefondagi chatda uning o'rnida chatning o'z paneli.
 - 1100 px dan keng oynada suhbatlar menyusi chapda turadi. 900 px dan chizma va sozlamalar yonma-yon chiqadi.
 
 ## Tuzilishi
