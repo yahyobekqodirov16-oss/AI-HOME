@@ -534,7 +534,7 @@ export function setFreeStoreys(house: House, storeys: 1 | 2): (FreeEdit & { stor
       all.push(newRoom(all, use, { level: 1, x: r.x, y: r.y, w: r.w, d: r.d }));
     }
     for (const use of ['office', 'bathroom', 'storage'] as const) {
-      const name = nameFor(all.filter((r) => r.level === 0), use);
+      const name = nameFor(all.filter((r) => r.level === 0 || r.use !== 'office'), use);
       const edit = made(all.map((r) => (r.level === 1 && r.use === 'office' ? { ...r, use, name } : r)));
       if (edit) return edit;
     }

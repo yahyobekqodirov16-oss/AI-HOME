@@ -63,6 +63,16 @@ describe('a house of any shape', () => {
     expect(next.floors[0]!.gaps.find((g) => g.id === gap.id)!.vertical).toBe(true);
   });
 
+  it('leaves the way to a door free on both sides of its wall', () => {
+    let house = toFree(makeHouse(base)!);
+    const hall = room(house, 'Kirish');
+    house = made(house, placeGap(house, `${room(house, 'Oshxona').id}-eshik`, hall.x + hall.w + 60, hall.y + 2000));
+    const door = house.floors[0]!.gaps.find((g) => g.id === `${room(house, 'Oshxona').id}-eshik`)!;
+    expect(door.vertical).toBe(true);
+    const inWay = house.floors[0]!.items.filter((t) => t.type !== 'rug' && Math.abs(t.y - door.y) < 450 && Math.abs(t.x - door.x) < 600);
+    expect(inWay).toEqual([]);
+  });
+
   it('changes the size and the storeys of the whole house', () => {
     let house = toFree(makeHouse(base)!);
     house = made(house, pushSide(house, room(house, 'Mehmonxona').id, 'old', 1000));

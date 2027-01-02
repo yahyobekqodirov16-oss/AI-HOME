@@ -1060,7 +1060,10 @@ function freeBuilt(input: HouseInput): House | null {
         return [{ id: `${room.id}-rug-0`, type: 'rug', x: Math.round(room.x + room.w / 2), y: Math.round(room.y + room.d / 2), w: Math.max(room.w, room.d) - 1800, d: Math.min(800, Math.min(room.w, room.d) - 300), turn: along ? 0 : 90 } satisfies HouseItem];
       }
       const door = own.find((g) => g.kind === 'door');
-      return arranged(room, room.use === 'stairs' || !door || door.y > room.y + room.d / 2, own, input);
+      // The doors of other rooms that open from here: the way to them stays free too.
+      const near = (v: number, from: number, long: number) => v > from - WALL.outer && v < from + long + WALL.outer;
+      const others = gaps.filter((g) => g.kind !== 'window' && !own.includes(g) && near(g.x, room.x, room.w) && near(g.y, room.y, room.d));
+      return arranged(room, room.use === 'stairs' || !door || door.y > room.y + room.d / 2, [...own, ...others], input);
     });
     return { rooms, walls, gaps, items };
   });

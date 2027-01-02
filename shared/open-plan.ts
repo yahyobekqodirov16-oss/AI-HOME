@@ -13,7 +13,7 @@ const LEAF: Record<(typeof DOORS)[number]['id'], string> = { silliq: 'slab', pan
 /** Walls as lines that meet in the middle of each other: the program finds rooms by closed lines. */
 function centred(house: House, floor: HouseFloor) {
   const half = floor.walls.find((w) => w.outer)!.thickness / 2;
-  const across = floor.walls.filter((w) => !w.outer && w.y1 === w.y2).map((w) => w.y1);
+  const across = floor.walls.filter((w) => w.y1 === w.y2).map((w) => w.y1);
   const reach = (y: number) => [-half, house.d + half, ...across].reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a));
   const upright = [-half, house.w + half, ...floor.walls.filter((w) => w.x1 === w.x2).map((w) => w.x1)];
   const reachX = (x: number) => upright.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
@@ -22,6 +22,11 @@ function centred(house: House, floor: HouseFloor) {
   );
 }
 type Line = ReturnType<typeof centred>[number];
+/** The program counts the side of a door from the way its wall is drawn. */
+const flipped = (w: Line, into: HouseFloor['gaps'][number]['into']) => {
+  const [dx, dy] = ({ up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const)[into ?? 'up'];
+  return dy * (w.x2 - w.x1) - dx * (w.y2 - w.y1) > 0;
+};
 
 /** Walls along the sides of a room. Half a wall of slack: rooms are measured clear, walls by their middle. */
 function around(room: HouseSpace, walls: Line[]): string[] {
@@ -103,7 +108,7 @@ export function openPlan(house: House, name = 'Uyim'): Record<string, unknown> {
           ...opening(g),
           type: 'single',
           swingDirection: 'left',
-          flipSide: g.into === 'down',
+          flipSide: flipped(wallOf.get(g.wall)!, g.into),
           leafStyle: g.kind === 'entry' ? 'victorian' : LEAF[door],
           frameColor: g.kind === 'entry' ? '#553522' : doorColor.color,
         })),

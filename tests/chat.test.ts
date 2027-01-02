@@ -161,6 +161,15 @@ describe('AI chat', () => {
     expect(empty.get('uyim')!.run({ qism: 'umumiy' }).actions).toMatchObject([{ to: '/start?goal=uy' }]);
     expect(empty.get('uyni_ozgartir')!.run({ yotoqxona: 4, qavat: 2, yer_eni: 20, yer_uzunligi: 40 }).actions?.[0]?.name).toBe('Uy tuzish: yer 20 × 40 m, 2 qavat, 4 yotoqxona');
   });
+  it('moves walls and rooms by words, one call after another', () => {
+    const tools = chatTools(asked('x', { house }), facts);
+    const use = (args: object) => tools.get('uyni_ozgartir')!.run(args);
+    expect(plain(use({ xonalar: [{ ish: 'sur', xona: 'Mehmonxona', tomon: 'old', metr: 1 }] }).answer)).not.toContain('xato');
+    const last = use({ yotoqxona: 4 }).actions?.[0];
+    expect(last).toMatchObject({ kind: 'uy', wish: { rooms: [{ do: 'sur', by: 1 }, { do: 'soni', use: 'bedroom', count: 4 }] } });
+    expect(plain(use({ xonalar: [{ ish: 'ol', xona: 'Sauna' }] }).answer)).toContain('Mehmonxona');
+    expect(plain(use({ xonalar: [{ ish: 'uchir', xona: 'Oshxona' }] }).answer)).toContain('xato');
+  });
   it('changes only what was asked', () => {
     const own: HouseInput = { ...house, ceiling: 3000, yard: { home: { x: 3000, y: 5000 } } };
     const next = wishedHouse(own, { bedrooms: 4 })!;
