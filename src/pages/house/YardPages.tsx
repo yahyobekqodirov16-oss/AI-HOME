@@ -16,6 +16,7 @@ import { makeYard, yardRules, type Yard } from '../../../shared/yard.js';
 import { Outside3D } from '../../components/House3D.js';
 import { SheetCard, drawShape } from '../../components/SheetSvg.js';
 import { SizeSlider } from '../../components/SizeSlider.js';
+import { useUnit } from '../../components/unit.js';
 import { Stepper } from '../../components/Stepper.js';
 import { Colours } from './OutsideEditor.js';
 import { Group, NavRow, Notice, Page, Segments } from '../../components/ui.js';
@@ -154,7 +155,7 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
   // Room around the plot to pull its corners outwards.
   const margin = part === 'shakl' ? Math.max(4000, W * 0.14) : 1200;
   const view = { x: -margin, y: -margin, w: W + 2 * margin, h: D + yard.street.garden + yard.street.walk + 2 * margin };
-  const u = view.w / 360;
+  const u = useUnit(svg, view.w, view.h);
   const point = (event: PointerEvent): { x: number; y: number } => {
     const matrix = svg.current?.getScreenCTM()?.inverse();
     return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix) : { x: 0, y: 0 };
@@ -269,7 +270,7 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
       <div className="editor-paper">
         <svg ref={svg} className="on-plot" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label="Hovli rejasi" onPointerMove={move} onPointerUp={release} onPointerCancel={() => ((drag.current = null), (pull.current = null), setPulled(null), setLive(null))}>
           <g>{plotShapes(yard).map(drawShape)}</g>
-          <text x={W / 2} y={D + yard.street.garden + yard.street.walk * 0.75} fontSize={11 * u} textAnchor="middle">
+          <text x={yard.front[1] - 8 * u} y={D + yard.street.garden + yard.street.walk * 0.75} fontSize={11 * u} style={{ textAnchor: 'end' }}>
             Ko‘cha
           </text>
           {part === 'narsa' && spots.map((s) => {
@@ -310,7 +311,7 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
                 const [mx, my] = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2];
                 const text = `${metres(e.long, 1)} m`;
                 // The number stands outside the plot.
-                const [tx, ty] = [mx - e.into[0] * 30 * u, my - e.into[1] * 13 * u];
+                const [tx, ty] = [mx - e.into[0] * 36 * u, my - e.into[1] * 21 * u];
                 return (
                   <g
                     key={e.index}
@@ -323,9 +324,12 @@ export function YardEditor({ house, yard: now, change }: { house: House; yard: Y
                     <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="transparent" strokeWidth={26 * u} />
                     <line x1={e.a[0]} y1={e.a[1]} x2={e.b[0]} y2={e.b[1]} stroke="var(--brand)" strokeWidth={(on ? 4 : 1.4) * u} strokeLinecap="round" />
                     {part === 'shakl' && (
-                      <text className="on-ground" x={tx} y={ty + 4 * u} fontSize={11 * u} fontWeight={600} textAnchor="middle">
-                        {text}
-                      </text>
+                      <>
+                        <rect x={tx - 24 * u} y={ty - 9 * u} width={48 * u} height={18 * u} rx={9 * u} fill="var(--sheet)" stroke="var(--muted)" strokeWidth={0.6 * u} />
+                        <text x={tx} y={ty + 4.2 * u} fontSize={12 * u} fontWeight={600} textAnchor="middle">
+                          {text}
+                        </text>
+                      </>
                     )}
                   </g>
                 );

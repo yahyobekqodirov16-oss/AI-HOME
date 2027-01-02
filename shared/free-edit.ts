@@ -2,7 +2,7 @@
  * Changes of a house whose rooms stand anywhere: walls pushed and pulled, rooms added, cut, joined, moved. Every change gives
  * the whole list of rooms; the house is made from it, and a change that gives no house is no change.
  */
-import { FREE_LEAST, FREE_SIDES, freeShape, normal, type Contact, type FreeRoom, type FreeSide } from './free-plan.js';
+import { FREE_LEAST, FREE_SIDES, freeShape, isPassage, normal, type Contact, type FreeRoom, type FreeSide } from './free-plan.js';
 import { freeProblem, makeHouse, type House, type HouseInput, type RoomUse } from './house-maker.js';
 import { WALL } from './wall.js';
 
@@ -74,9 +74,9 @@ export function stoppedBy(): string | null {
   refused = null;
   return own && `Shu yergacha bo‘ladi. ${own}.`;
 }
-const passage = (r: Pick<FreeRoom, 'id'>) => r.id.startsWith('yolak');
-/** The entrance, the stairs and the passage are needed where they are. */
-const settled = (r: Pick<FreeRoom, 'id' | 'use'>) => r.use === 'stairs' || r.id === 'kirish' || passage(r);
+const passage = isPassage;
+/** The entrance and the stairs are needed where they are. A passage is a room like the others: whether one still comes everywhere is asked of the house. */
+const settled = (r: Pick<FreeRoom, 'id' | 'use'>) => r.use === 'stairs' || r.id === 'kirish';
 
 interface Edge {
   id: string;
@@ -203,6 +203,12 @@ export function pushSide(house: House, id: string, side: FreeSide, by: number): 
   const way = upright(side) ? 'x' : 'y';
   const line = lineOf(room, side);
   const to = snapped(rooms, way, line, line + by);
+  // The stairs stand in one line with the room beside them: a small step in the outer wall there is of no use to anybody.
+  const row = rooms.filter((r) => r !== room && r.level === room.level && lineOf(r, side) === line && (r.use === 'stairs' || room.use === 'stairs') && exposed(rooms, room, side) && exposed(rooms, r, side) && meets(spanOf(r, side), spanOf(room, side)));
+  if (row.length) {
+    const whole = pushed(house, rooms, together(rooms, [room, ...row].map((r) => ({ id: r.id, side })), false), to - line);
+    if (whole) return whole.edit;
+  }
   const alone = pushed(house, rooms, together(rooms, [{ id, side }], false), to - line);
   if (alone || !rooms.some((r) => r.level !== room.level)) return alone?.edit ?? null;
   // Upstairs or downstairs the rooms at this wall are others: those that reach over the ends go whole.
@@ -212,6 +218,34 @@ export function pushSide(house: House, id: string, side: FreeSide, by: number): 
   const at = list.filter((r) => lineOf(r, side) === line && exposed(list, r, side));
   for (let n = 0; n < 2 * at.length; n++) for (const r of at) if (touch(spanOf(r, side), [a, b])) [a, b] = [Math.min(a, spanOf(r, side)[0]), Math.max(b, spanOf(r, side)[1])];
   return pushed(house, list, together(list, at.filter((r) => touch(spanOf(r, side), [a, b])).map((r) => ({ id: r.id, side })), false), to - line)?.edit ?? null;
+}
+const meets = (a: [number, number], b: [number, number]) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= 0;
+/** Steps of the outer walls that are smaller than this look like a mistake. */
+const SMALL_STEP = 1200;
+/** The outer walls without their small steps: what stands back comes out to the wall beside it. */
+export function straighten(house: House): FreeEdit | null {
+  refused = null;
+  let now = house;
+  let last: FreeEdit | null = null;
+  for (let again = true, n = 0; again && n < 12; n++) {
+    again = false;
+    const rooms = freeRooms(now);
+    search: for (const r of rooms)
+      for (const side of FREE_SIDES) {
+        if (!exposed(rooms, r, side)) continue;
+        const [line, out] = [lineOf(r, side), side === 'ong' || side === 'old' ? 1 : -1];
+        for (const q of rooms) {
+          const far = (lineOf(q, side) - line) * out;
+          if (q === r || q.level !== r.level || far < 1 || far > SMALL_STEP || !meets(spanOf(q, side), spanOf(r, side)) || !exposed(rooms, q, side)) continue;
+          const edit = freeEdit(now, shifted(rooms, together(rooms, [{ id: r.id, side }], false), far * out));
+          const next = edit && makeHouse({ ...now.input, ...edit });
+          if (!next || next.ring!.length >= (now.ring?.length ?? 99)) continue;
+          [now, last, again] = [next, edit, true];
+          break search;
+        }
+      }
+  }
+  return last;
 }
 /** The walls of the other storey at this side brought over the ends of this room, where they are near. */
 function aligned(rooms: FreeRoom[], room: FreeRoom, side: FreeSide): FreeRoom[] | null {
@@ -273,10 +307,10 @@ export function setFreeHouse(house: House, size: { w?: number; d?: number }): Fr
 
 // ---- Rooms
 
-export const FREE_NAMES = { bedroom: 'Yotoqxona', living: 'Mehmonxona', kitchen: 'Oshxona', bathroom: 'Hammom', office: 'Ish xonasi', storage: 'Omborxona' } as const satisfies Partial<Record<RoomUse, string>>;
+export const FREE_NAMES = { bedroom: 'Yotoqxona', living: 'Mehmonxona', kitchen: 'Oshxona', bathroom: 'Hammom', office: 'Ish xonasi', storage: 'Omborxona', hallway: 'Yo‘lak' } as const satisfies Partial<Record<RoomUse, string>>;
 export type FreeUse = keyof typeof FREE_NAMES;
 /** Usual clear [along the wall, away from it] of a new room. */
-const USUAL: Record<FreeUse, [number, number]> = { bedroom: [3600, 4000], living: [5000, 5000], kitchen: [3600, 4000], bathroom: [2200, 2600], office: [3000, 3400], storage: [1800, 2400] };
+const USUAL: Record<FreeUse, [number, number]> = { bedroom: [3600, 4000], living: [5000, 5000], kitchen: [3600, 4000], bathroom: [2200, 2600], office: [3000, 3400], storage: [1800, 2400], hallway: [1500, 3000] };
 const nameFor = (rooms: FreeRoom[], use: FreeUse) => {
   const names = new Set(rooms.map((r) => r.name));
   const name = FREE_NAMES[use];
@@ -284,9 +318,11 @@ const nameFor = (rooms: FreeRoom[], use: FreeUse) => {
   for (let n = use === 'bedroom' ? 1 : 2; ; n++) if (!names.has(`${name} ${n}`)) return `${name} ${n}`;
 };
 function newRoom(rooms: FreeRoom[], use: FreeUse, place: Pick<FreeRoom, 'level' | 'x' | 'y' | 'w' | 'd'>): FreeRoom {
-  let n = 1;
-  while (rooms.some((r) => r.id === `xona${n}`)) n++;
-  return { id: `xona${n}`, use, name: nameFor(rooms, use), ...place };
+  // `yolak` and `yolak2` are those of a house with one straight passage on each storey.
+  const word = use === 'hallway' ? 'yolak' : 'xona';
+  let n = use === 'hallway' ? 3 : 1;
+  while (rooms.some((r) => r.id === `${word}${n}`)) n++;
+  return { id: `${word}${n}`, use, name: nameFor(rooms, use), ...place };
 }
 const withRoom = (rooms: FreeRoom[], use: FreeUse, place: Parameters<typeof newRoom>[2]) => [...rooms, newRoom(rooms, use, place)];
 
@@ -386,7 +422,9 @@ export function joinFree(house: House, id: string, other: string): FreeEdit | nu
   const rooms = freeRooms(house);
   const [a, b] = [rooms.find((r) => r.id === id), rooms.find((r) => r.id === other)];
   if (!a || !b || a.level !== b.level || (settled(a) && settled(b))) return null;
-  const [keep, gone] = settled(a) || (!settled(b) && a.w * a.d >= b.w * b.d) ? [a, b] : [b, a];
+  const [p, q] = [passage(a), passage(b)];
+  // A piece of a passage goes into the room beside it, not the room into the passage.
+  const [keep, gone] = settled(a) || (!settled(b) && (p !== q ? q : a.w * a.d >= b.w * b.d)) ? [a, b] : [b, a];
   const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
   const [w, d] = [Math.max(a.x + a.w, b.x + b.w) - x, Math.max(a.y + a.d, b.y + b.d) - y];
   if (w * d !== a.w * a.d + b.w * b.d) return null;
@@ -438,8 +476,10 @@ export function setFreeUse(house: House, id: string, use: FreeUse): FreeEdit | n
   const rooms = freeRooms(house);
   const room = rooms.find((r) => r.id === id);
   if (!room || settled(room) || room.use === use) return null;
-  const name = nameFor(rooms.filter((r) => r !== room), use);
-  return freeEdit(house, rooms.map((r) => (r === room ? { ...r, use, name } : r)));
+  const others = rooms.filter((r) => r !== room);
+  // Passages are known by their name: a room that becomes one, or was one, is another room.
+  const next = passage(room) || use === 'hallway' ? newRoom(others, use, { level: room.level, x: room.x, y: room.y, w: room.w, d: room.d }) : { ...room, use, name: nameFor(others, use) };
+  return freeEdit(house, rooms.map((r) => (r === room ? next : r)));
 }
 export function renameFree(house: House, id: string, name: string): FreeEdit | null {
   const own = name.trim().slice(0, 24);

@@ -223,10 +223,10 @@ export function makeYard(house: House): Yard {
     if (w > 200 && d > 200) areas.push({ kind, name, x: Math.round(x), y: Math.round(y), w: Math.round(w), d: Math.round(d) });
   };
   const street = { garden: 2000, walk: 1500, ditch: 600, road: 6000 };
-  area('ko‘cha-bog‘', 'Ko‘cha bog‘i', 0, D, W, street.garden);
-  area('trotuar', 'Piyoda yo‘lagi', 0, D + street.garden, W, street.walk);
-  area('ariq', 'Ariq', 0, D + street.garden + street.walk, W, street.ditch);
-  area('yo‘l', 'Ko‘cha', 0, D + street.garden + street.walk + street.ditch, W, street.road);
+  area('ko‘cha-bog‘', 'Ko‘cha bog‘i', s0, D, s1 - s0, street.garden);
+  area('trotuar', 'Piyoda yo‘lagi', s0, D + street.garden, s1 - s0, street.walk);
+  area('ariq', 'Ariq', s0, D + street.garden + street.walk, s1 - s0, street.ditch);
+  area('yo‘l', 'Ko‘cha', s0, D + street.garden + street.walk + street.ditch, s1 - s0, street.road);
 
   // The car: beside the house, or on a deep front court.
   const driveX = gateAt !== null ? gateAt - DRIVE / 2 : onRight ? s1 - DRIVE - 1000 : s0 + 1000;
@@ -337,7 +337,7 @@ export function makeYard(house: House): Yard {
   if (wants('ishkom') && !placeOf('ishkom')) {
     const at = { x: onRight ? home.x + home.w + o + (seatSpace - seat.w) / 2 : home.x - o - (seatSpace + seat.w) / 2, y: Math.min(driveTop + 200, D - seat.d - 1500) };
     const deep = { x: Math.max(1500, Math.min(W - 1500 - seat.w, home.x + home.w / 2 - seat.w / 2)), y: home.y - o - seat.d - 300 };
-    const clear = (q: { x: number; y: number }) => gateAt === null || !areas.some((a) => a.y < D && a.name !== 'Otmostka' && hits({ ...q, ...seat }, a, 100));
+    const clear = (q: { x: number; y: number }) => (gateAt === null && !own) || !areas.some((a) => a.y < D && a.name !== 'Otmostka' && hits({ ...q, ...seat }, a, 100));
     if (own || !clear(at)) {
       const q = [at, deep].find((k) => onPlot({ ...k, ...seat }, 500) && clear(k) && !hits({ ...k, ...seat }, home, o));
       if (q) putSeat(q.x, q.y);
@@ -556,7 +556,7 @@ export function makeYard(house: House): Yard {
   const trees: YardTree[] = [];
   const allows = (x: number, y: number, r: number, kind: TreeKind) => {
     const bush = kind === 'atirgul';
-    if (own && y < D && !onPlot({ x: x - 50, y: y - 50, w: 100, d: 100 }, bush ? 300 : YARD_NORM.treeFromNeighbour)) return false;
+    if (own && y < D && !onPlot({ x: x - 50, y: y - 50, w: 100, d: 100 }, bush ? 300 : Math.max(YARD_NORM.treeFromNeighbour, r + 200))) return false;
     if (inside(home, x, y, bush ? 1500 : YARD_NORM.treeFromHouse)) return false;
     if (busy().some((b) => inside(b, x, y, bush ? 350 : YARD_NORM.treeFromPath + 200))) return false;
     if (!bush && [...sheds, ...extras].some((s) => inside(s, x, y, r + 200))) return false;
@@ -596,7 +596,7 @@ export function makeYard(house: House): Yard {
     }
   }
   // Shade over the walk: trees at the ditch side of the street garden.
-  for (let x = 2200; x < W - 1500; x += 4600)
+  for (let x = s0 + 2200; x < s1 - 1500; x += 4600)
     if (areas.every((k) => (k.kind !== 'maydon' && k.kind !== 'yo‘lak') || !inside(k, x, D + street.garden - 750, 1200)) && pipes.every((q) => near(q.points, x, D + street.garden - 750) > 1500))
       trees.push({ kind: 'chinor', x, y: D + street.garden - 750, r: TREES.chinor[0], h: TREES.chinor[1] });
 
@@ -616,6 +616,8 @@ export function makeYard(house: House): Yard {
     if (garage) for (const k of garage.w >= 6000 ? [-1250, 1250] : [0]) slots.push({ x: garage.x + garage.w / 2 + k, y: garage.y + garage.d - 2700, place: 'garaj' });
     slots.push(...queue);
   }
+  // What nobody has asked for is grass too: beside the house, behind the drive and along the fence.
+  for (const [x, y, w, d] of cutOut([0, 0, W, D], [home, ...areas.filter((a) => a.y < D)].map((a): Rect4 => [a.x, a.y, a.w, a.d]))) if (w > 20 && d > 20) areas.push({ kind: 'maysa', name: 'Uy atrofi maysasi', x, y, w, d });
   const wanted = wish?.cars ?? [{ body: 'sedan', colour: 'oq' } as const];
   if (own)
     // Nothing is paved or sown beyond the fence.
@@ -759,7 +761,7 @@ export function yardList(yard: Yard): YardLine[] {
     { name: 'Quvur xandag‘i', value: `${f(dug)} m³`, how: 'Eni 0,6 m, chuqurligi 1 m deb' },
     { name: 'Mevali daraxt', value: `${trees.length} dona`, how: [...new Set(trees.map((t) => t.kind))].map((k) => `${k} ${trees.filter((t) => t.kind === k).length}`).join(', ') },
     { name: 'Ko‘cha daraxti va atirgul', value: `${yard.trees.filter((t) => t.kind === 'chinor').length} va ${yard.trees.filter((t) => t.kind === 'atirgul').length} dona`, how: 'Ko‘cha bog‘i va gulzorlar' },
-    { name: 'Maysa', value: `${f(lawnArea(yard))} m²`, how: yard.areas.some((a) => a.name === 'Orqa hovli maysasi') ? 'Uy oldida va orqasida' : 'Uy oldida' },
+    { name: 'Maysa', value: `${f(lawnArea(yard))} m²`, how: yard.areas.some((a) => a.name === 'Orqa hovli maysasi') ? 'Uy oldida, yonida va orqasida' : 'Uy oldida va yonida' },
     ...yard.sheds.filter((s) => isBuilding(s.kind)).map((s) => ({ name: s.name, value: `${f(s.w / 1000)} × ${f(s.d / 1000)} m`, how: 'Chizmasi va materiali alohida betda' })),
   ];
 }

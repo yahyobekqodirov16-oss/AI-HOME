@@ -4,6 +4,7 @@
  * computer draws later.
  */
 import { SLAB, type House, type HouseFloor, type HouseSpace } from './house-maker.js';
+import { flightsInto, turnsOf } from './house-lists.js';
 import { DOORS, FLOORS, RUGS, SOFTS, WALLS, WOODS, by, lookOf, frameOf, openingsLook } from './house-look.js';
 
 const cm = (mm: number) => mm / 10;
@@ -71,18 +72,26 @@ export function openPlan(house: House, name = 'Uyim'): Record<string, unknown> {
       const position = Math.hypot(g.x - w.x1, g.y - w.y1) / length;
       return { id: own(g.id), wallId: own(g.wall), position, width: cm(g.width), height: cm(g.height) };
     };
+    // A passage with turns is one room too; its first part stands for all of them.
+    const turned = (r: HouseSpace): HouseSpace[] => {
+      const all = [r];
+      for (const p of all) for (const t of turnsOf(floor, p)) if (!all.includes(t.room)) all.push(t.room);
+      return floor.rooms.filter((q) => all.includes(q));
+    };
     // Stairs have no wall to the corridor: for the program they are one room.
     const stairs = floor.rooms.find((r) => r.use === 'stairs');
     const rooms = floor.rooms
-      .filter((r) => r !== stairs)
+      .filter((r) => r !== stairs && !turned(r).slice(1).includes(r))
       .map((r) => {
         const look = lookOf(house.input, r);
-        const ids = new Set([...around(r, walls), ...(stairs && r.id.startsWith('yolak') ? around(stairs, walls) : [])]);
+        const parts = turned(r);
+        const open = stairs && parts.some((p) => (house.ring ? flightsInto(floor, p).length > 0 : p.id.startsWith('yolak')));
+        const ids = new Set([...parts.flatMap((p) => around(p, walls)), ...(open ? around(stairs, walls) : [])]);
         return {
           id: own(r.id),
           name: r.name,
           walls: [...ids].map(own),
-          area: Math.round((r.w * r.d) / 1e4) / 100,
+          area: Math.round(parts.reduce((all, p) => all + p.w * p.d, 0) / 1e4) / 100,
           floorTexture: `pol-${look.floor}`,
           // A bathroom is tiled whatever its walls would be.
           wallColor: r.use === 'bathroom' ? BATH.color : by(WALLS, look.wall).color,

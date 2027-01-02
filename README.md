@@ -141,6 +141,8 @@ Uy beshta tayyor shakldan boshlanadi, keyin mijoz har bir devorni surib istalgan
 
 - Erkin uy `free.rooms` da turadi: har xona devor o'qlari bo'yicha to'rtburchak. Tashqi devor, eshik, deraza, yuk ko'taruvchi devor, poydevor va tom shulardan kelib chiqadi (`shared/free-plan.ts`, `freeBuilt` `shared/house-maker.ts` da). Mijoz birinchi marta tahrirlaganda tayyor reja o'sha joyida erkin rejaga aylanadi (`toFree`).
 - Amallar `shared/free-edit.ts` da: devorni surish, xona qo'shish, bo'lish, birlashtirish, almashtirish, o'chirish, eshik yoki derazani boshqa devorga o'tkazish, qavat qo'shish. Uyni qurib bo'lmaydigan o'zgarish qabul qilinmaydi, sababi mijozga aytiladi (`whyNot`, `stoppedBy`).
+- Yo'lak: ko'ndalang, bo'yiga, burilgan, tarmoqli, kalta yoki yo'laksiz (`shared/hall-plan.ts`, `setHall`). Xonalar yangi yo'lak atrofida qayta joylashadi. Ikki yo'lak tutashgan joyda devor ham, eshik ham yo'q (`turnsOf`). Ikki qavatli uyda zina oldida yo'lak qoladi.
+- Tashqi devordagi 1,2 m gacha bo'lgan kichik zinapoya bir bosishda tekislanadi (`straighten`), zina xonasi yonidagi xona bilan birga suriladi. Tom bunday zinapoya ustidan to'g'ri o'tadi (`roofed`, `shared/house-shape.ts`).
 - Ekran: `src/pages/house/PlanEditor.tsx`. So'z bilan: `uyni_ozgartir` dagi `xonalar` va `uy_shakli` (`shared/room-wish.ts`).
 - Xonaning kichik tomoni 5,2 m dan oshmaydi: undan keng xonaga ichki devor yoki to'sin kerak. Chegaralar odatiy qiymat, muhandis tasdiqlaydi.
 

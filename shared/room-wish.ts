@@ -2,11 +2,12 @@
 import { z } from 'zod';
 import { FREE_NAMES, addBeside, addFree, joinFree, pushSide, removeFree, setFreeHouse, setFreeSize, setFreeUse, swapFree, stoppedBy, toFree, whyNot, type FreeEdit, type FreeUse } from './free-edit.js';
 import { FREE_SIDES } from './free-plan.js';
+import { HALL_IDS, HALL_WAYS, setHall } from './hall-plan.js';
 import { setCount } from './house-edit.js';
 import { makeHouse, type House } from './house-maker.js';
 
 export const ROOM_USES = Object.keys(FREE_NAMES) as [FreeUse, ...FreeUse[]];
-export const ROOM_WORKS = ['qosh', 'ol', 'olcham', 'sur', 'almashtir', 'birlashtir', 'tur', 'uy', 'soni'] as const;
+export const ROOM_WORKS = ['qosh', 'ol', 'olcham', 'sur', 'almashtir', 'birlashtir', 'tur', 'uy', 'soni', 'yolak'] as const;
 const metres = z.number().min(-20).max(40);
 
 /** One edit. Rooms go by the names that the customer sees. */
@@ -21,6 +22,8 @@ export const roomWish = z.object({
   w: metres.optional(),
   d: metres.optional(),
   by: metres.optional(),
+  /** How the passage goes, for `yolak`. */
+  hall: z.enum(HALL_IDS).optional(),
   count: z.number().int().min(1).max(8).optional(),
 });
 export type RoomWish = z.infer<typeof roomWish>;
@@ -58,9 +61,10 @@ function moved(a: House, b: House, id: string, side: RoomWish['side'] & string):
   return Math.abs(size(b) - size(a)) / 1000;
 }
 /** `undefined` when the wish lacks something, null when it does not fit. */
-function done(house: House, { do: work, side, use, storey = 1, w, d, by, count }: RoomWish, id: string | null, other: string | null): FreeEdit | null | undefined {
+function done(house: House, { do: work, side, use, storey = 1, w, d, by, count, hall }: RoomWish, id: string | null, other: string | null): FreeEdit | null | undefined {
   const mm = (m: number) => Math.round(m * 1000);
   if (work === 'uy') return w || d ? setFreeHouse(house, { ...(w && { w: mm(w) }), ...(d && { d: mm(d) }) }) : undefined;
+  if (work === 'yolak') return hall && setHall(house, hall);
   if (work === 'soni') return use && count && (use === 'bedroom' || use === 'bathroom') ? (setCount(house, use, count) as FreeEdit | null) : undefined;
   if (work === 'qosh') {
     if (!use) return undefined;
@@ -86,7 +90,7 @@ function done(house: House, { do: work, side, use, storey = 1, w, d, by, count }
 
 const SIDE = { old: 'ko‘cha tomonga', orqa: 'hovli tomonga', ong: 'o‘ngga', chap: 'chapga' } as const;
 const m = (x: number | undefined) => String(x).replace('.', ',');
-export function roomWishText({ do: work, room, other, side, use, w, d, by, count }: RoomWish): string {
+export function roomWishText({ do: work, room, other, side, use, w, d, by, count, hall }: RoomWish): string {
   const kind = use ? FREE_NAMES[use].toLowerCase() : '';
   const size = [w ? `eni ${m(w)} m` : '', d ? `bo‘yi ${m(d)} m` : ''].filter(Boolean).join(', ');
   switch (work) {
@@ -98,6 +102,7 @@ export function roomWishText({ do: work, room, other, side, use, w, d, by, count
     case 'birlashtir': return `${room} bilan ${other} birlashadi`;
     case 'tur': return `${room} endi ${kind}`;
     case 'uy': return `uy ${size}`;
+    case 'yolak': return hall === 'yoq' ? 'yo‘laksiz uy' : `yo‘lak ${HALL_WAYS.find((h) => h.id === hall)?.name.toLowerCase() ?? ''}`;
     case 'soni': return `${count} ${kind}`;
   }
 }

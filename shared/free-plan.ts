@@ -88,6 +88,7 @@ export class NoPlan extends Error {}
 const no = (why: string): never => {
   throw new NoPlan(why);
 };
+export const isPassage = (r: Pick<FreeRoom, 'id'>): boolean => r.id.startsWith('yolak');
 /** The rooms with their far left corner in (0, 0). */
 export function normal(rooms: FreeRoom[]): FreeRoom[] {
   const [x, y] = [Math.min(...rooms.map((r) => r.x)), Math.min(...rooms.map((r) => r.y))];
@@ -130,6 +131,14 @@ export function freeShape(given: FreeRoom[]): FreeShape {
     const [a, b] = both(way, line, k, level);
     return a >= 0 && b >= 0 && a !== b;
   };
+  /** Two passages that meet with the whole side of one of them are one space with a turn: no wall stands between. */
+  const merged = (way: 'x' | 'y', line: number, k: number, level: number): boolean => {
+    const [a, b] = both(way, line, k, level);
+    if (a < 0 || b < 0 || a === b || !isPassage(rooms[a]!) || !isPassage(rooms[b]!)) return false;
+    const range = (n: number) => (way === 'x' ? [rooms[n]!.y, rooms[n]!.y + rooms[n]!.d] : [rooms[n]!.x, rooms[n]!.x + rooms[n]!.w]) as [number, number];
+    const [p, q] = [range(a), range(b)];
+    return (p[0] >= q[0] && p[1] <= q[1]) || (q[0] >= p[0] && q[1] <= p[1]);
+  };
   const each = Array.from({ length: levels }, (_, i) => i);
   const all: { group: Group; way: 'x' | 'y'; line: number; cells: number[] }[] = [];
   for (const way of ['x', 'y'] as const) {
@@ -157,7 +166,7 @@ export function freeShape(given: FreeRoom[]): FreeShape {
     const list = ids.map((k) => rooms[k]!);
     return Math.min(Math.max(...list.map((r) => r.x + r.w)) - Math.min(...list.map((r) => r.x)), Math.max(...list.map((r) => r.y + r.d)) - Math.min(...list.map((r) => r.y)));
   };
-  const passage = (k: number) => rooms[k]!.id.startsWith('yolak') || rooms[k]!.use === 'stairs';
+  const passage = (k: number) => isPassage(rooms[k]!) || rooms[k]!.use === 'stairs';
   for (const { group, way, line, cells } of all.filter((g) => g.group.inner > 0).sort((a, b) => a.group.inner - b.group.inner)) {
     const pairs = each.flatMap((level) => cells.filter((k) => inner(way, line, k, level)).map((k) => both(way, line, k, level)));
     const next = [...region];
@@ -222,10 +231,10 @@ export function freeShape(given: FreeRoom[]): FreeShape {
       /** Does a wall of the other way go through here? */
       const through = (line: number, k: number) => inner(other, k, line - 1, level) && inner(other, k, line, level);
       for (let line = 1; line < lines.length - 1; line++) {
-        /** The open side of the stairs has no wall. */
+        /** The open side of the stairs has no wall, nor the turn of a passage. */
         const open = (k: number) => {
           const [a, b] = both(way, line, k, level);
-          return way === 'y' && a >= 0 && b >= 0 && rooms[a]!.use === 'stairs' && rooms[b]!.use === 'hallway';
+          return (way === 'y' && a >= 0 && b >= 0 && rooms[a]!.use === 'stairs' && rooms[b]!.use === 'hallway') || merged(way, line, k, level);
         };
         const here = (k: number) => k >= 0 && k < along.length - 1 && inner(way, line, k, level) && !open(k);
         const flight = (k: number) => k >= 0 && k < along.length - 1 && inner(way, line, k, level) && open(k);
@@ -248,8 +257,16 @@ export function freeShape(given: FreeRoom[]): FreeShape {
     const spaces = rooms.flatMap((r): FreeSpace[] => {
       if (r.level !== level) return [];
       const [i0, i1, j0, j1] = [xs.indexOf(r.x), xs.indexOf(r.x + r.w), ys.indexOf(r.y), ys.indexOf(r.y + r.d)];
-      const [x0, x1] = [r.x + half('x', i0, j0), r.x + r.w - half('x', i1, j0)];
-      const [y0, y1] = [r.y + half('y', j0, i0), r.y + r.d - half('y', j1, i0)];
+      // At a turn the smaller passage goes on through the thickness of the wall that is not there.
+      const edge = (way: 'x' | 'y', line: number, k: number) => {
+        const [a, b] = both(way, line, k, level);
+        if (!merged(way, line, k, level)) return half(way, line, k);
+        const [own, other] = rooms[a] === r ? [a, b] : [b, a];
+        const long = (n: number) => (way === 'x' ? rooms[n]!.d : rooms[n]!.w);
+        return long(own) < long(other) || (long(own) === long(other) && own < other) ? -half(way, line, k) : half(way, line, k);
+      };
+      const [x0, x1] = [r.x + edge('x', i0, j0), r.x + r.w - edge('x', i1, j0)];
+      const [y0, y1] = [r.y + edge('y', j0, i0), r.y + r.d - edge('y', j1, i0)];
       const space: FreeSpace = { id: r.id, name: r.name, use: r.use, x: x0, y: y0, w: x1 - x0, d: y1 - y0, contacts: [] };
       const look = (side: FreeSide, way: 'x' | 'y', line: number, from: number, to: number, step: -1 | 0) => {
         const along = way === 'x' ? ys : xs;

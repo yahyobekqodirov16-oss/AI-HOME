@@ -52,6 +52,23 @@ function finishOf(house: House, room: HouseSpace): Pick<RoomRow, 'floorFinish' |
 /** Stairs that open into this room from its yard side, in a house of a free outline. */
 export const flightsInto = (floor: HouseFloor, room: HouseSpace): HouseSpace[] =>
   floor.rooms.filter((r) => r.use === 'stairs' && r !== room && room.use === 'hallway' && Math.abs(room.y - r.y - r.d - WALL.middle) < 5 && r.x < room.x + room.w && r.x + r.w > room.x);
+export interface Turn {
+  room: HouseSpace;
+  side: 'orqa' | 'ong' | 'old' | 'chap';
+  from: number;
+  to: number;
+}
+/** Where a passage is open to another passage: two that meet at a turn have no wall between them. */
+export const turnsOf = (floor: HouseFloor, room: HouseSpace): Turn[] =>
+  !room.id.startsWith('yolak')
+    ? []
+    : floor.rooms.filter((r) => r !== room && r.id.startsWith('yolak')).flatMap((r): Turn[] => {
+        const near = (p: number, q: number) => Math.abs(p - q) < 2;
+        const [x1, x2] = [Math.max(room.x, r.x), Math.min(room.x + room.w, r.x + r.w)];
+        const [y1, y2] = [Math.max(room.y, r.y), Math.min(room.y + room.d, r.y + r.d)];
+        const side = y2 - y1 > 2 ? (near(r.x, room.x + room.w) ? 'ong' : near(r.x + r.w, room.x) ? 'chap' : null) : x2 - x1 > 2 ? (near(r.y, room.y + room.d) ? 'old' : near(r.y + r.d, room.y) ? 'orqa' : null) : null;
+        return side ? [{ room: r, side, ...(side === 'ong' || side === 'chap' ? { from: y1, to: y2 } : { from: x1, to: x2 }) }] : [];
+      });
 export function roomRows(house: House): RoomRow[] {
   const { ceiling } = house.tall;
   return house.floors.flatMap((floor, f) =>
@@ -59,7 +76,7 @@ export function roomRows(house: House): RoomRow[] {
       // Stairs are open to the corridor, so one of their walls is not there, nor the piece of the corridor wall.
       const stairs = room.use === 'stairs' ? room.w : 0;
       const corridor = house.ring ? sum(flightsInto(floor, room).map((r) => r.w)) : room.id.startsWith('yolak') ? sum(floor.rooms.filter((r) => r.use === 'stairs').map((r) => r.w)) : 0;
-      const wall = m2((2 * (room.w + room.d) - stairs - corridor) * ceiling) - holes(floor, room);
+      const wall = m2((2 * (room.w + room.d) - stairs - corridor - sum(turnsOf(floor, room).map((t) => t.to - t.from))) * ceiling) - holes(floor, room);
       return {
         id: room.id,
         number: roomNumber(f, i),
