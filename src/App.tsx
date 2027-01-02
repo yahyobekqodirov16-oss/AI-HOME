@@ -4,7 +4,7 @@ import type { SessionUser } from '../shared/domain.js';
 import { ApiClientError, api, signInWith } from './api/client.js';
 import { SignIn } from './components/SignIn.js';
 import { TopBar } from './components/TopBar.js';
-import { Failed, Loading } from './components/ui.js';
+import { Failed, Loading, TABS } from './components/ui.js';
 import { useAsync } from './hooks/useAsync.js';
 import { Trail } from './lib/back.js';
 import { takeBotHouse } from './lib/bot-house.js';
@@ -33,13 +33,12 @@ import { ShopFormPage, ShopPage, ShopsPage } from './pages/admin/ShopPages.js';
 import { StatsPage } from './pages/admin/StatsPage.js';
 import { SECTIONS } from './Sections.js';
 import { ChatPage } from './pages/ChatPage.js';
+import { HomePage } from './pages/HomePage.js';
 import { BuyingPage, LabourLinesPage, MaterialsPage, PlanPage, ShopContactsPage } from './pages/project/ListPages.js';
 import { LeadProjectData } from './pages/project/data.js';
 import { ProjectPage } from './pages/project/ProjectPage.js';
 
-/** Everything the customer does happens in the chat: another address opens over the talk. */
-const OWN_SCREENS = /^\/(chat|admin|sayt)(\/|$)/;
-const MAIN_SCREENS = ['/', '/chat'];
+const MAIN_SCREENS: string[] = TABS.map(([to]) => to);
 
 const trail = new Trail();
 let shown: string | null = null;
@@ -97,7 +96,7 @@ function Screens() {
 
 function Inside() {
   const web = onWeb();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const wide = useWide();
   const { data, error, reload } = useAsync(async () => {
     if (!web) {
@@ -132,13 +131,13 @@ function Inside() {
   const pdf = useOpenPdf();
   if (error) return <Failed text={error} onRetry={reload} />;
   if (!session) return <Loading />;
-  if (!OWN_SCREENS.test(pathname)) return <Navigate to={pathname === '/' ? '/chat' : `/chat?och=${encodeURIComponent(pathname + search)}`} replace />;
-  // The admin's wide screens have their own menu.
-  const bar = (web || wide) && /^\/admin(\/|$)/.test(pathname) && !(wide && /^\/admin(\/|$)/.test(pathname) && session.user.isAdmin);
+  // The admin's wide screens have their own menu, and the chat on a phone its own bar.
+  const bar = wide ? !(/^\/admin(\/|$)/.test(pathname) && session.user.isAdmin) : web && pathname !== '/chat';
   return (
     <SessionContext.Provider value={session}>
       {bar && (
         <TopBar
+          pathname={pathname}
           onBack={web ? back : null}
           // Everything on the screen may look different for this customer, so it is loaded again.
           onSignIn={() => setAsking({ done: () => window.location.reload(), stop: () => undefined })}
@@ -159,8 +158,8 @@ function Inside() {
       )}
       {pdf && <PdfView key={JSON.stringify(pdf)} source={pdf} />}
       <Routes>
-        <Route path="/" element={<Navigate to="/chat" replace />} />
-        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/chat" element={<ChatPage onBack={web && !bar ? back : null} />} />
         {SECTIONS}
         {session.user.isAdmin && (
           <Route path="/admin" element={<AdminFrame />}>

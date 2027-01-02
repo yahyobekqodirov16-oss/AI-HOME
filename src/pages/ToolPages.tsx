@@ -1,4 +1,4 @@
-import { Calculator, Images, Lightbulb, LifeBuoy, Settings } from 'lucide-react';
+import { Calculator, FolderCheck, Images, Lightbulb, LifeBuoy, Settings } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { STYLES } from '../../shared/domain.js';
 import { GUIDES } from '../../shared/guides.js';
@@ -15,6 +15,7 @@ export function ToolsPage() {
   return (
     <Page title="Yana" about="Hisoblash, maslahat va yordam" tabs>
       <Group title="Asboblar">
+        <NavRow to="/ishlar" icon={<FolderCheck size={22} aria-hidden="true" />} title="Tayyor ishlar" about="Loyihalar, kataloglar va PDF" />
         <NavRow to="/tools/calc" icon={<Calculator size={22} aria-hidden="true" />} title="Kalkulyatorlar" about="Plitka, bo‘yoq, beton va boshqa" />
         <NavRow to="/tools/guides" icon={<Lightbulb size={22} aria-hidden="true" />} title="Maslahatlar" about="O‘lchash, usta, xarid" />
         <NavRow to="/stories" icon={<Images size={22} aria-hidden="true" />} title="Mijozlar uylari" about="Rasm, video va fikrlar" />

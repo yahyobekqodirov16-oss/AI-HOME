@@ -45,6 +45,7 @@
   --inset: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
   /* What stays at the top of the window: that, and the bar where there is one. */
   --head: var(--inset);
+  --bar: 0px;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -160,6 +161,60 @@ body {
   gap: 8px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   background: var(--bg);
+}
+.tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  /* On a tablet the page is narrower than the window, the bar is not. */
+  box-shadow: 0 0 0 100vmax var(--surface);
+  clip-path: inset(0 -100vmax);
+}
+.app .tabs a {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.app .tabs a.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+/* Over the sections below, which stay at the bottom too. */
+.page.main > .action {
+  bottom: calc(61px + env(safe-area-inset-bottom));
+  padding-bottom: 12px;
+}
+.ask-ai {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:is(.in-talk, .chat-panel) :is(.ask-ai, .tabs) {
+  display: none;
+}
+:is(.in-talk, .chat-panel) .page.main > .action {
+  bottom: 0;
 }
 .center {
   display: grid;
@@ -2287,6 +2342,7 @@ progress.wide::-moz-progress-bar {
 
 /* The bar above the screens: in a browser always, in Telegram only in a wide window. */
 .app:has(> .top-bar) {
+  --bar: 60px;
   --head: calc(60px + var(--inset));
 }
 /* The bar has these itself. */
@@ -2394,6 +2450,12 @@ progress.wide::-moz-progress-bar {
     background: var(--brand-soft);
     color: var(--accent);
     font-weight: 600;
+  }
+  .tabs {
+    display: none;
+  }
+  .page.main > .action {
+    bottom: 0;
   }
   .page {
     max-width: 960px;
@@ -3075,10 +3137,10 @@ progress.wide::-moz-progress-bar {
   font-size: 15px;
 }
 
-/* The chat is one window: its own head, the talk, the field at the bottom. */
+/* The chat: its own head, the talk, the field at the bottom. */
 .chat-page {
-  --head: calc(56px + var(--inset));
-  min-height: calc(var(--screen) - var(--inset));
+  --head: calc(56px + var(--inset) + var(--bar));
+  min-height: calc(var(--screen) - var(--inset) - var(--bar));
   background: var(--bg);
 }
 .chat-page > .page {
@@ -3091,9 +3153,19 @@ progress.wide::-moz-progress-bar {
   justify-content: stretch;
   border-top: 0;
 }
+.chat-page .tabs {
+  position: static;
+  margin: 4px -16px calc(-12px - env(safe-area-inset-bottom));
+}
+/* While one writes, the keyboard takes that place. */
+@media (pointer: coarse) {
+  .chat-page .action:has(textarea:focus) .tabs {
+    display: none;
+  }
+}
 .chat-top {
   position: sticky;
-  top: var(--inset);
+  top: calc(var(--inset) + var(--bar));
   z-index: 3;
   display: flex;
   align-items: center;
@@ -3118,6 +3190,10 @@ progress.wide::-moz-progress-bar {
 @media (max-width: 420px) {
   .chat-top .logo span {
     display: none;
+  }
+  /* No room beside the way back. */
+  .chat-top [aria-label='Orqaga'] ~ .logo {
+    visibility: hidden;
   }
 }
 .done-button {
@@ -3204,7 +3280,7 @@ progress.wide::-moz-progress-bar {
 
 /* A larger piece of work over the talk. */
 .chat-panel {
-  --panel-screen: calc(var(--screen) - var(--inset) - 57px);
+  --panel-screen: calc(var(--screen) - var(--inset) - var(--bar) - 57px);
   position: fixed;
   inset: 0;
   z-index: 7;
@@ -3251,6 +3327,16 @@ body:has(:is(.chat-panel, .pdf-view, .scrim)) {
 }
 @media (min-width: 1100px) {
   /* The list of talks stays open beside the talk. */
+  .app:has(> .top-bar) .chat-page:has(> .talks-side.stays) {
+    --head: calc(var(--inset) + var(--bar));
+  }
+  .app:has(> .top-bar) .talks-side.stays ~ .chat-top {
+    display: none;
+  }
+  .app:has(> .top-bar) .talks-side.stays {
+    top: calc(var(--inset) + var(--bar));
+    padding-top: 10px;
+  }
   .talks-side.stays {
     z-index: 2;
     width: 280px;
@@ -3259,11 +3345,19 @@ body:has(:is(.chat-panel, .pdf-view, .scrim)) {
     padding-left: 280px;
   }
 }
+/* Under the sections of the whole app. */
+.app:has(> .top-bar) .chat-panel {
+  top: calc(var(--inset) + var(--bar));
+  padding-top: 0;
+}
+.app:has(> .top-bar) .chat-top :is(.logo, .fullscreen) {
+  visibility: hidden;
+}
 /* Wide enough for both: the talk on the left, the work on the right. */
 @media (min-width: 1280px) {
   .chat-panel {
-    --panel-screen: calc(100vh - 57px);
-    inset: 0 0 0 460px;
+    --panel-screen: calc(100vh - 57px - var(--inset) - var(--bar));
+    left: 460px;
     z-index: 4;
     border-left: 1px solid var(--line);
   }
@@ -3386,4 +3480,34 @@ body:has(:is(.chat-panel, .pdf-view, .scrim)) {
 .work > .concept,
 .work > img {
   max-height: 340px;
+}
+
+/* The sections on the home page. */
+.home-ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.home-ways > button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-height: 108px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: left;
+}
+.home-ways .row-icon {
+  margin-bottom: 6px;
+}
+.home-ways .muted {
+  font-size: 14px;
+  line-height: 1.35;
+}
+@media (hover: hover) {
+  .app .home-ways > button:hover {
+    border-color: var(--brand);
+  }
 }

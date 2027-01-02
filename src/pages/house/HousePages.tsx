@@ -61,56 +61,62 @@ export function HousePage() {
   const openBath = useBathCatalog();
   return (
     <Page title={draft.name} tabs>
-      <button
-        type="button"
-        className="sheet-paper block plain"
-        aria-label="Tashqi ko‘rinishni ochish"
-        onClick={() => navigate('/house/front')}
-      >
-        <SheetSvg sheet={frontSheet(house, 'old', true)} />
-      </button>
-      <dl className="facts card">
-        <div>
-          <dt>Uy o‘lchami</dt>
-          <dd>{sizeText(house.outerW, house.outerD)}</dd>
-        </div>
-        <div>
-          <dt>Xonalar maydoni</dt>
-          <dd>{m2(areas.living)}</dd>
-        </div>
-        <div>
-          <dt>Qavat va yotoqxona</dt>
-          <dd>
-            {input.storeys} qavat, {bedroomCount(input)} ta
-          </dd>
-        </div>
-        <div>
-          <dt>Yer</dt>
-          <dd>{formatNumber(plotSotix(input), 1)} sotix</dd>
-        </div>
-      </dl>
-      <Button onClick={() => navigate(open.to)}>
-        Davom etish: {open.name} <ArrowRight size={20} aria-hidden="true" />
-      </Button>
-      <Group title="Loyiha qadamlari">
-        {HOUSE_STEPS.map((s, i) => (
-          <NavRow key={s.id} to={s.to} icon={icon(STEP_ICONS[s.id])} title={`${i + 1}. ${s.name}`} about={s.about} />
-        ))}
-      </Group>
-      <Group title="Shu uy uchun">
-        <NavRow to="/house/materials" icon={icon(ListChecks)} title="Material miqdori" about="G‘isht, suvoq, bo‘yoq, laminat, plitka" />
-        {bathsOf(house).map((room) => (
-          <button key={room.id} type="button" className="row nav" onClick={() => openBath(house, room)}>
-            <span className="row-icon">{icon(Bath)}</span>
-            <span className="row-text">
-              <span>{room.name} jihozi va narxi</span>
-              <span className="muted">{sizeText(room.w, room.d)}, alohida katalog</span>
-            </span>
-            <Chevron />
+      <div className="side-by-side">
+        <div className="side-part">
+          <button
+            type="button"
+            className="sheet-paper block plain"
+            aria-label="Tashqi ko‘rinishni ochish"
+            onClick={() => navigate('/house/front')}
+          >
+            <SheetSvg sheet={frontSheet(house, 'old', true)} />
           </button>
-        ))}
-      </Group>
-      <OtherProjects title="Boshqa loyihalarim" />
+          <dl className="facts card">
+            <div>
+              <dt>Uy o‘lchami</dt>
+              <dd>{sizeText(house.outerW, house.outerD)}</dd>
+            </div>
+            <div>
+              <dt>Xonalar maydoni</dt>
+              <dd>{m2(areas.living)}</dd>
+            </div>
+            <div>
+              <dt>Qavat va yotoqxona</dt>
+              <dd>
+                {input.storeys} qavat, {bedroomCount(input)} ta
+              </dd>
+            </div>
+            <div>
+              <dt>Yer</dt>
+              <dd>{formatNumber(plotSotix(input), 1)} sotix</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="side-part">
+          <Button onClick={() => navigate(open.to)}>
+            Davom etish: {open.name} <ArrowRight size={20} aria-hidden="true" />
+          </Button>
+          <Group title="Loyiha qadamlari">
+            {HOUSE_STEPS.map((s, i) => (
+              <NavRow key={s.id} to={s.to} icon={icon(STEP_ICONS[s.id])} title={`${i + 1}. ${s.name}`} about={s.about} />
+            ))}
+          </Group>
+          <Group title="Shu uy uchun">
+            <NavRow to="/house/materials" icon={icon(ListChecks)} title="Material miqdori" about="G‘isht, suvoq, bo‘yoq, laminat, plitka" />
+            {bathsOf(house).map((room) => (
+              <button key={room.id} type="button" className="row nav" onClick={() => openBath(house, room)}>
+                <span className="row-icon">{icon(Bath)}</span>
+                <span className="row-text">
+                  <span>{room.name} jihozi va narxi</span>
+                  <span className="muted">{sizeText(room.w, room.d)}, alohida katalog</span>
+                </span>
+                <Chevron />
+              </button>
+            ))}
+          </Group>
+          <OtherProjects title="Boshqa loyihalarim" />
+        </div>
+      </div>
     </Page>
   );
 }
