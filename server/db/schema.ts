@@ -29,6 +29,7 @@ import {
 } from '../../shared/domain.js';
 import type { HouseInput } from '../../shared/house-maker.js';
 import type { CatalogPart } from '../../shared/domain.js';
+import type { BotAct, BotAlbum, BotEntry, BotQuestion } from '../services/bot-talk.js';
 
 export const levelEnum = pgEnum('level', LEVELS);
 export const roleEnum = pgEnum('material_role', ROLES);
@@ -54,6 +55,25 @@ export const users = pgTable('users', {
   aiConsent: boolean('ai_consent'),
   aiConsentAt: timestamp('ai_consent_at', { withTimezone: true }),
   createdAt: createdAt(),
+});
+
+/** The talk with the bot. Telegram shows it, but a bot cannot read it back, so its last part is kept here. */
+export const botTalks = pgTable('bot_talks', {
+  userId: bigint('user_id', { mode: 'number' })
+    .primaryKey()
+    .references(() => users.telegramId, { onDelete: 'cascade' }),
+  /** When the customer allowed their words and photos to go to the AI. */
+  agreedAt: timestamp('agreed_at', { withTimezone: true }),
+  messages: jsonb('messages').$type<BotEntry[]>().notNull().default([]),
+  /** The house made in the bot, or the one whose drawings were sent there last. */
+  house: jsonb('house').$type<HouseInput>(),
+  /** What the buttons under the last answers do: a button itself holds only 64 bytes. */
+  acts: jsonb('acts').$type<{ id: string; act: BotAct }[]>().notNull().default([]),
+  /** Asked before the permission was given. */
+  waiting: jsonb('waiting').$type<BotQuestion>(),
+  /** Photos sent together come as separate messages. */
+  album: jsonb('album').$type<BotAlbum>(),
+  updatedAt: updatedAt(),
 });
 
 /** Somebody is signing in on the web page: the row lives for minutes, until the bot has said who it is. */

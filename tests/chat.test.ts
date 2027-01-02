@@ -66,6 +66,18 @@ describe('AI chat', () => {
     expect((await chat(asked('Loyiham?'), facts)).text).toBe('Loyihangiz yo‘q.');
     expect(requests).toHaveLength(5);
   });
+  it('looks at every photo, and in the bot says that the house is made', async () => {
+    const { chat, requests } = model({ call: ['uyni_ozgartir', { yer_eni: 20, yer_uzunligi: 30 }] }, { say: 'Uyingiz tayyor.' });
+    await chat(asked('Shu yerga uy tuz'), { ...facts, bot: true, photos: { list: ['AA==', 'BB=='], before: true } });
+    expect((requests[0]!.contents as Content[])[0]!.parts!.map((p) => p.inlineData?.data ?? p.text)).toEqual(['AA==', 'BB==', 'Shu yerga uy tuz']);
+    expect(String(requests[0]!.config?.systemInstruction)).toMatch(/Telegram botda[^]*oldinroq yuborilgan/);
+    expect(plain(requests[1]!.contents)).toContain('Dastur bajardi');
+    // Its PDFs come from its own buttons; what it only says it did is caught there too.
+    expect(plain(requests[0]!.config?.tools)).not.toContain('pdf_katalog');
+    expect(String(requests[0]!.config?.systemInstruction)).not.toContain('Kim bajaradi');
+    const lazy = { say: 'Hovliga garaj qo‘shdim.' };
+    expect((await model(lazy, lazy).chat(asked('garaj qo‘sh', { house }), { ...facts, bot: true })).text).toBe(NOT_DONE);
+  });
   it('never speaks of a button that is not there', async () => {
     const question = asked('menga 10 sotok li uy uchun tashqi hovli dizayni kerak');
     const words = 'Hovlingizni loyihalash uchun quyidagi tugmani bosing.';

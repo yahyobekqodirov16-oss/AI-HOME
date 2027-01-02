@@ -14,6 +14,7 @@ import {
   joinWishes,
   wishText,
   wishedHouse,
+  type BathWish,
   type ChatAction,
   type ChatInput,
   type ChatSection,
@@ -38,6 +39,10 @@ export interface ChatFacts {
   /** Status of the last catalog order in words, empty without one. */
   order: string;
   now: Date;
+  /** JPEGs in base64 that go along with the last message. `before`: they came with an earlier one. */
+  photos?: { list: string[]; before: boolean };
+  /** The talk is in the Telegram bot: it has buttons, no cards, and makes the house itself. */
+  bot?: boolean;
 }
 /** `step`: what was done, in words for the customer. */
 type Found = { answer: unknown; actions?: ChatAction[]; step?: string };
@@ -213,7 +218,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
       run(args) {
         const given = z.object({ uzunlik: z.number(), kenglik: z.number(), balandlik: z.number().optional(), tur: z.string().optional(), uslub: z.string().optional() }).parse(args);
         const bath = bathWish.parse({ length: given.uzunlik, width: given.kenglik, height: given.balandlik, wet: given.tur, style: given.uslub });
-        const room = projectInput.safeParse(bathProject(city, bath));
+        const room = bathRoom(bath, city);
         if (!room.success) return notFound(room.error.issues[0]?.message ?? 'O‘lcham noto‘g‘ri');
         if (data.offers.length === 0) return notFound('Bu shahar uchun narxlar yo‘q');
         const result = estimate(room.data, data, now);
@@ -311,7 +316,7 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
       about: {
         name: 'uyni_ozgartir',
         description:
-          `Mijoz uyini yoki hovlisini o‘zgartirishni, yangi uy tuzishni yoki yer o‘lchamini aytib uy, fasad yoki hovli dizaynini so‘rasa chaqir. Hamma o‘zgarishni bitta chaqiruvda ber. Sig‘ish-sig‘masligini tekshiradi${asked.auto ? ' va o‘zgarishni darhol bajaradi.' : ' va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi.'} Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.`,
+          `Mijoz uyini yoki hovlisini o‘zgartirishni, yangi uy tuzishni yoki yer o‘lchamini aytib uy, fasad yoki hovli dizaynini so‘rasa chaqir. Hamma o‘zgarishni bitta chaqiruvda ber. Sig‘ish-sig‘masligini tekshiradi${asked.auto || facts.bot ? ' va o‘zgarishni darhol bajaradi.' : ' va mijozga tugma chiqaradi, uy faqat mijoz tugmani bosganda o‘zgaradi.'} Uyi yo‘q bo‘lsa, yer eni va uzunligi shart. 1 sotix = 100 m²: mijoz faqat sotix aytsa, odatiy tomonlarni ol (4 sotix 20×20, 6 sotix 20×30, 8 sotix 20×40, 10 sotix 25×40) va shuni ayt.`,
         parameters: {
           type: Type.OBJECT,
           properties: {
@@ -357,7 +362,11 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
         house = next;
         return {
           answer: {
-            holat: asked.auto ? 'Sig‘adi, o‘zgarish bajarildi. Mijoz uni pastdagi kartada ko‘radi va qaytara oladi' : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak',
+            holat: facts.bot
+              ? 'Sig‘di. Dastur bajardi, chizmalarini mijozga yuboradi'
+              : asked.auto
+                ? 'Sig‘adi, o‘zgarish bajarildi. Mijoz uni pastdagi kartada ko‘radi va qaytara oladi'
+                : 'Sig‘adi. Hali o‘zgarmadi: mijoz pastdagi tugmani bosishi kerak',
             yangiUy: aboutHouse(next),
             ...(wish.data.yardAdd && { hovli: yardList(makeYard(next)).map((l) => `${l.name}: ${l.value}`) }),
           },
@@ -418,8 +427,13 @@ export function chatTools(asked: Pick<ChatInput, 'house' | 'parts'> & { auto?: b
       },
     },
   };
-  return new Map(Object.entries(tools));
+  // The bot gives its PDFs with buttons of its own.
+  return new Map(Object.entries(tools).filter(([name]) => !(facts.bot && name === 'pdf_katalog')));
 }
+
+/** A bathroom from what the customer has said; the rest is usual. */
+export const bathRoom = (bath: BathWish, city: string) =>
+  projectInput.safeParse(bathProject(city, bath));
 
 /** Without the keys nobody filled in, so that they do not cover the usual values. */
 function defined<T extends object>(value: T): Partial<T> {
